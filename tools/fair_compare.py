@@ -23,6 +23,7 @@ import metrics  # noqa: E402
 import records  # noqa: E402
 import runlog  # noqa: E402
 import set_price  # noqa: E402
+import tree_path  # noqa: E402
 import try_out  # noqa: E402
 from build_settings import plain  # noqa: E402
 from make_build import BadPlan  # noqa: E402
@@ -30,8 +31,9 @@ from pob_headless import Pob, PobError  # noqa: E402
 
 DEARER, DIVINES = 1.5, 30      # a set this many times as dear, and by at least so many divines, isn't the same budget
 HARDER, FEW = 4.0, 2000        # this many times as many tried changes, while the other had fewer than so many, isn't the same effort
+ONE_TREE = 0.7                 # so much of the smaller tree's notables and jewel sockets in the other, on two classes, means one was made from the other: our choice
 POINTS = 3                     # unspent passive points more than the other
-VOID = {"not-in-game", "class", "points", "resistance", "attribute", "spirit"}   # failed checks after which a number belongs to no build one can have
+VOID = {"not-in-game", "class", "points", "resistance", "attribute", "spirit", "poor-branch"}   # failed checks after which a number belongs to no build one can have, or to a tree with points to spare
 ENEMY = re.compile(r"enemy|boss|map ", re.I)
 
 
@@ -46,7 +48,7 @@ def side(build: str, loadout: str | None) -> dict:
         pob.load(path)
         info = pob.loadout(x["name"]) if x["name"] else pob.load(path)
         view, settings = pob.view(), {plain(o["label"] or o["var"]).strip(" :?"): {"True": "1", "true": "1"}.get(str(o["value"]), str(o["value"])) for o in pob.settings()}
-    points = view["points"]
+    points, tree = view["points"], tree_path.load_tree()
     sets = [points["set1"], points["set2"], points["set3"]]
     parts = set_price.whole(x, mine=False)
     who = info["context"]["ascendancy"] or info["context"]["class"]
@@ -57,7 +59,8 @@ def side(build: str, loadout: str | None) -> dict:
             "dps": info["base"]["dps"], "life": info["base"]["ehp"], "boss_s": row.get("boss_time_s"), "average": runs[-1]["likely"] if runs else None,
             "unspent": build_stages.points(info["context"]["level"]) + points["extra"] - (points["used"] - sum(sets) + max(sets)), "ascended": points["ascendancy"],
             "jewels": len(x["jewels"]), "slots": sorted(s for s, raw in x["items"].items() if raw.strip() and not s.endswith("Swap")), "supports": sum(len(g["gems"]) - 1 for g in x["skills"]),
-            "price": sum(p["div"] for p in parts if p["div"] is not None), "unpriced": [f"{p['slot']}: {p['what']}" for p in parts if p["div"] is None],
+            "price": sum(p["div"] for p in parts if p["div"] is not None), "class": info["context"]["class"], "ends": {n["id"]: n["name"] for n in view["nodes"] if n["type"] in ("Notable", "Keystone", "Socket") and not tree[n["id"]].get("ascendancyName")},
+            "unpriced": [f"{p['slot']}: {p['what']}" for p in parts if p["div"] is None],
             "tried": tried, "searched": searched, "settings": settings, "custom": sorted(view["custom"] or []),
             "mana": next((f["what"] for f in fails if f["id"].split("@")[0].startswith("mana")), ""), "void": [f"{f['id'].split('@')[0]}: {f['what']}" for f in fails if f["id"].split("@")[0].split(":")[0] in VOID]}
 
@@ -74,7 +77,8 @@ def unfair(a: dict, b: dict, budget_off: str = "", searched: str = "") -> tuple[
     if a["ascended"] != b["ascended"]:
         out.append(f"ascendancy points: {both('ascended')}")
     if a["jewels"] != b["jewels"]:
-        out.append(f"jewels: {both('jewels')}")
+        both_ways = "tree" in a["searched"] and "tree" in b["searched"]      # a search gives a socket up when its way costs more than the jewel brings
+        (beside if both_ways else out).append(f"jewels: {both('jewels')}" + (", as the search of each tree left them" if both_ways else ""))
     if gone := sorted(set(a["slots"]) ^ set(b["slots"])):
         two_handed = all(s.startswith("Weapon") for s in gone)
         (beside if two_handed else out).append(f"only one side wears something in {', '.join(gone)}")
@@ -88,6 +92,9 @@ def unfair(a: dict, b: dict, budget_off: str = "", searched: str = "") -> tuple[
     if a["searched"] != b["searched"]:
         (beside if searched else out).append("searched in the end: " + " against ".join(f"{' and '.join(x['searched']) or 'nothing'} of {me(x)}" for x in (a, b)) + (f" ({searched})" if searched else
                                              ", by the logs. An untuned draft beside a finished build shows the search, not the class. Was the file copied or renamed after its search? --searched \"<which search, when>\""))
+    if a["class"] != b["class"] and a["ends"] and b["ends"] and (same := a["ends"].keys() & b["ends"].keys()) and len(same) >= ONE_TREE * min(len(a["ends"]), len(b["ends"])):
+        (beside if searched else out).append(f"two classes with one tree: {len(same)} of the {min(len(a['ends']), len(b['ends']))} notables and jewel sockets are on both ({', '.join(sorted({a['ends'][i] for i in same})[:6])}). "
+                                             + (searched if searched else "One was made from the other, and starts elsewhere: tree_weights.py optimise --from-nothing on each, or --searched \"<how each was searched from an empty tree>\""))
     few, many = sorted((a["tried"], b["tried"]))
     if few < FEW and many > HARDER * max(few, 1):
         out.append(f"changes tried for this skill on this class: {both('tried', '{:,}')}. The one with fewer is a draft, not a result")
@@ -119,7 +126,8 @@ def told(a: dict, b: dict, out: list[str], beside: list[str]) -> str:
     else:
         big, small = max(a["dps"], b["dps"]), min(a["dps"], b["dps"])
         head = [f"A FAIR PAIR: {(a if a['dps'] >= b['dps'] else b)['name']} does {big / small:.2f} times the damage." if small else "One side does no damage."]
-        foot = ["Clear, travel and buttons aren't in it: hold those side by side too (build_check.py, map_speed.py) before you call one better."]
+        foot = ["Clear, travel and buttons aren't in it: hold those side by side too (build_check.py, map_speed.py) before you call one better.",
+                "Next, before the owner hears which is better: python tools/last_read.py pack interim"]
     return "\n".join([*head, *lines, *(f"  UNFAIR {x}" for x in out), *(f"  SAY IT {x}" for x in beside), *foot])
 
 

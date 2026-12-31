@@ -54,6 +54,12 @@ class Judge(unittest.TestCase):
         self.assertEqual(groups, [{1, 2, 3, 4, 10}, {8, 20}])
         self.assertEqual(sp.purchases(self.NODES, self.GRAPH, groups, {1, 2, 10}, sp.ways(self.GRAPH, {0, 1, 2, 10}, 9), 9, self.closed), [[{7, 8, 20}]])
 
+    def test_a_far_branch_is_held_against_the_cluster_near_by(self):
+        """A jewel at the end of a long way pays for the walk, and one cluster can't answer for two branches."""
+        weak, better = sp.weakest(self.scores, self.GRAPH, 0, {1, 2, 10}, {10}, [[{7, 8, 20}], [{7, 8}]])
+        self.assertEqual([(round(g, 2), b, i) for g, b, i in weak], [(1.67, {1, 2, 10}, 10)])
+        self.assertEqual(better, [(2.0, {7, 8, 20})])
+
 
 if __name__ == "__main__":
     unittest.main()

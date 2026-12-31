@@ -29,7 +29,9 @@ Every finish says where the toolkit fell short. File each gap when you meet it: 
 --instead ... (own-method files one for you). If there was none: --gaps none. Where the log shows a tool that crashed, or
 that you looked at and never ran, it needs a gap or a reason: --no-gap <tool>="<why it's not the tool's fault>".
 A price job that names no price (a link, a list, listings as they were read) says so: --no-price. A job started as build ends as research when
-its proof is build_numbers.py compare: judging someone else's build.
+its proof is build_numbers.py compare: judging someone else's build. Each file it names needs a fresh reader first (last_read.py pack interim).
+An answer the owner acts on before the build is finished (a class, a respec, a purchase, a loadout to level with) has a finish of its own, and the job stays open:
+  python tools/task.py finish build "<a.xml>" ["<b.xml>" ...] --interim "<what they would do>"
 When your own scripts tried many changes in PoB, record why with own-method first.
 A craft's odds and profits must be in the output of craft.py (find, best, show, next) or money_route.py show. Where they aren't, the receipt says NUMBERS
 UNCHECKED: say so beside the result.
@@ -103,13 +105,18 @@ FINISH = {"build": "\"<file.xml>\"", "craft": "\"<result in a line>\" --run \"<c
 WRITES = ("--out", "-o", "--keep")      # options with which a command that otherwise reads writes a file
 TOOK = re.compile(r"\b\d+(?:\.\d+)? s\b")   # how long a test run took differs every time
 OWN = ("build", "craft")                 # kinds whose result is held against what the owner wants
+CHOOSES = {"fair_compare.py"}            # their answer is one the owner acts on: which class, which build
+DESIGNS = CHOOSES | {"quick_build.py", "tree_weights.py", "gear_search.py", "upgrades.py"}   # and outside a build job these are advice on one
+WASTED = {"idle-passive", "poor-branch"}   # build_check.py's faults of a tree that make a class or a build look worse than it is
 STEPS = {"started": "start the job, to see what is already known: python tools/task.py start {kind} \"<the job>\"",
          "saved": "say what would change a later build, craft, price or play: --saved <ids>, or --skip saved=\"<why nothing>\"",
          "method": "say what the shared search couldn't do, because your own scripts tried {evals:,} changes in PoB: "
                    "python tools/task.py own-method \"<tool>\" --limit \"<why>\"",
          "gaps": "say where the toolkit fell short: python tools/gaps.py tool <tool> --needed \"...\" --instead \"...\" --minutes <lost>, "
                  "or --gaps none if it never did",
-         "last-read": "have it read as the owner would see it ({read}): python tools/last_read.py pack {kind} ... It isn't for the owner? --skip last-read=\"<why>\""}
+         "last-read": "have it read as the owner would see it ({read}): python tools/last_read.py pack {kind} ... It isn't for the owner? --skip last-read=\"<why>\"",
+         "interim": "this job chose between builds, or advises on one, and nobody else has looked at the trees behind it ({interim}): python tools/last_read.py pack interim \"<what they would do>\" "
+                    "--show <file.xml> ... The owner heard nothing of it and won't? --skip interim=\"<why>\""}
 LEFT = 6 * 3600       # seconds without a command after which a job nobody ended counts as left
 RUN_SECONDS = 600
 KEPT = 4000           # characters of a command's output kept in a receipt
@@ -556,10 +563,66 @@ def fates(texts: list[str]) -> dict[str, str]:
 
 
 # --- commands ----------------------------------------------------------------
+def builds_in(commands: list[str]) -> list[Path]:
+    """The build files these commands name, also as <file>::<loadout>."""
+    words = [w.partition("::")[0] for c in commands for w in shlex.split(c)]
+    return list(dict.fromkeys(Path(w).expanduser() for w in words if w.lower().endswith(".xml") and is_build(w)))
+
+
+def unlooked(a, job: dict | None) -> str:
+    """Why an answer about builds still needs a fresh reader who sees their trees: empty when it doesn't. A class was once recommended on a tree copied from the other class, and only the owner saw it."""
+    if a.kind == "tool":
+        return ""
+    files = builds_in(a.run) if any(re.search(r"build_numbers\.py compare|fair_compare\.py", c) for c in a.run) else []
+    if files:
+        return "; ".join(last_read.interim(files)[1])
+    ran = {r.get("tool") for r in runlog.rows(job["id"]) if r.get("kind") == "run" and not r.get("exit")} if job else set()
+    if not (used := ran & (CHOOSES if a.kind == "build" else DESIGNS)) or last_read.passed_in(job["id"]):
+        return ""
+    return f"it ran {', '.join(sorted(used))}"
+
+
+def interim(a) -> int:
+    """An answer the owner acts on before the build is finished: a passed read of every file it rests on, and nothing in them that no character could have."""
+    import fair_compare
+    if a.kind != "build":
+        raise Missing("--interim is for build: task.py finish build <file.xml> [<file.xml> ...] --interim \"<what they would do>\"")
+    if gone := [f for f in a.subject if not is_build(f)]:
+        raise Missing(f"no build file: {', '.join(gone)}. Give each .xml it rests on in quotes")
+    files = [Path(f).expanduser() for f in a.subject]
+    reads, unread = last_read.interim(files)
+    if unread:
+        raise Missing("Before the owner hears it: a fresh agent looks at every tree and at the reply. " + "; ".join(unread)
+                      + "\n  python tools/last_read.py pack interim \"" + a.interim + "\" " + " ".join(f"--show \"{f}\"" for f in files) + " --asked \"<their words>\" --message <the reply>")
+    accepted, found, loadouts, open_ = pairs(a.accept, "--accept"), [], [], 0
+    for f in files:
+        got = check_build(f)
+        loadouts += [{**x, "loadout": f"{f.stem}: {x['loadout']}"} for x in got["loadouts"]]
+        for x in got["findings"]:
+            if x["level"] == "fail" and not x.get("reason"):
+                if x["id"].split("@")[0].split(":")[0] in fair_compare.VOID | WASTED:
+                    found.append({**x, "loadout": f"{f.stem}: {x['loadout']}", "reason": accepted.get(x["id"], "")})
+                else:
+                    open_ += 1
+    job = current()
+    body = {"format": receipt.FORMAT, "id": "", "kind": "interim", "subject": a.interim, "made": now(), "toolkit": version(), "pob": receipt.pob_pin(), "loadouts": loadouts, "findings": found,
+            "runs": [], "saved": [], "skipped": {}, "gaps": [], "no_gap": {}, "scripts": {}, "web": None, "files": [{"name": paths.shown(f), "then": receipt.fingerprint(f)} for f in files],
+            "read": {"id": ", ".join(r["id"] for r in reads), "reader": ", ".join(r["reader"] for r in reads), "kept": [k for r in reads for k in r["kept"]]}, "unfinished": open_,
+            "job": {k: job[k] for k in ("id", "job", "started")} if job else None}
+    body["ok"] = not receipt.open_failures(body)
+    path = paths.private("receipts", f"{dt.date.today()}-{receipt.seal(body)}.json")
+    receipt.save(path, body)
+    report(body)
+    print(f"Saved: {paths.shown(path)}\n{receipt.line(body)}\nThe job stays open: finish the build, or stop it.")
+    return 0 if body["ok"] else 1
+
+
 def finish(a, argv: list[str]) -> int:
     if not os.environ.get("POE2_UPDATED") and toolkit.outdated(toolkit.version(force=True)):
         print(update(), flush=True)  # main moves many times a day; when nothing here can be lost, don't make the agent merge
         return subprocess.run([sys.executable, __file__, *argv], env={**os.environ, "POE2_UPDATED": "1"}).returncode
+    if a.interim:
+        return interim(a)
     skipped = pairs(a.skip, "--skip")
     unknown = set(skipped) - set(STEPS)
     if unknown:
@@ -598,7 +661,9 @@ def finish(a, argv: list[str]) -> int:
     if a.kind in last_read.KINDS and "last-read" not in skipped and not wrong:
         read, unread = last_read.standing(a.kind, Path(text).expanduser() if a.kind == "build" else None, job and job["id"])
     done["last-read"] = not unread
-    missing = wrong + [STEPS[s].format(kind=a.kind, evals=evals, read=unread) for s in STEPS if s not in skipped and not done[s]]
+    unseen = unlooked(a, job) if "interim" not in skipped and not wrong else ""
+    done["interim"] = not unseen
+    missing = wrong + [STEPS[s].format(kind=a.kind, evals=evals, read=unread, interim=unseen) for s in STEPS if s not in skipped and not done[s]]
     covered = {g["tool"] for g in filed} | {gaps.tool_name(t) for t in fine}
     missing += [f"{tool}: {why}. File a gap for it (python tools/gaps.py tool {tool} ...), or --no-gap {tool}=\"<why it was fine>\""
                 for tool, why in (runlog.fell_short(job["id"]) if job and "gaps" not in skipped else {}).items() if tool not in covered]
@@ -695,6 +760,9 @@ def stop(a) -> int:
         told += f" The owner was told: {heard.rstrip('.')}. Best version tried: {a.best or 'none named'}. Read by: {a.read_by or 'nobody else'}."
         if heard.lower() != "nothing":
             file = Path(a.best).expanduser()
+            if unread := last_read.interim([file])[1]:
+                raise Missing(f"what the owner was told needs a fresh reader who looks at its tree first ({'; '.join(unread)}): python tools/last_read.py pack interim \"{heard}\" --show \"{file}\" ... "
+                              "Or tell the owner that it is withdrawn, then --told nothing")
             why = receipt.reasons(file)
             fails = [f for f in check_build(file)["findings"] if f["level"] == "fail" and not (f.get("reason") or why.get(f["id"]))]
             told += f" Its checks: {len(fails)} failed{': ' + ', '.join(sorted({f['id'].split('@')[0] for f in fails})) if fails else ''}."
@@ -818,6 +886,10 @@ def verify(a) -> int:
         fails = lambda rows: {(f["loadout"], f["what"]) for f in rows if f["level"] == "fail"}  # noqa: E731
         bad += [f"new failure: {what} [{where}]" for where, what in sorted(fails(got["findings"]) - fails(body["findings"]))]
         bad += [f"no longer fails: {what} [{where}]" for where, what in sorted(fails(body["findings"]) - fails(got["findings"]))]
+    elif body["kind"] == "interim":
+        for x in body["files"]:
+            f = ROOT / x["name"]
+            bad += [] if f.is_file() and receipt.fingerprint(f) == x["then"] else [f"{f.name} is gone or has changed since it was read"]
     else:
         for r in body["runs"]:
             again = run_again(body["kind"], r["command"])
@@ -863,6 +935,7 @@ def main(argv: list[str]) -> int:
     f.add_argument("kind", choices=PROOF)
     f.add_argument("subject", nargs="+", help="the build file, the library pages, or the result in a line")
     f.add_argument("--run", action="append", default=[], metavar="COMMAND", help="a toolkit command that shows the result")
+    f.add_argument("--interim", metavar="WHAT", help="build: not finished yet, but the owner would act on this now (a class, a respec, a purchase, levels). Wants a fresh reader who saw each tree")
     f.add_argument("--saved", help="ids of what the job added")
     f.add_argument("--skip", action="append", default=[], metavar="STEP=WHY")
     f.add_argument("--accept", action="append", default=[], metavar="FINDING=WHY", help="why this failed check is no fault here; kept on the receipt")

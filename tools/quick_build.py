@@ -87,7 +87,6 @@ BUFFS = 4           # reserving gems added at most
 DEAR = 0.05         # of the score: a buff that does this much and lacks the Spirit is said
 BUFF_WORTH = 0.01   # of the score: less isn't worth a gem slot
 OTHER_CLASS = 0.05  # an ascendancy has to beat the lending build's own by this much of the score
-SOCKET_WORTH = 0.006  # of the score for each passive a jewel socket costs: a good notable path gives more
 SOCKETS = 5         # jewel sockets taken for a new class, the nearest ones
 ASCENDANCY = 8      # points
 NO_SETS = {key: [] for key in make_build.SETS.values()}   # another class's tree has no passives of one weapon set yet
@@ -551,7 +550,7 @@ class Work:
         said = self.tool("tree_weights.py", "optimise", "IN", "--write", "OUT", "--no-log", "--ehp-weight", "0.1", "--life-goal", self.need["life"],
                          "--extra-mana", f"{mana_fight.spare(self.now, self.need['fight']):.0f}", "--points", self.points(), *self.life_words(), *more,
                          *self.aims.words(), minutes=minutes, patient=True)
-        self.notes = [line for line in said.splitlines() if line.startswith(("given back, and PoB", "NOT FINISHED"))]
+        self.notes = [line for line in said.splitlines() if line.startswith(("given back, and PoB", "NOT FINISHED", "DECIDE", "  --on ", "Off too", "Jewels to put", "jewel socket "))]
         return re.search(r"(\d+) trees measured", said)[1] + " trees"
 
     def new_tree(self, share: float) -> str:
@@ -571,13 +570,7 @@ class Work:
         stay = {i for i in mine if self.aims.names_passive(i, f"{tree_path.view(nodes[i]).get('name', '')} {' '.join(tree_path.stats(nodes[i]))}")}
         stay |= {passive["id"] for _, passive in build_check.hands(pob.view()) if passive}   # PoB lets go of it, the game doesn't
         gone = self.give_back(idle - stay - {int(i) for i in jewels})
-        before = self.plan, self.now
-        cut = self.poor_sockets(idle, stay)
-        said = self.optimise(minutes=minutes)
-        if cut and self.power(self.now) < self.power(before[1]) and not self.over():
-            self.plan, self.now = before
-            cut = 0
-        return f"{gone} idle passives out, {f'{cut} jewel sockets out, ' if cut else ''}{said}"
+        return f"{gone} idle passives out, {self.optimise(minutes=minutes)}"
 
     def without(self, gone: set[int]) -> dict:
         x = self.plan["loadouts"][0]
@@ -593,21 +586,6 @@ class Work:
             self.plan, self.now = plan, m
             return len(gone)
         return 0
-
-    def poor_sockets(self, idle: set[int], stay: set[int]) -> int:
-        """Take out the jewel sockets that do less for the passives they cost than SOCKET_WORTH each: the tree search never gives one back."""
-        main, start, _, _ = make_build.graphs(make_build.tree_data()["nodes"], self.plan["class"], self.plan["ascendancy"])
-        nodes, cut = make_build.tree_data()["nodes"], 0
-        while True:
-            tree, x = self.tree(), self.plan["loadouts"][0]
-            spent = idle | {i for i in tree if nodes[i].get("isAttribute")}
-            ways = [loose(main, start, tree, spent - stay - {int(j) for j in x["jewels"]} | {i}) for i in map(int, x["jewels"]) if i not in stay and "Radius" not in x["jewels"][str(i)]]
-            ways = [w for w in ways if w]
-            got = [(((self.power(self.now) - self.power(m)) / len(w)), w, m) for w, m in zip(ways, self.measure([self.without(w) for w in ways])) if m]
-            worth, way, m = min(got, key=lambda r: r[0], default=(1, None, None))
-            if worth >= SOCKET_WORTH:
-                return cut
-            self.plan, self.now, cut = self.without(way), m, cut + 1
 
 
 def loose(graph: dict[int, set[int]], start: int, tree: set[int], idle: set[int]) -> set[int]:

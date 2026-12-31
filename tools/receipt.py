@@ -158,6 +158,8 @@ def line(body: dict) -> str:
     parts.append(f"{failed} checks FAILED" if failed else f"CONDITIONAL on {len(lean)} unproven {'line or setting' if len(lean) == 1 else 'lines or settings'}" if lean else "no failed checks")
     if low := under(body):
         parts.append(f"UNDER THE MINIMUM: {'; '.join(low)}")
+    if body["kind"] == "interim":
+        parts.append(f"NOT A FINISHED BUILD: {body['unfinished']} other checks still fail" if body["unfinished"] else "NOT A FINISHED BUILD")
     if body.get("unheld"):
         parts.append(f"NOT HELD AGAINST THE OWNER'S {', '.join(body['unheld']).upper()}: this copy has none")
     if body.get("unproven"):

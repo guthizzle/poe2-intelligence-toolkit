@@ -228,7 +228,7 @@ class Parts(unittest.TestCase):
         pob = mock.Mock(**{"inert.return_value": {"nodes": [{"id": 7}, {"id": 8}]},
                            "view.return_value": {"nodes": [held], "items": [{"slot": "Weapon 1", "name": "A", "type": "Staff"}, {"slot": "Weapon 2", "name": "B", "type": "Focus"}]}})
         w = mock.Mock(title=NAME, plan={"loadouts": [{"jewels": {}}]}, aims=aims.Aims(), minutes=1, crew=mock.Mock(pobs=[pob]))
-        w.tree.return_value, w.poor_sockets.return_value, w.optimise.return_value = {7, 8}, 0, ""
+        w.tree.return_value, w.optimise.return_value = {7, 8}, ""
         nodes = {7: {"isNotable": True, "name": "Instruments of Power"}, 8: {"name": "Nothing"}}
         with mock.patch.object(qb.make_build, "tree_data", return_value={"nodes": nodes}), mock.patch.object(qb.make_build, "make"), mock.patch.object(qb.tree_path, "stats", return_value=[]):
             qb.Work.new_tree(w, 1)

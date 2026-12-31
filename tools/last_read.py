@@ -4,7 +4,10 @@
   python tools/last_read.py pack build <file.xml> --asked "<the owner's request, word for word>" --message <file with the reply> --show <file> ...
                                   [--build <build>] [--loadout "<name>" ...] [--fine <check>="<why>"]
   python tools/last_read.py pack craft "<craft or list>" --asked "..." --message <file> [--show <file> ...]
-      makes the reader's folder: the request, the reply, everything that comes with it, what PoB shows of a .xml, and the owner's rules in their words.
+  python tools/last_read.py pack interim "<what the owner would do on it>" --show <a.xml> [--show <b.xml> ...] --asked "..." --message <file> [--loadout "<name>" ...]
+      BEFORE any answer the owner would act on in the game while the build isn't finished: a class, a respec, something to buy, a loadout to level with.
+      Then: task.py finish build <a.xml> [<b.xml> ...] --interim "<the same line>"
+      makes the reader's folder: the request, the reply, everything that comes with it, what PoB shows of a .xml, a picture of each passive tree, and the owner's rules in their words.
       Prints the prompt for the reader. --loadout: only these, when the reply is about them. --asked may be a file. It refuses a reply that breaks a rule on wording
       (tools/message_check.py); --fine keeps one with a reason.
   python tools/last_read.py save <id> --reader <name> --verdict pass|fail [--objection "<rule id, or request>: <what, where>" ...]
@@ -34,23 +37,34 @@ import receipt  # noqa: E402
 import records  # noqa: E402
 import shared_records  # noqa: E402
 
-KINDS = ("build", "craft")
+KINDS = ("build", "craft", "interim")
+OF = {"interim": "build"}      # whose rules hold for it
 NUMBERS = {"dps": "Full DPS", "ehp": "effective life", "life": "life", "es": "Energy Shield", "armour": "armour", "evasion": "evasion", "fire_res": "fire resistance", "cold_res": "cold resistance",
            "lightning_res": "lightning resistance", "chaos_res": "chaos resistance", "rarity": "item rarity", "move": "movement speed (times normal)", "mana": "mana", "spirit": "Spirit"}
 COLOUR = re.compile(r"\^(?:x[0-9A-Fa-f]{6}|\d)")
 PROMPT = """You are the last reader before something goes to a Path of Exile 2 player. Everything you need is in the folder {folder}.
 Use nothing else: no other folder, no saved notes, no records of earlier reviews, no search for who made this or why. If you were given a toolkit's rules, they are not your job here.
 Put yourself in the player's place. They know the game well, asked for something in their own words, and look at the thing itself, not only at the reply.
-ROUND 1. Open {first} and every other file except {second}. Then write one line for every part before you go on: each group of passives, each skill with its links, each piece of gear, each step, each finished item.
+{interim}ROUND 1. Open {first} and every other file except {second}. Then write one line for every part before you go on: each group of passives, each skill with its links, each piece of gear, each step, each finished item.
   <part> | what it is for | when it works, and when it doesn't | whole, or what is missing or could go in its place | odd or not, and why
   Don't make excuses for the maker. "Acceptable", "slightly odd" or a reason you thought of yourself is odd: the player will ask why, and nothing they get answers it.
   A group is what stands together under one condition: go through what is in it, and ask of each kind of thing there why it is under that condition. An item is all its lines together: who wears it, and what is still open on it.
   On a page or picture, go through every piece of text on the screen: what would the player do differently without it? One that changes nothing is odd, and could go.
-ROUND 2. Only now open {second}: what they have told us before. Hold the request and each of these against everything.
+{trees}ROUND 2. Only now open {second}: what they have told us before. Hold the request and each of these against everything.
 You are not checking sums. Say what this player would write back about: every "odd" of round 1 that you still can't explain, also when no rule names it or the reply admits it, then what round 2 found.
 The choices that shape the result come before the wording. "pass" is a good answer when you would expect no complaint.
 Answer with your lines of round 1, then one line "VERDICT: pass" or "VERDICT: fail", then one line for each objection, the worst first:
 <rule id, or request, or odd>: <what it is and exactly where, in one or two sentences>"""
+TREES = """  THE TREES: open every picture of a passive tree and look at it before you read its list of passives. START is where the class begins. Then answer for each, one line a question:
+  <picture> | does this tree make sense for this class? What does it take near its own start, and what near another class's? A long way round needs something at its end that nothing nearer gives
+  <picture> | each branch from the main path to its end: how many points, what for, and is that worth so many? A jewel socket or one passive at the end of a long branch is odd until the points pay
+  <picture> | which passives do nothing here? Hold each named one against the skills and gear: a weapon that isn't held, an ailment nothing causes, a kind of damage that isn't dealt
+  Two trees of different classes that take nearly the same passives: one was copied from the other. That is a fail, whatever the numbers say.
+"""
+INTERIM = """This is an answer on the way: they will act on it in the game (choose a class, respec, buy, level) before the build is finished. Don't object that parts are still missing where the reply says so.
+Object to whatever could make them choose wrong: a side that was made with less care, a tree that nobody who plays that class would take, a number that hangs on something odd.
+"""
+FEW_TREES = 3          # up to so many loadouts get a picture each; more share one, with the last by itself beside it
 FIRST, SECOND = "1-what-they-get.md", "2-what-they-have-said.md"
 
 
@@ -118,9 +132,31 @@ def build_text(file: Path, only: list[str]) -> str:
     return "\n".join(out)
 
 
-def first_page(asked: str, message: str, files: list[str]) -> str:
+def pictures(file: Path, only: list[str], folder: Path) -> list[str]:
+    """The passive trees as the owner sees them: names of the pictures made. Numbers and lists didn't show a reader that a tree crosses the whole map."""
+    import tree_picture as tp
+
+    trees = tp.trees(file, only or None)
+    parts = [[t] for t in trees] if len(trees) <= FEW_TREES or only else [trees, trees[-1:]]
+    out = []
+    for part in parts:
+        last = part[-1][0]
+        colour, legend = tp.staged(part)
+        if not colour:
+            continue
+        jewels, more = tp.named(file, last)
+        alone = len(part) == 1
+        name = re.sub(r'[<>:"/\\|?*.]', "-", f"{file.stem}, tree of {last if alone else 'every stage'}")
+        made = tp.save(folder / name, colour, legend + more, f"{file.stem}: {last}" if alone else file.stem, jewels, tp.sets_of(file, last))
+        out.append(made[-1].name)
+        for f in made[:-1]:
+            f.unlink()
+    return out
+
+
+def first_page(asked: str, message: str, files: list[str], drawn: list[str] = ()) -> str:
     return "\n".join(["# What they asked for, in their words", "", asked.strip(), "", "# What they would get back", "", "The reply:", "", message.strip(), "",
-                      "It comes with these, in this folder: " + (", ".join(files) or "nothing")]) + "\n"
+                      "It comes with these, in this folder: " + (", ".join(files) or "nothing"), *(["", f"Added for you, to see the trees by: {', '.join(drawn)}"] if drawn else [])]) + "\n"
 
 
 def second_page(rules: list[dict], bars: list[str]) -> str:
@@ -152,6 +188,8 @@ def cmd_pack(a) -> int:
     message = Path(a.message).read_text(encoding="utf-8")
     asked = Path(a.asked).read_text(encoding="utf-8") if fits(a.asked) else a.asked
     shown = [Path(f).expanduser() for f in a.show]
+    if a.kind == "interim" and not any(f.suffix.lower() == ".xml" for f in shown):
+        raise SystemExit("an answer about a build rests on a build file: --show <file.xml> for each side. Without one, tell the owner that it is unchecked")
     if a.kind == "build":
         file = Path(a.subject).expanduser()
         if not file.is_file():
@@ -164,29 +202,31 @@ def cmd_pack(a) -> int:
     if len({f.name for f in shown}) < len(shown):
         raise SystemExit("two files have the same name: the reader couldn't tell them apart")
     fine = reasoned(a.fine)
-    if bad := [x for x in message_check.judge(message, a.kind, [f.name for f in shown]) if x[0] not in fine]:
+    if bad := [x for x in message_check.judge(message, OF.get(a.kind, a.kind), [f.name for f in shown]) if x[0] not in fine]:
         raise SystemExit("Not packed. Change the reply first:\n  " + "\n  ".join(f"{name}: {what}" for name, what in bad) + '\nOr, when it is right as it is: --fine <check>="<why>"')
     import builds
     about = {builds.find(a.build)["id"]} if a.build else {b for f in shown if (b := builds.of(f))} or owner_rules.named(f"{a.subject} {asked}")
-    rules = [r for r in owner_rules.applying(a.kind, about) if r["id"] not in a.without]
+    rules = [r for r in owner_rules.applying(OF.get(a.kind, a.kind), about) if r["id"] not in a.without]
     if not rules:
         print(shared_records.warning() or "note: none of the owner's rules are for this, so the reader has only the request", file=sys.stderr)
     number = f"LR-{datetime.now(timezone.utc):%y%m%d%H%M%S%f}"
     folder = paths.private("last-reads", number)
     folder.mkdir(parents=True)
-    names = []
+    names, drawn = [], []
     for f in shown:
         shutil.copyfile(f, folder / f.name)
         names.append(f.name)
         if f.suffix.lower() == ".xml":
             (folder / f"{f.stem}, as Path of Building shows it.md").write_text(build_text(f, a.loadout), encoding="utf-8")
             names.append(f"{f.stem}, as Path of Building shows it.md")
-    (folder / FIRST).write_text(first_page(asked, message, names), encoding="utf-8")
+            drawn += pictures(f, a.loadout, folder)
+    (folder / FIRST).write_text(first_page(asked, message, names, drawn), encoding="utf-8")
     (folder / SECOND).write_text(second_page(rules, owner_rules.bars(about) if about else []), encoding="utf-8")
     job = jobs.current() or {}
     records.save("last-reads", {"id": number, "at": now(), "job_id": job.get("id"), "kind": a.kind, "subject": Path(a.subject).name if a.kind == "build" else a.subject, "asked": asked, "message": message,
                                 "shown": [{"name": f.name, "then": receipt.fingerprint(f)} for f in shown]})
-    print(f"{number}: {len(rules)} rules, {len(names)} files. Start ONE fresh agent, in the background, with exactly this and nothing else:\n\n{PROMPT.format(folder=folder, first=FIRST, second=SECOND)}\n\n"
+    prompt = PROMPT.format(folder=folder, first=FIRST, second=SECOND, trees=TREES if drawn else "", interim=INTERIM if a.kind == "interim" else "")
+    print(f"{number}: {len(rules)} rules, {len(names) + len(drawn)} files. Start ONE fresh agent, in the background, with exactly this and nothing else:\n\n{prompt}\n\n"
           f"Then: python tools/last_read.py save {number} --reader <the agent's name> --verdict pass|fail --objection \"<its line>\" ...")
     return 0
 
@@ -230,9 +270,9 @@ def cmd_show(a) -> int:
 # --- for task.py finish -----------------------------------------------------------------
 def standing(kind: str, file: Path | None, job_id: str | None) -> tuple[dict | None, str]:
     """(what the receipt says of the last read, why there is none that counts). A build's read has to be of these very bytes; a craft's of this job."""
-    if kind == "build":
+    if kind in ("build", "interim"):
         print_ = receipt.fingerprint(file)
-        found = [r for r in reads() if any(x["then"] == print_ for x in r.get("shown") or [])]
+        found = [r for r in reads() if any(x["then"] == print_ for x in r.get("shown") or []) and (kind == "interim" or r["kind"] == "build")]
     else:
         found = [r for r in reads() if r["kind"] == kind and job_id and r.get("job_id") == job_id]
     if not found:
@@ -244,6 +284,25 @@ def standing(kind: str, file: Path | None, job_id: str | None) -> tuple[dict | N
     if left := [f"{o['then']}: {o['name']}" for n, o in enumerate(r.get("objections") or [], 1) if str(n) not in why]:
         return None, f"the last reader objects ({r['id']}): " + "; ".join(left)
     return {"id": r["id"], "reader": r["reader"], "kept": [{"objection": o["name"], "why": why[str(n)]} for n, o in enumerate(r.get("objections") or [], 1)]}, ""
+
+
+def interim(files: list[Path]) -> tuple[list[dict], list[str]]:
+    """(the reads that passed, why some file has none) of the builds an answer rests on. A read of the finished build counts too: it shows more."""
+    got, why = [], []
+    for f in files:
+        read, unread = standing("interim", f, None)
+        got += [read] if read and read not in got else []
+        why += [f"{f.name}: {unread}"] if unread else []
+    return got, why
+
+
+def passed_in(job_id: str) -> bool:
+    """Whether the newest answer on the way of this job was read and passed."""
+    mine = [r for r in reads() if r["kind"] == "interim" and r.get("job_id") == job_id]
+    if not mine:
+        return False
+    kept = {x["then"] for x in mine[-1].get("answered") or []}
+    return bool(mine[-1].get("verdict")) and all(str(n) in kept for n, _ in enumerate(mine[-1].get("objections") or [], 1))
 
 
 def main() -> int:

@@ -1571,7 +1571,7 @@ local function inert(part, of, ids)
 end
 
 -- Metrics with some config settings changed, others back at PoB's default and some hand-typed lines left out. The build is left as it was.
-local function with_settings(inputs, defaults, without)
+local function with_settings(inputs, defaults, without, adds, remove)
 	local tab = build.configTab
 	local set = tab.configSets[tab.activeConfigSetId]
 	local input, old, drop, texts = set.input, {}, {}, {}
@@ -1594,7 +1594,18 @@ local function with_settings(inputs, defaults, without)
 		else put(k, v) end
 	end
 	for _, k in ipairs(defaults or {}) do put(k, tab.defaultState[k]) end
-	local ok, r = pcall(function() tab:BuildModList() build.calcsTab:BuildOutput() return metrics(build.calcsTab.mainOutput) end)
+	local each = {}
+	local ok, r = pcall(function()
+		tab:BuildModList()
+		build.calcsTab:BuildOutput()
+		local m = metrics(build.calcsTab.mainOutput)
+		if adds and #adds > 0 then rebase() end
+		for i, ids in ipairs(adds or {}) do
+			local override = { addNodes = nodeset(ids), removeNodes = nodeset(remove) }
+			each[i] = metrics(calc(override), override)
+		end
+		return m
+	end)
 	for block, text in pairs(texts) do block.text = text end
 	set.customModsList = own
 	for i = #old, 1, -1 do input[old[i][1]] = old[i][2] end
@@ -1602,7 +1613,7 @@ local function with_settings(inputs, defaults, without)
 	build.calcsTab:BuildOutput()
 	rebase()
 	if not ok then error(r, 0) end
-	return r
+	return r, each
 end
 
 -- What Sniper's Mark's Critical Damage Bonus is worth. PoB gives it to every critical hit, the game to the one that activates the mark
@@ -2291,7 +2302,8 @@ for line in io.lines() do
 		elseif c.cmd == "conditions" then
 			out(conditions())
 		elseif c.cmd == "with_settings" then
-			out({ ok = true, m = with_settings(c.inputs, c.defaults, c.without) })
+			local m, each = with_settings(c.inputs, c.defaults, c.without, c.adds, c.remove)
+			out({ ok = true, m = m, each = each })
 		elseif c.cmd == "mark_crit" then
 			out(mark_crit())
 		elseif c.cmd == "counts" then

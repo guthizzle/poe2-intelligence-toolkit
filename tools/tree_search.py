@@ -16,8 +16,8 @@ the way to the next cluster of the stage after it. A second way to what the tree
 It ends when none of the four helps or the time is up. A change stays only when PoB scores it better. PoB measures on every core.
 
 It never uses passives another ascendancy unlocks (tree_path.locked), mastery pictures or another class's start, and
-never touches weapon set passives, jewel sockets (unless `free_sockets`), or passives whose work PoB doesn't show (curse duration, charms):
-those stay as they are and are named in the result. A tree only counts when resistances, chaos resistance, Spirit,
+never touches weapon set passives or passives whose work PoB doesn't show (curse duration, charms): those stay as they are
+and are named in the result. With `free_sockets` a jewel may move to another socket, or be left out when no socket's way pays. A tree only counts when resistances, chaos resistance, Spirit,
 gear requirements and mana are no worse than the build needs, and it keeps 90% of its effective life (see `shortfall`).
 
 The result is written into a copy of the build, loaded again in PoB, and refused when PoB drops a passive or shows other
@@ -38,9 +38,11 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from queue import SimpleQueue
+from typing import NamedTuple
 
 import aims as wishes
 import build_xml
+import db
 import mana_fix
 import metrics
 import small_passives
@@ -96,6 +98,12 @@ KNOCKS = re.compile(r"chance to knock (?:back|enemies back)|^knocks back", re.I)
 INCREASED = re.compile(r"(?:increased|reduced) (?!critical)[^\n]*damage", re.I)
 HOLD_PER = 3.0         # points of score for each percent a line to hold falls short
 HOLD_AT_ALL = 0.5      # and for falling short at all
+MOST_WAITING = 12      # passives tried at each step for a setting that is off, the nearest first
+MOST_POINTS = 16       # and the points its group of passives may cost
+WORTH_SAYING = 1.0     # points of score a passive must gain by a setting to be told of
+STARTS = 2             # climbs from an empty tree beside the one from the tree that was given
+JEWEL = 5.0            # points of score a jewel is guessed to bring before PoB has said so
+CROWDED = 50.0         # and for each jewel socket beyond the jewels there are: more than any jewel gives
 OVER = 6.0             # and for each passive beyond what two weapon sets may differ in
 LAST = 1.0             # seconds kept to mend a shortfall
 MEASURED_SMALLS = 40   # rings inside clusters already taken that are tried in one round
@@ -299,7 +307,7 @@ class Search:
                  shortlist: int = 40, keep: list[str] | None = None, from_nothing: bool = False, seed: int = 1, say=lambda line: None,
                  log=None, value: dict[str, float] | None = None, inside: set[int] | None = None,
                  life_floor: float = LIFE_FLOOR, bolts: bool = False, life_goal: float = 0.0, extra_mana: float = 0.0, extra_life: float = 0.0,
-                 ban: list[str] | None = None, free_sockets: bool = False, must: set[int] = frozenset(),
+                 ban: list[str] | None = None, free_sockets: bool = False, jewels: Spread | None = None, must: set[int] = frozenset(),
                  also: dict[str, float] | None = None, free_res: bool = False,
                  skills: dict[str, float] | None = None, allow: list[str] | None = None, aims: wishes.Aims | None = None,
                  beside: tuple[set[int], int] | None = None, given: dict[int, str] | None = None, strict_skills: bool = True, refund: float = 0.0, bought: set[int] | None = None, same_defence: bool = False):
@@ -322,7 +330,8 @@ class Search:
         also: what 1% more of a number in ALSO is worth in points of score; those left out don't count.
         free_res: resistances may fall, for a campaign that doesn't cap them; what that costs in effective life still counts.
         ban: never take a passive whose name or text holds one of these.
-        free_sockets: a jewel socket may go too, jewel and path, when its points are worth more elsewhere. One whose jewel has a radius stays.
+        free_sockets: a jewel socket may go too, path and all, when its points are worth more elsewhere. One whose jewel has a radius stays.
+        jewels: the empty sockets a jewel may move to, with what is tried there (`spread_jewels`).
         bolts: every bolt of a crossbow shot hits the same enemy. PoB counts one, so extra ones are valued here."""
         self.life_floor, self.bolts, self.life_goal, self.extra_mana, self.extra_life = life_floor, 0.0, life_goal, extra_mana, extra_life
         if bolts:
@@ -379,6 +388,7 @@ class Search:
         if pressed & mine:
             self.say("given back, as they only pay when a flask is pressed: " + ", ".join(f"{tp.view(self.nodes[i])['name']} ({i})" for i in sorted(pressed & mine)))
         self.radius = any("Radius" in raw or "adius:" in raw for raw in self._jewels().values())
+        self.spread = jewels or Spread({}, {})
         self.split_sockets(free_sockets)
         self._attributes(seen)
         self.quiet = self._quiet(seen, wishes.Aims([f"passive: {text}" for text in keep or []] + [w.said for w in self.aims.keep if w.kind == "passive"]))
@@ -408,7 +418,8 @@ class Search:
         room -= sets | banned
         self.graph = {i: near & room for i, near in self.graph.items() if i in room}
         self.travel_kind = {i for i in self.graph if tp.kind(self.nodes[i]) == "attribute"}
-        # What a branch may end on. A jewel socket only counts with the jewel it has.
+        self.loose &= self.graph.keys()
+        # What a branch may end on. A jewel socket only counts with a jewel in it.
         self.ends = {i for i in self.graph if tp.kind(self.nodes[i]) in ("notable", "keystone")} | self.sockets | self.loose | self.keep | paid & self.graph.keys()   # a small passive already bought may stay as it is
         self.alone: set[int] = set()          # small passives that may end a branch because they beat the whole clusters (`singles`)
         self.filler: set[int] = set()         # those that were let in and then didn't: they stay out
@@ -490,8 +501,8 @@ class Search:
             word = build_check.QUIET.search(line)
             if any(k in line.lower() for k in self.value):
                 continue  # given a value, so the search can weigh it
-            used = re.search(rf"\b{re.escape(word[1])}", summoned if word[1].lower() in SUMMONED else text, re.I) if word else n["unread"]  # a mechanic the build doesn't have is no loss
-            if n["id"] in self.first and used:
+            used = word and re.search(rf"\b{re.escape(word[1])}", summoned if word[1].lower() in SUMMONED else text, re.I)  # a mechanic the build doesn't have is no loss
+            if n["id"] in self.first and used and not build_check.other_weapon(n["stats"] or [], self.w.view):
                 out[n["id"]] = f"{n['name']}: {line}"
         # Not a small one that leads nowhere: the build check refuses those, so only --keep holds them.
         out = {i: line for i, line in out.items() if i not in tp.small_dead_ends(self.nodes, self.graph, self.start, self.first)}
@@ -534,20 +545,63 @@ class Search:
         import build_check
         out = []
         for i in sorted(ids):
-            lines = [x for x in tp.stats(self.nodes[i]) if build_check.QUIET.search(x) and not any(k in x.lower() for k in self.value)]
+            unread = {x for n in self.inert if n["id"] == i for x in n["unread"] or []}
+            lines = [x for x in tp.stats(self.nodes[i]) if (build_check.QUIET.search(x) or x in unread) and not any(k in x.lower() for k in self.value)]
             if lines:
                 out.append(f"{tp.view(self.nodes[i]).get('name', '?')} ({i}): {'; '.join(lines)}")
         return out
 
-    def waiting(self, tree: set[int]) -> dict[str, list[str]]:
-        """Notables and keystones near this tree that PoB counts nothing or less for because a setting is off: setting -> names."""
-        off = self.w.pobs[0].conditions()
-        label, out = {o["var"]: o["label"] for o in off["options"]}, {}
-        for i in self.reach_from(tree, self.reach):
-            if tp.kind(self.nodes[i]) in ("notable", "keystone"):
-                for var in off["waiting"].get(i, []):
-                    out.setdefault(label[var], []).append(f"{tp.view(self.nodes[i]).get('name', '?')} ({i})")
-        return dict(sorted(out.items()))
+    def skipped(self, tree: set[int]) -> list[Skipped]:
+        """What PoB counts as nothing because a setting is off: for each setting the best group of its passives with their ways, grown one at a time with the setting on, beside what as many
+        points give in the best clusters in reach. The furthest ahead first. A search never takes those by itself, so somebody has to decide. """
+        clusters, off = self.weakest(tree)[1], self.w.pobs[0].conditions()
+        new, gone = (tree | self.fixed_sets) - self.w.alloc, sorted(self.first - tree)
+        near, by, labels = self.reach_from(tree, small_passives.REACH), {}, {}
+        for o in off["options"]:
+            labels.setdefault(o["var"], o["label"])
+        for i, needs in off["waiting"].items():
+            if i in near and i not in self.mirages:
+                for var in needs:
+                    by.setdefault(var, set()).add(i)
+
+        def instead(points: int) -> float:
+            total = 0.0
+            for a_point, cluster in clusters:
+                total, points = total + a_point * min(points, len(cluster)), max(0, points - len(cluster))
+            return total
+
+        def one(var: str) -> Skipped | None:
+            on, group, best = {var: True}, frozenset(), None
+            grew = lambda x, y: self.gain(self.aims.value(x), self.aims.value(y)) + self.ehp_weight * self.gain(x["ehp"], y["ehp"])  # noqa: E731
+            pob = self.w.free.get()
+            try:
+                ask = lambda groups: [self.w._with_skills(x) for x in pob.with_setting_and(on, [sorted(new | g) for g in groups], gone)]  # noqa: E731
+                was, now, last = self.w._with_skills(pob.eval(add=sorted(new), remove=gone)), ask([frozenset()])[0], 0.0
+                while len(group) < MOST_POINTS:
+                    ways = near if not group else self.reach_from(tree | group, MOST_POINTS - len(group))
+                    asked = sorted((i for i in by[var] - group if i in ways and len(ways[i]) + len(group) <= MOST_POINTS), key=lambda i: (len(ways[i]), i))[:MOST_WAITING]
+                    if not asked:
+                        break
+                    each, step = max((((g := grew(x, now)) - last) / len(ways[i]), (g, frozenset(group | set(ways[i])))) for i, x in zip(asked, ask([group | set(ways[i]) for i in asked])))
+                    if each <= 0:
+                        break
+                    last, group = step
+                    if best is None or last - instead(len(group)) > best[0]:
+                        best = (last - instead(len(group)), last, group)
+                if best is None or best[1] - grew(self.w._with_skills(pob.eval(add=sorted(new | best[2]), remove=gone)), was) < WORTH_SAYING:
+                    return None
+                alone = grew(now, was)
+            except PobError:
+                return None
+            finally:
+                self.w.free.put(pob)
+            return Skipped(labels[var], var, round(alone, 1), sorted(best[2] & by[var]), round(best[1], 1), len(best[2]), round(best[1] - best[0], 1)) if alone + best[1] > WORTH_SAYING else None
+
+        return sorted(filter(None, self.w.pool.map(one, sorted(by))), key=lambda s: (s.instead - s.gain - s.alone, s.var))
+
+    def weakest(self, tree: set[int]) -> tuple[list[tuple[float, set[int], int]], list[tuple[float, set[int]]]]:
+        """The branches of a tree by what each of their points gives, and the whole clusters in reach (`small_passives.weakest`)."""
+        return small_passives.weakest(self.scores, self.graph, self.start, tree, self.ends, self.cluster_sets(tree, small_passives.REACH))
 
     # --- judging a tree ---------------------------------------------------
     def shortfall(self, m: dict, tree: set[int]) -> dict[str, float]:
@@ -572,6 +626,8 @@ class Search:
         out |= {said: HOLD_AT_ALL + HOLD_PER * 100 * short for said, short in self.aims.short(m).items()}
         if self.other:
             out["passives beyond what weapon sets may differ in"] = OVER * self.apart(tree)
+        if crowd := self.crowd(tree):
+            out["jewel sockets beyond the jewels"] = CROWDED * crowd
         slack = {"life paid for skills": 0.5, "mana": 0.5, "mana to open with": 0.5, "effective life %": 0.1}
         return {k: round(v, 3) for k, v in out.items() if v > slack.get(k, 0.01)}
 
@@ -698,11 +754,25 @@ class Search:
         return {int(slot.split()[1]): raw for slot, raw in dict(self.w.pobs[0].describe()["items"] or {}).items() if re.fullmatch(r"Jewel \d+", slot)}
 
     def split_sockets(self, free: bool) -> None:
-        """Which jewel sockets may go (`loose`) and which stay (`sockets`)."""
-        jewels = self._jewels() if free else {}
+        """Which jewel sockets may go, or be taken elsewhere (`loose`), and which stay (`sockets`), with why (`locked`)."""
+        jewels = self._jewels()
         held = self.aims.slots({f"Jewel {i}": raw for i, raw in jewels.items()})
-        self.loose = {i for i in self.sockets if "Radius:" not in jewels.get(i, "") and f"Jewel {i}" not in held} if free else set()
+        self.locked = {i: "its jewel works on the passives around it" if "Radius:" in jewels.get(i, "") else "you asked to keep it" if f"Jewel {i}" in held else "" if free else "the points around it are fixed"
+                       for i in self.sockets}
+        self.loose = {i for i, why in self.locked.items() if not why}
+        self.locked = {i: why for i, why in self.locked.items() if why}
         self.sockets -= self.loose
+        self.jewels = len(self.loose)          # how many sockets the jewels fill, wherever those are
+        self.loose |= set(self.spread.tried) if free else set()
+
+    def moved(self, tree: set[int]) -> dict[int, int]:
+        """{jewel socket this tree is the first to have: the one its jewel comes from}, the best of the jewels that lost their socket first."""
+        left = sorted((self.loose & self.first) - tree, key=lambda i: (-self.spread.worth.get(i, 0.0), i))
+        return dict(zip(sorted(tree & self.loose - self.first), left))
+
+    def crowd(self, tree: set[int]) -> int:
+        """How many jewel sockets more than there are jewels for."""
+        return max(0, len(tree & self.loose) - self.jewels)
 
     def _joined(self, wanted: set[int]) -> set[int]:
         """The fewest passives that join these to the start, as good as the greedy walk finds."""
@@ -758,6 +828,8 @@ class Search:
     def _guess(self, i: int) -> float:
         if i in self.travel_kind:
             return 0.0
+        if i in self.loose:
+            return JEWEL
         d, e, *_ = self.est.node(self.nodes, i)
         return d + (self.ehp_weight + (GOAL_WEIGHT if self.base["ehp"] < self.life_goal else 0)) * e + self.unseen.get(i, 0.0)
 
@@ -844,7 +916,7 @@ class Search:
 
     def _same(self, i: int, tree: set[int]) -> tuple:
         """What tells passives apart for PoB: their lines, whether they are taken, and with a radius jewel in the build which one it is."""
-        return (i in tree, i in self.w.alloc and i in self.travel_kind and i, *((i,) if self.radius else sorted(tp.stats(self.nodes[i]))))
+        return (i in tree, i in self.w.alloc and i in self.travel_kind and i, i in self.loose and i, *((i,) if self.radius else sorted(tp.stats(self.nodes[i]))))
 
     def look_wide(self, best: set[int], seconds: float, seed: int, anew: bool = True) -> list[set[int]]:
         """Trees that look better than this one when every passive's own effect is added up: the best of each search first.
@@ -883,7 +955,7 @@ class Search:
                 hit = crit = multi = speed = 1.0
             rest = m["goal"] / self.base["goal"] / (hit * (1 + crit * hit * (multi - 1)) * speed)
             return [rest, m["ehp"] / max(self.base["ehp"], 1), m["accuracy"] if damage else 0.0, crit, multi, speed, 1.0, *(float(m[k]) for k in RES),
-                    float(m["chaos_res"]), float(m["spirit_unreserved"]), self.mana(m), opening, -self._bled(m), *(h.of(m) / scale for h, scale in holds), *[0.0] * near2, *(float(m[a] - self._needs(m, a)) for a in ATTRIBUTES), *(m[k] / self.base[k] for k, _ in counted)]
+                    float(m["chaos_res"]), float(m["spirit_unreserved"]), self.mana(m), opening, -self._bled(m), *(h.of(m) / scale for h, scale in holds), *[0.0] * near2, *[0.0] * bool(self.loose), *(float(m[a] - self._needs(m, a)) for a in ATTRIBUTES), *(m[k] / self.base[k] for k, _ in counted)]
 
         b, here = self.base, amounts(now)
         while packs:
@@ -921,13 +993,18 @@ class Search:
             for i in ids[1:]:
                 effects[at[i]][k], effects[at[i]][k + 1] = (0.0, 1.0) if i in theirs else (-1.0, 0.0)
             here[k], here[k + 1] = -float(len(best - theirs)), float(len(best & theirs))
+        if self.loose:                        # and so is the number of jewels
+            k = tree_rough.FIRST + 8 + len(holds) + near2
+            for i in ids[1:]:
+                effects[at[i]][k] = -float(i in self.loose)
+            here[k] = -float(len(best & self.loose))
         empty = [h - sum(effects[at[i]][k] for i in best) for k, h in enumerate(here)]
         res = 0.0 if self.free_res else 3.0
         limits = [(float(min(75, b[k])), res) for k in RES] + [(float(min(50, b["chaos_res"])), res), (float(min(0, b["spirit_unreserved"])), 3.0),
                   (min(0.0, self.mana(b)), 3.0), (-max(0.0, self._opening(b)) / 10 if self.laid else 0.0, 3.0), (-max(0.0, self._bled(b)), 3.0), *((0.0 if a in self.floors else float(min(0, b[a] - b["req_" + a])), 3.0) for a in ATTRIBUTES)]
         if self.draft:
             limits[5:] = [(0.0, 3.0)] * 6
-        limits[8:8] = [(0.0, 100.0 * HOLD_PER)] * len(holds) + ([(-float(self.other[1]), OVER), (float(len(self.other[0]) - self.other[1]), OVER)] if self.other else [])
+        limits[8:8] = [(0.0, 100.0 * HOLD_PER)] * len(holds) + ([(-float(self.other[1]), OVER), (float(len(self.other[0]) - self.other[1]), OVER)] if self.other else []) + [(-float(self.jewels), CROWDED)] * bool(self.loose)
         limits += [(0.0, w) for _, w in counted]
         for n, a in enumerate(ATTRIBUTES):    # a gem that is short of it now would work with more: that is worth its damage once, to the whole tree
             jump = max((abs(self.jumps[a, up]) for up in (True, False) if (a, up) in self.jumps), default=0.0)
@@ -1180,6 +1257,21 @@ class Search:
             found = [t for t in self.look_singles(best) if self._whole(t)]
             return better(max(found, key=self._scored, default=best), "small passives") or len(self.alone) > was and wide()
 
+        def anew() -> bool:
+            """Climb from an empty tree at the class's own start: the tree that was given may come from another class, and what a passive adds there leads back to it."""
+            nonlocal rounds, starts
+            if self.inside or starts >= STARTS or not time_for(5 * LOOK + 3000 * self.w.pace):
+                return False
+            starts, here, last = starts + 1, self.bare, -math.inf
+            while time_for(LOOK + 1200 * self.w.pace):
+                rounds += 1
+                there = max((t for t in self.look_wide(here, LOOK * starts, 100 * rounds) if self._whole(t)), key=self._scored, default=here)
+                if self._scored(there) <= last + 0.5:
+                    break
+                here, last = there, self._scored(there)
+            self.say(f"{time.time() - began:5.1f} s, from an empty tree: {last:+.1f} beside {top:+.1f}")
+            return better(here, "from an empty tree")
+
         def bites() -> bool:
             """Give back the weakest few and grow again: PoB judges every step, so this mends what adding up got slightly wrong."""
             won = False
@@ -1188,7 +1280,7 @@ class Search:
                     won = True
             return won
 
-        rounds = 0
+        rounds = starts = 0
         self.end = began + seconds
         if len(best) < self.points and not time_for(SOON):   # no time to look around: at least spend the points
             self.end = math.inf
@@ -1196,7 +1288,7 @@ class Search:
             self.end = began + seconds
         while time_for(0):
             wide()
-            if not bites() and not singles() and not hops() and not clusters():
+            if not bites() and not singles() and not hops() and not clusters() and not anew():
                 if self.own and better(self.own, "its own tree"):   # stuck below the tree it came with: go on from there
                     continue
                 stopped = "nothing better found"
@@ -1231,7 +1323,7 @@ class Search:
         return self.scores([tree])[0]
 
     def _whole(self, tree: set[int]) -> bool:
-        return len(tree) <= self.points and tree == self.closed(tree)
+        return len(tree) <= self.points and tree == self.closed(tree) and not self.crowd(tree)
 
 
 # --- settings the build really meets ---------------------------------------------------
@@ -1239,7 +1331,7 @@ def met(pob: Pob, info: dict) -> dict[str, tuple[str, str]]:
     """Yes-or-no settings that are off although the build keeps them true in any fight: var -> (label, why).
 
     Only what follows from using the build's own skills. Whether an ailment, a kill or a stance is up all the time is the
-    reader's call, so those are listed by Search.waiting and turned on by name.
+    reader's call, so those are listed by Search.skipped and turned on by name.
     """
     casts = pob.costs()
     deals = [s["name"] for s in pob.view()["sources"]]
@@ -1295,23 +1387,87 @@ def drop_old_choices(src: Path, dst: Path) -> bool:
     return found
 
 
-def write(src: Path, dst: Path, loadout: str | None, add: set[int], remove: set[int], picks: dict[int, str]) -> None:
-    """A copy of the build with these passives of one loadout changed. Refuses to write over the build itself."""
+class Skipped(NamedTuple):
+    """A setting that is off, and what would come with it."""
+    label: str
+    var: str
+    alone: float           # points of score the setting itself adds to the tree as it is
+    passives: list[int]    # the passives that wait for it, in the best group of them
+    gain: float            # points of score that group adds with the setting on
+    points: int            # what it costs, ways counted
+    instead: float         # what as many points give in the best clusters in reach
+
+
+def what_does_it(label: str) -> str:
+    """How the game words the state a setting stands for, and the uniques that make it easier to get. "" when no keyword fits."""
+    con, words = db.game(), {w.lower() for w in re.findall(r"[A-Za-z]{5,}", label)} - {"recently"}
+    hit = next(((term, text) for term, text in con.execute("select term, text from keyword") if text and words & {(t := term.lower()), t + "ed", t + t[-1] + "ed", t + "d"}), None)
+    if not hit:
+        return ""
+    helps = [f"{name.replace('_', ' ')} ({text[:60]})" for name, text in con.execute("select u.name, l.text from unique_line l join unique_item u on u.id = l.unique_id where l.text like ?", (f"%to be {hit[0]}%",))]
+    return hit[1].split("\n")[0] + (f" Easier with {'; '.join(dict.fromkeys(helps))}." if helps else "")
+
+
+class Spread(NamedTuple):
+    """tried: {jewel socket without a jewel: what is tried in it}. worth: {jewel socket: what its jewel brings, in % of damage and a third of life}."""
+    tried: dict[int, str]
+    worth: dict[int, float]
+
+
+def spread_jewels(src: Path, dst: Path, loadout: str | None, level: int | None = None) -> Spread | None:
+    """A copy with one of the build's jewels, the middle one, in every empty socket of the tree too, so that a search can see what a socket near by would bring. PoB counts only
+    those of taken sockets. A jewel with a radius belongs where it is and a unique is there once, so neither is copied. None when there is no other to copy."""
+    tree = build_xml.parse(src)
+    spec, texts = spec_of(tree, src, loadout), {i.get("id"): i.text or "" for i in tree.getroot().iter("Item")}
+    taken, nodes = {int(x) for x in (spec.get("nodes") or "").split(",") if x.strip()}, tp.load_tree()
+    sockets = {i for i in tp.main_graph(nodes, taken) if tp.kind(nodes[i]) == "jewel socket"}
+    held = {int(s.get("nodeId")): s.get("itemId") for s in spec.iter("Socket") if int(s.get("nodeId")) in taken & sockets and texts.get(s.get("itemId"), "").strip()}
+    plain = [i for i, item in held.items() if "Radius:" not in texts[item] and "Rarity: UNIQUE" not in texts[item]]
+    if not plain or not sockets - taken:
+        return None
+    with Pob() as pob:
+        info = pob.load(src)
+        base = (pob.loadout(loadout, level) if loadout else info)["base"]
+        worth = {i: 100 * (1 - m["dps"] / max(base["dps"], 1e-9)) + 30 * (1 - m["ehp"] / max(base["ehp"], 1e-9)) for i, m in zip(held, pob.eval_all([{"remove": [i]} for i in held]))}
+    middle = held[sorted(plain, key=lambda i: (worth[i], i))[len(plain) // 2]]
+    at = spec.find("Sockets")
+    for old in list(at):
+        if int(old.get("nodeId")) in sockets - taken:       # a jewel left behind in a socket that isn't taken any more
+            at.remove(old)
+    for i in sorted(sockets - taken):
+        ET.SubElement(at, "Socket", nodeId=str(i), itemId=middle)
+    build_xml.write(tree, dst)
+    return Spread(dict.fromkeys(sockets - taken, texts[middle]), worth)
+
+
+def spec_of(tree, src: Path, loadout: str | None):
+    """The passive tree of one loadout in a build file, or of the open one."""
+    section = tree.getroot().find("Tree")
+    specs = section.findall("Spec")
+    if not loadout:
+        return specs[max(0, int(section.get("activeSpec") or 1) - 1)]
+    spec = next((s for s in specs if s.get("title") == loadout), None)
+    if spec is None:
+        raise PobError(f"no passive tree in {src} is called '{loadout}'")
+    return spec
+
+
+def write(src: Path, dst: Path, loadout: str | None, add: set[int], remove: set[int], picks: dict[int, str], moved: dict[int, int] | None = None) -> None:
+    """A copy of the build with these passives of one loadout changed. moved: {new jewel socket: the one its jewel comes from}. Refuses to write over the build itself."""
     if Path(dst).resolve() == Path(src).resolve():
         raise PobError("the result goes in a copy, never over the build itself")
     tree = build_xml.parse(src)
-    section = tree.getroot().find("Tree")
-    specs = section.findall("Spec")
-    if loadout:
-        spec = next((s for s in specs if s.get("title") == loadout), None)
-        if spec is None:
-            raise PobError(f"no passive tree in {src} is called '{loadout}'")
-    else:
-        spec = specs[max(0, int(section.get("activeSpec") or 1) - 1)]
+    spec = spec_of(tree, src, loadout)
     now = {int(x) for x in (spec.get("nodes") or "").split(",") if x.strip()}
     new = (now - remove) | add
     remove = remove | tp.locked(tp.load_tree(), new) & new   # PoB may have dropped these on opening, so the search never saw them
     spec.set("nodes", ",".join(str(i) for i in sorted(new - remove)))
+    if (at := spec.find("Sockets")) is not None:
+        items = {int(s.get("nodeId")): s.get("itemId") for s in at}
+        for old in [s for s in at if int(s.get("nodeId")) in set(remove) | set(moved or ())]:
+            at.remove(old)
+        for i, was in sorted((moved or {}).items()):
+            ET.SubElement(at, "Socket", nodeId=str(i), itemId=items[was])
     for url in spec.findall("URL"):  # it still holds the old tree, and PoB reads the list of passives instead
         spec.remove(url)
     over = spec.find("Overrides")
@@ -1369,7 +1525,8 @@ def prove(search: Search, src: Path, loadout: str | None, result: dict, dst: Pat
     picks = search.picks(tree)
     with tempfile.TemporaryDirectory() as d:
         out = dst or Path(d) / src.name
-        write(src, out, loadout, add, remove, picks)
+        moved = result["moved"] = search.moved(tree)
+        write(src, out, loadout, add, remove, picks, moved)
         with Pob() as pob:
             info = pob.load(out)
             if loadout:
@@ -1388,6 +1545,8 @@ def prove(search: Search, src: Path, loadout: str | None, result: dict, dst: Pat
         lost, extra = want - kept, kept - want
         raise PobError(f"PoB does not take this tree: it drops {sorted(lost)[:8]} and adds {sorted(extra)[:8]}")
     m = info["base"]
+    if moved:            # the search had a middle jewel in the new sockets, and these are the real ones
+        result["m"] = {**result["m"], **{k: m[k] for k in ("dps", "ehp", "goal")}}
     if m["dps"] < result["m"]["dps"] * 0.99 or m["ehp"] < result["m"]["ehp"] * 0.99 or m["goal"] < result["m"]["goal"] * 0.99:
         raise PobError(f"PoB shows {m['dps']:,.0f} DPS and {m['ehp']:,.0f} effective life for the written tree, "
                        f"the search measured {result['m']['dps']:,.0f} and {result['m']['ehp']:,.0f}")

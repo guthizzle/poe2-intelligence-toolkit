@@ -117,9 +117,10 @@ class Reader(Case):
         self.file.write_text("<PathOfBuilding2/>", encoding="utf-8")
         self.note.write_text(READER, encoding="utf-8")
         self.rule("calm")
-        p = mock.patch.object(lr, "build_text", lambda file, only: "what PoB shows")
-        p.start()
-        self.addCleanup(p.stop)
+        for name, stands in (("build_text", lambda file, only: "what PoB shows"), ("pictures", lambda file, only, folder: [])):
+            p = mock.patch.object(lr, name, stands)
+            p.start()
+            self.addCleanup(p.stop)
 
     def pack(self, *more, kind="build", subject=None):
         return self.call(lr, "pack", kind, subject or self.file, "--asked", "a calm mudball please", "--message", self.note, *more).split("LR-")[1].split(":")[0].join(["LR-", ""])
@@ -178,6 +179,24 @@ class Reader(Case):
             self.pack()
         self.assertTrue(self.pack("--fine", "no-picture=the picture went out yesterday").startswith("LR-"))
 
+    def test_an_answer_on_the_way_shows_the_reader_every_tree_and_asks_about_it(self):
+        with mock.patch.object(lr, "pictures", lambda f, only, folder: [f"{f.stem}, tree of End.png"]):
+            said = self.call(lr, "pack", "interim", "level as the teapot class", "--show", self.file, "--asked", "which class?", "--message", self.note)
+        self.assertIn("made up, tree of End.png", (self.dir / "last-reads" / ("LR-" + said.split("LR-")[1].split(":")[0]) / lr.FIRST).read_text(encoding="utf-8"))
+        for words in ("does this tree make sense for this class", "which passives do nothing here", "answer on the way"):
+            self.assertIn(words, said)
+        self.assertIn("nobody read it", lr.standing("build", self.file, None)[1], "it is no read of the finished build")
+        self.assertIn("still being read", lr.interim([self.file])[1][0])
+        number = "LR-" + said.split("LR-")[1].split(":")[0]
+        self.save(number, "Ann", "fail", "odd: one tree was copied from the other")
+        self.assertIn("copied", lr.interim([self.file])[1][0])
+        self.assertIn("rests on a build file", self.fails("pack", "interim", "buy a hat", "--asked", "?", "--message", self.note))
+
+    def fails(self, *args) -> str:
+        with self.assertRaises(SystemExit) as e:
+            self.call(lr, *args)
+        return str(e.exception)
+
     def test_a_craft_is_read_for_its_own_job(self):
         with mock.patch("jobs.current", lambda: {"id": "job-1"}):
             self.save(self.pack(kind="craft", subject="a stick"), "a", "pass")
@@ -191,6 +210,18 @@ class Reader(Case):
         text = lr.loadout_text("Maps", view, {"groups": [{"set1": False, "set2": True}]}, {1: {"ehp": 5000}, 2: {"ehp": 6000}})
         for part in ("With weapon set 1 in hand: effective life 5,000", "### Only with weapon set 2 in hand (2)\n- 2 x Clay", "Mudball 3 [weapon set 2]", "- Belt: +10 to Mud"):
             self.assertIn(part, text)
+
+
+class Pictures(Case):
+    def test_every_tree_gets_a_picture_and_many_stages_share_one(self):
+        file = self.dir / "trees.xml"
+        specs = lambda n: "".join(f'<Spec title="Levels 1-20 (lvl {k})" nodes="4"/>' for k in range(n))  # noqa: E731
+        import tree_picture
+        saved = lambda out, *_: [Path(f"{out}.png")]  # noqa: E731
+        with mock.patch.object(tree_picture, "save", saved), mock.patch.object(tree_picture, "staged", lambda s: ({1: "red"}, [])):
+            for n, want in ((2, 2), (6, 2)):
+                file.write_text(f'<PathOfBuilding2><Build className="Druid" ascendClassName="Shaman"/><Tree>{specs(n)}</Tree></PathOfBuilding2>', encoding="utf-8")
+                self.assertEqual(len(lr.pictures(file, [], self.dir)), want)
 
 
 class Line(unittest.TestCase):

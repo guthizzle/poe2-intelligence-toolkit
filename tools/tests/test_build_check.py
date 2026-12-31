@@ -107,6 +107,14 @@ class Reasons(unittest.TestCase):
                          ["campaign", "maps", "endgame", "endgame"])
 
 
+class OtherWeapons(unittest.TestCase):
+    def test_a_passive_for_a_weapon_nobody_holds(self):
+        view = {"items": [{"slot": "Weapon 1", "type": "Crossbow"}]}
+        for lines, want in ((["20% increased Damage with Bows"], True), (["20% increased Damage with Two Handed Melee Weapons"], True), (["10% increased Damage with Crossbows"], False),
+                            (["20% increased Damage with Bows", "10% increased Attack Speed"], False), (["10% increased Damage"], False), ([], False)):
+            self.assertEqual(bc.other_weapon(lines, view), want, lines)
+
+
 class PressedFlasks(unittest.TestCase):
     """The owner presses no flask, so no passive and no number may need one."""
     CONSTANT = "This Flask cannot be Used but applies its Effect constantly"

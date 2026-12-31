@@ -238,7 +238,23 @@ SUPPLY = [(re.compile(a, re.I), re.compile(b, re.I | re.S), what) for a, b, what
 # Words in a passive's text that name something PoB often doesn't show in its numbers.
 QUIET = re.compile(r"\b(mark|curse|charm|flask|minion|totem|companion|banner|warcry|offering|remnant|parr\w+|stun|pin\w*|blind|herald|"
                    r"knockback|presence|duration|area of effect|pickup|light radius|thorns|invocat\w+|combo)", re.I)
+# Words in a passive that ask for a weapon in hand -> how PoB calls the types that will do.
+IN_HAND = [(re.compile(words), re.compile(types)) for words, types in (
+    (r"\bTwo Handed Melee\b", r"^Two Hand|^Quarterstaff$|^Talisman$"), (r"\bOne Handed Melee\b", r"^One Hand|^Claw$|^Dagger$|^Flail$|^Spear$"), (r"\bBows?\b", r"^Bow$"),
+    (r"\bCrossbows?\b", r"^Crossbow$"), (r"\bQuarterstaff|\bQuarterstaves\b", r"^Quarterstaff$"), (r"\bSpears?\b(?! Throw)", r"Spear"), (r"\bMaces?\b", r"Mace"), (r"\bSwords?\b", r"Sword"),
+    (r"\bAxes?\b", r"Axe"), (r"\bDaggers?\b", r"Dagger"), (r"\bClaws?\b", r"Claw"), (r"\bFlails?\b", r"Flail"), (r"\bTalismans?\b", r"Talisman"))]
 COLOUR = re.compile(r"\^x[0-9A-Fa-f]{6}|\^\d")
+
+
+POOR = 1.5       # a branch that gives this many times less a point than what is in reach fails, unless it serves something else too: our choice
+SERVES = ("move", "mana_regen", "mana_unreserved", "spirit_unreserved", "life_regen", "life_leech", "rarity", "fire_res", "cold_res", "lightning_res", "chaos_res", "duration")
+
+
+def other_weapon(lines: list[str], view: dict) -> bool:
+    """Whether every line of a passive is about a weapon this loadout doesn't hold, in either set."""
+    held = [i["type"] for i in view["items"] if i["slot"].startswith("Weapon")]
+    asks = [[types for words, types in IN_HAND if words.search(line)] for line in lines]
+    return bool(asks) and all(types and not any(t.search(h) for t in types for h in held) for types in asks)
 
 
 def slug(text: str) -> str:
@@ -450,6 +466,8 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
             continue
         if n["id"] in free:
             level_, why = "info", "a quest reward PoB shows no change for"
+        elif other_weapon(n["stats"] or [], view):
+            why = "asks for a weapon this build doesn't hold"
         elif n["unread"]:
             level_, why = "warn", "PoB can't read all of it, so its worth is unknown"
         elif word and re.search(rf"\b{re.escape(word[1])}", text, re.I):
@@ -457,6 +475,24 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
         elif waits:
             why = f"only counts with {', '.join(waits)}, which this build doesn't have in PoB"
         found[n["id"]] = [level_, f"{n['name']} ({lines}){where}: {why}"]
+
+    if not campaign and not later:
+        on = on or small_passives.OnBuild(pob, tree, info["context"]["class"], set(nodes))
+        weak, better = on.weakest()
+        slack = []
+        for (gain, branch, end), (bar, cluster) in zip(weak, better):       # the worst branch beside the best cluster, the second beside the second: every point is spent once
+            if gain * small_passives.CLEARLY >= bar or bar < small_passives.LEAST:
+                break
+            m = pob.eval(remove=sorted(branch))
+            moved = [k for k in SERVES if abs(m[k] - info["base"][k]) > 0.01 * max(abs(info["base"][k]), 1)]
+            what = "a jewel socket" if tree_path.kind(tree[end]) == "jewel socket" else nodes[end]["name"]
+            said_ = f"the {len(branch)} points that lead to {what} ({end}) and nothing else give {gain:.2f} each, and {on.big(cluster)} in reach gives {bar:.2f}" + (f"; it also moves {', '.join(moved)}" if moved else "")
+            if moved or gain * POOR >= bar:
+                slack.append(said_)
+            else:
+                out.add("poor-branch", "fail", name, f"{said_}: take that instead, or say what this is for", "PoB result (tools/small_passives.py)", str(end))
+        if slack:
+            out.add("slack-branches", "warn", name, f"{'; '.join(slack)}. Search the tree again (tree_weights.py optimise), or say what they are for", "PoB result (tools/small_passives.py)")
 
     # Travel: attribute passives, and idle ones that only carry the path. Weapon set passives are kept as they are.
     dead = {n["id"] for n in idle["nodes"] if n["type"] in ("Normal", "Notable")}

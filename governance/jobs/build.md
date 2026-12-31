@@ -49,6 +49,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 check says what is wrong (`whats_left.py`, decision 0071).
 
 - The last reader (decision 0064) is one fresh agent, who gets only what `last_read.py pack` prints. Fix objections for another reader, or keep one with `answer`. It checks no sums.
+- **An answer on the way** (a class, a respec, a purchase, a loadout to level with) goes to a fresh reader too, who sees every tree: `last_read.py pack interim`, then `task.py finish build <files> --interim "<what they would do>"`.
 - Nothing to finish: `task.py stop "<why>" --told nothing`; whatever the owner heard needs `--best <file>`.
 - Helper agents run in the background. A reviewer starts: `task.py reviewing "<who>"`, and `reviewed "<who>"` when they answer, or their time counts as yours.
 - Finish may end with one more reader, on the time the build took: after the owner has the build (`effort_review.py`, temporary).
