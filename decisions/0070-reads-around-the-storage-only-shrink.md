@@ -1,7 +1,7 @@
 ---
 id: "0070"
 title: Reads around the storage and circles of imports only shrink
-summary: check.py refuses a new tool function that opens a data file itself and a larger circle of imports; both lists only shrink.
+summary: check.py refuses new tool functions that open data files and larger circles of imports; both lists only shrink.
 status: working
 date: 2026-12-31
 ---
