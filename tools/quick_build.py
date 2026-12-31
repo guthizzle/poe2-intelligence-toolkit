@@ -1129,6 +1129,8 @@ def main() -> int:
     if a.cmd != "files":
         job_guide.say("build", "make")
         import toolkit
+        if a.cmd == "search" and not getattr(a, "quick", False):
+            job_guide.by_turns("both", a.build)
         toolkit.turn(f"quick_build.py {a.cmd} {getattr(a, 'skill', None) or a.build.name}")
     try:
         with tempfile.TemporaryDirectory() as tmp:

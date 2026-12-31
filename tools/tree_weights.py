@@ -1137,7 +1137,7 @@ def main() -> int:
     if a.cmd in ("optimise", "stages"):
         import toolkit
         if a.cmd == "optimise":
-            job_guide.by_turns("tree")
+            job_guide.by_turns("tree", Path(a.build))
         toolkit.turn(f"tree_weights.py {a.cmd} {a.build}")
     try:
         if a.cmd == "stages":

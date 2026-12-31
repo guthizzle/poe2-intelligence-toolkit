@@ -586,7 +586,7 @@ class Finder:
         with metrics.step("play rivals"):
             if new := self.engine("ahead", start=self.starts[i], plan=self.plans[i][1])["items"]:
                 found = dict(zip((x["key"] for x in new), self.value(self.prices, new)))
-                self.engine("priced", sell=found)
+                self.engine("priced", sell=found, plan=self.plans[i][1])
                 self.sell = found | self.sell
             for turn in range(2):
                 changed = False

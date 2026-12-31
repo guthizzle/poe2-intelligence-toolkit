@@ -19,6 +19,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import job_guide  # noqa: E402
 import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import prices  # noqa: E402
@@ -159,6 +160,7 @@ def main() -> int:
         print(f"  {left} more under 0.1 div each")
     if weak := [r["slot"] for r in rows if r.get("best_roll") or (r["div"] or 0) >= DEAR and (old(r) > 1 or r.get("any_roll") or r.get("weak"))]:
         print(f"CHECK BEFORE YOU QUOTE THE SUM: {', '.join(dict.fromkeys(weak))}. They rest on an old price, a worse roll or an unlike item. " + SEARCH)
+    job_guide.other_copies(a.build)
     print("Asks, not sales. Not in it: skill gems, their levels and quality, and what a unique's corruption or good roll adds.")
     return 0
 
