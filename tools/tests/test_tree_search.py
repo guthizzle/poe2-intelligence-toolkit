@@ -547,9 +547,62 @@ class OnPob(unittest.TestCase):
             self.assertEqual(pob.conditions()["waiting"][dynamism], ["conditionTriggeredSkillRecently"])
         self.assertEqual(self.build.read_text(encoding="utf-8"), MADE_UP)
 
-    def test_passives_waiting_for_a_setting_are_named(self):
-        s = self.search(reach=40)
-        self.assertIn("Dynamism (3688)", s.waiting(set())["Have you Triggered a skill Recently?"])
+    def test_what_a_setting_that_is_off_would_bring_is_measured(self):
+        """The owner, 31 Dec 2026: a search silently passed over every passive about surrounded enemies."""
+        s = self.search()
+        got = s.skipped(set(s.first))
+        self.assertTrue(got)
+        self.assertEqual(len({x.var for x in got}), len(got))
+        ahead = [x.alone + x.gain - x.instead for x in got]
+        for a, b in zip(ahead, ahead[1:]):
+            self.assertGreaterEqual(round(a - b, 6), 0)
+        for x in got:
+            self.assertTrue(x.passives and 0 < x.points <= ts.MOST_POINTS and x.alone + x.gain > 0, x)
+        with Pob() as pob:
+            pob.load(self.build)
+            off = pob.loadout(LATE)["base"]["dps"]
+            var = "conditionTriggeredSkillRecently"
+            bare, on = pob.with_setting_and({var: True}, [[], [3688]])
+            self.assertGreater(on["dps"], bare["dps"])
+            self.assertAlmostEqual(pob.eval()["dps"], off, msg="the setting is off again afterwards")
+
+    def test_what_switches_a_setting_on_is_looked_up(self):
+        said = ts.what_does_it("Is the enemy Surrounded?") or ts.what_does_it("Are you Surrounded?")
+        self.assertRegex(said, r"(?i)enem")
+        self.assertEqual(ts.what_does_it("Made up?"), "")
+
+    def test_a_jewel_may_move_but_not_be_multiplied(self):
+        with mock.patch.object(ts.Search, "_jewels", return_value={1: "Ruby", 2: "Time-Lost Ruby\nRadius: Large"}):
+            s = self.search(jewels=ts.Spread({7: "Ruby", 8: "Ruby"}, {1: 4.0}))
+            s.sockets, s.first = {1, 2}, frozenset({1, 2})
+            s.split_sockets(True)
+        self.assertEqual((s.loose, s.jewels, set(s.locked)), ({1, 7, 8}, 1, {2}))
+        self.assertIn("passives around it", s.locked[2])
+        self.assertEqual((s.crowd({1, 2}), s.crowd({7, 2}), s.crowd({7, 1, 2})), (0, 0, 1))
+        self.assertEqual((s.moved({7, 2}), s.moved({1, 2})), ({7: 1}, {}))
+
+    def test_empty_sockets_get_the_middle_jewel_and_a_move_is_written(self):
+        s, there, worn = self.search(), Path(self.dir.name) / "spread.xml", Path(self.dir.name) / "a jewel.xml"
+        self.assertIsNone(ts.spread_jewels(self.build, there, LATE), "a build without a jewel has none to try")
+        ways = s.reach_from(set(), 30)
+        socket = min((i for i in ways if tp.kind(s.nodes[i]) == "jewel socket"), key=lambda i: len(ways[i]))
+        tree = ET.parse(self.build)
+        late = ts.spec_of(tree, self.build, LATE)
+        late.set("nodes", ",".join(map(str, ways[socket])))
+        for at in late.findall("Sockets"):
+            late.remove(at)
+        ET.SubElement(ET.SubElement(late, "Sockets"), "Socket", nodeId=str(socket), itemId="77")
+        ET.SubElement(tree.getroot().find("Items"), "Item", id="77").text = "\nRarity: RARE\nMade Up\nSapphire\nItem Level: 80\nImplicits: 0\n15% increased Spell Damage\n"
+        tree.write(worn)
+        got, old = ts.spread_jewels(worn, there, LATE), {socket: "77"}
+        self.assertGreater(got.worth[socket], 0)
+        new = {int(x.get("nodeId")): x.get("itemId") for x in ts.spec_of(ET.parse(there), there, LATE).iter("Socket")}
+        self.assertTrue(set(got.tried) <= set(new) and set(new[i] for i in got.tried) <= set(old.values()))
+        self.assertTrue(set(got.worth).isdisjoint(got.tried))
+        to, was, out = min(got.tried), min(got.worth), Path(self.dir.name) / "moved.xml"
+        ts.write(worn, out, LATE, {to}, {was}, {}, {to: was})
+        held = {int(x.get("nodeId")): x.get("itemId") for x in ts.spec_of(ET.parse(out), out, LATE).iter("Socket")}
+        self.assertEqual((held[to], was in held), (old[was], False))
 
     def test_supports_are_tried_one_at_a_time_without_touching_the_build(self):
         got = tw.try_supports(self.build, LATE)

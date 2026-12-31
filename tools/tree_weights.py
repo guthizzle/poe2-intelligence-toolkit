@@ -22,9 +22,10 @@ Usage:
       (stat-text tags x ladder share) where the ledger has nothing. No PoB
       calls beyond loading the build for its context.
   python tools/tree_weights.py optimise <build> --loadout "<name>" [--points N] [--from-nothing] [--minutes 5]
-                               [--keep "<text>"] [--free-sockets] [--write copy.xml] [--ehp-weight 0.3]
+                               [--keep "<text>"] [--write copy.xml] [--ehp-weight 0.3]
       search a whole tree on every core (tools/tree_search.py), from the
-      build's own tree or from nothing, within a point budget. Keeps
+      build's own tree and from an empty one, within a point budget. A jewel
+      may move to a socket nearer by; --keep "item: Jewel <id>" holds it. Keeps
       resistances, Spirit, gear requirements and mana; never uses passives
       another ascendancy unlocks. The result is loaded in PoB again and refused
       if PoB drops a passive. Its picks are PoB-only: run them through
@@ -591,6 +592,7 @@ def with_conditions(path: Path, loadout: str | None, level: int | None, wanted: 
 PROOF = 6   # seconds kept back for loading the result in PoB
 LIFE_WEIGHT = 0.1   # for a tree search: at 0.3 it traded away damage for life nobody asked for
 SITUATION_GAP = 2   # % less gain standing still, moving or from afar that is worth saying
+MOST_TOLD = 8          # settings that are off, told of with their passives
 GIVEN_UP = 10       # % of damage lost that is worth saying
 
 
@@ -643,7 +645,10 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
     work = tempfile.TemporaryDirectory()
     ticked, on = with_conditions(path, a.loadout, a.level, a.on, work.name)
     want = aims.of(a)
-    with ts.Workers(ticked, a.loadout, a.level, skill=want.only_skill) as w:
+    opened = Path(work.name) / "jewels" / path.name
+    opened.parent.mkdir()
+    spread = ts.spread_jewels(ticked, opened, a.loadout, a.level)
+    with ts.Workers(opened if spread else ticked, a.loadout, a.level, skill=want.only_skill) as w:
         if not a.life_goal and not want.own_goal and w.info["context"]["level"] >= skill_test.ENDGAME and (least := builds.least("effective life") or 0) > w.info["base"]["ehp"]:
             a.life_goal = least
             print(f"Aiming for {least:,.0f} effective life, the owner's minimum for a finished build; it starts at {w.info['base']['ehp']:,.0f} (--life-goal sets another)")
@@ -662,7 +667,7 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
                 L.add(p[-1], tp.view(search.nodes[p[-1]]).get("name", "?"), "add-node" if len(p) == 1 else "add-path", len(p), before, m,
                       nodes=None if len(p) == 1 else p)
 
-        search = ts.Search(w, est, points=a.points, shortlist=a.shortlist, from_nothing=a.from_nothing, free_sockets=a.free_sockets, aims=want, must=trees_of(path, [t for t in want.trees() if t]),
+        search = ts.Search(w, est, points=a.points, shortlist=a.shortlist, from_nothing=a.from_nothing, free_sockets=True, jewels=spread, aims=want, must=trees_of(path, [t for t in want.trees() if t]),
                            say=lambda line: print(line, file=sys.stderr), log=log, **knobs(a))
         if gone := want.missing(passives={n["id"]: f"{n['name']} {' '.join(n['stats'] or [])}" for n in w.view["nodes"]}):
             sys.exit(f"nothing in this loadout fits --keep {'; '.join(map(repr, gone))}")
@@ -670,7 +675,8 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
             print(said)
         got = search.run(max(1.0, a.minutes * 60 - (time.time() - t0) - PROOF))  # the time asked for covers opening and proving too
         proved = ts.prove(search, ticked, a.loadout, got, Path(a.write) if a.write else None)
-        waiting = search.waiting(got["tree"])
+        weak, better = search.weakest(got["tree"])
+        skipped = search.skipped(got["tree"])
         rows = L.flush()
     work.cleanup()
     base, tree, nodes, base_level = search.base, got["tree"], search.nodes, info["context"]["level"]
@@ -679,12 +685,12 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
            "dps": [round(base["dps"]), round(proved["dps"])], "ehp": [round(base["ehp"]), round(proved["ehp"])],
            "also": search.compare(proved), "mana_net": [round(search.mana(base), 1), round(search.mana(proved), 1)],
            "missing": search.shortfall(proved, search.first), "add": sorted(tree - search.first), "remove": sorted(search.first - tree),
-           "turned_on": on, "waiting_for_a_setting": waiting, "kept_for_you_to_judge": search.quiet, "checks": got["checks"], "progress": got["progress"], "seconds": round(time.time() - t0), "stopped": got["stopped"], "ledger_rows": rows}
+           "turned_on": on, "skipped": [s._asdict() for s in skipped], "kept_for_you_to_judge": search.quiet, "checks": got["checks"], "progress": got["progress"], "seconds": round(time.time() - t0), "stopped": got["stopped"], "ledger_rows": rows}
     print(f"{path.name}, {a.loadout or 'its active loadout'}: DPS {base['dps']:,.0f} to {proved['dps']:,.0f} ({pct(proved['dps'], base['dps']):+.1f}%), "
           f"effective life {base['ehp']:,.0f} to {proved['ehp']:,.0f} ({pct(proved['ehp'], base['ehp']):+.1f}%), {len(tree)} of {search.points} points")
     for line in want.told(base, proved):
         print(line[0].upper() + line[1:])
-    if other := want.others("passive", "tree", *["item"] * a.free_sockets):
+    if other := want.others("passive", "tree", "item"):
         print(f"Not about passives, so this search has no part in it: {'; '.join(other)}")
     print("Also: " + ("; ".join(search.compare(proved)) or "no other number moved") + ".")
     print(f"Proved: PoB loads this tree with every passive connected and shows these numbers. {got['checks']} trees measured in {res['seconds']} s; stopped: {got['stopped']}.")
@@ -702,8 +708,15 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
         print(f"{word} {len(ids)} ({len(travel)} attribute passives among them):")
         for line in say(set(ids) - set(travel)):
             print(f"  {line}")
-    if search.sockets and not a.free_sockets:
-        print(f"{len(search.sockets)} jewel sockets stayed as they are. --free-sockets lets it give one back when its path costs more than the jewel gives.")
+    for i, why in search.locked.items():
+        print(f"jewel socket {i} stayed, as {why}")
+    if got["moved"]:
+        print("Jewels to put in other sockets: " + ", ".join(f"{was} to {i}" for i, was in got["moved"].items()))
+    if spare := sorted((search.loose & search.first) - tree - set(got["moved"].values())):
+        print(f"{len(spare)} jewels left over ({', '.join(map(str, spare))}): what they bring doesn't pay for the way to a socket. Better jewels might")
+    called = lambda i: "a jewel socket" if tp.kind(nodes[i]) == "jewel socket" else tp.view(nodes[i]).get("name", "?")  # noqa: E731
+    if weak:
+        print(f"What a point gives least, the way counted: {'; '.join(f'{called(i)} ({i}) {gain:.2f} for each of {len(b)} points' for gain, b, i in weak[:3])}. " + (f"The best cluster in reach gives {better[0][0]:.2f}." if better else "No cluster in reach gives anything."))
     for i, line in search.quiet.items():
         print(f"kept, PoB can't judge it: {line} ({i})")
     if search.mirages:
@@ -739,10 +752,15 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
     if any(tp.view(nodes[i]).get("name") == "Mind Over Matter" for i in tree - search.first):
         print("WARNING: it took Mind Over Matter. Every hit then empties the mana your skills are paid with, and mana comes back at half speed; PoB shows neither. "
               'If the build casts anything that costs mana in a fight, search again with --ban "Mind Over Matter".')
-    if waiting:
-        print("Not counted, because a setting is off. If the build really does one of these, turn it on with --on:")
-    for setting, names in waiting.items():
-        print(f"  {setting} {', '.join(names)}")
+    ahead = [x for x in skipped if x.alone + x.gain > x.instead]
+    if ahead:
+        print("DECIDE: PoB counts these as nothing because a setting is off. With it on they beat the best clusters in reach. If the build really gets there, turn it on with --on and search again; if not, say why:")
+    group = lambda x: f"{x.gain:+.1f}% for {x.points} points ({x.instead:+.1f}% for as many in clusters)"  # noqa: E731
+    for x in ahead[:MOST_TOLD]:
+        does, names = ts.what_does_it(x.label), dict.fromkeys(tp.view(nodes[i])["name"] for i in x.passives)
+        print(f"  --on \"{x.label.rstrip('?:')}\": {', '.join(names)}: {group(x)}" + (f"; the setting alone {x.alone:+.1f}%" if abs(x.alone) >= 0.5 else "") + (f". {does}" if does else ""))
+    if rest := [f"{x.label.rstrip('?:')} {group(x)}" for x in skipped if x not in ahead[:MOST_TOLD]][:MOST_TOLD]:
+        print(f"Off too, and {'behind those' if len(ahead) > MOST_TOLD else 'worth less than what is in reach even when on'}: {'; '.join(rest)}.")
     if a.write and want.own_goal and gave_up(want.value(base), want.value(proved), bool(a.ban or len(search.first) > search.points or search.shortfall(base, search.first))):
         Path(a.write).unlink(missing_ok=True)
         print(f"NOT WRITTEN: the goal fell from {want.value(base):,.4g} to {want.value(proved):,.4g}, and the build it began with lacked nothing. "
@@ -766,7 +784,7 @@ def beaten(same: bool, before: float, after: float) -> str:
     """What to say when a tree search found nothing better than the tree it began with."""
     if same:
         return ("NOTHING BETTER: the tree it began with is the best it found. Another search of it as it stands finds nothing either: "
-                "change the gear, a gem or what it may do (--points, --free-sockets, --ban) first, or go on with another part of the build.")
+                "change the gear, a gem or what it may do (--points, --ban) first, or go on with another part of the build.")
     if after < before:
         return (f"WORSE THAN THE START: this tree scores {before - after:.1f} less than the one it began with. Keep the old one, "
                 "unless a --points, --ban or --from-nothing you asked for is why.")
@@ -1035,9 +1053,9 @@ def main() -> int:
     p.add_argument("--reach", type=int, default=10); p.add_argument("--ehp-weight", type=float, default=0.3)
     p = sub.add_parser("optimise"); p.add_argument("build")
     p.add_argument("--points", type=int, help="passive points to spend on the main tree (default: as many as it spends now)")
-    p.add_argument("--from-nothing", action="store_true", help="build the tree anew; only jewel sockets and passives PoB can't judge stay")
+    p.add_argument("--from-nothing", action="store_true", help="build the tree anew; only passives PoB can't judge and jewels with a radius stay")
     p.add_argument("--minutes", type=float, default=5, help="how long the whole command may take; it stops sooner when nothing helps")
-    p.add_argument("--free-sockets", action="store_true", help="jewel sockets may go too, when their path is worth more elsewhere (never one whose jewel has a radius)")
+    p.add_argument("--free-sockets", action="store_true", help=argparse.SUPPRESS)     # always so now; --keep "item: Jewel <id>" holds one
     fight_average.option(p)
     p.add_argument("--write", metavar="COPY.xml", help="write the build with the new tree here; the build itself is never changed")
     p.add_argument("--shortlist", type=int, default=40)

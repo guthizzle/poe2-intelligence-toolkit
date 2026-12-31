@@ -108,6 +108,19 @@ def judge(scores: Scores, graph, start: int, tree: set[int], alone: set[int], en
     return Verdict(each, bar, cluster, {i for i, x in each.items() if x > over * max(bar, 0.0) and x >= LEAST})
 
 
+def weakest(scores: Scores, graph, start: int, tree: set[int], ends: set[int], offers: list[list[set[int]]]) -> tuple[list[tuple[float, set[int], int]], list[tuple[float, set[int]]]]:
+    """([(what a branch gives a point, its passives, what it ends on)], the least first; [(what a whole cluster in reach gives a point, it)], the best first and no passive twice). A branch is all that only
+    this end needs, its way counted, so a jewel far away has to pay for the walk."""
+    parts = {frozenset(b): i for i in sorted(ends & tree) if len(b := branch(graph, start, tree, ends, i)) > 1}
+    now, *less = scores([tree, *(tree - b for b in parts)])
+    sets, better = [s - tree for group in offers for s in group if s - tree], []
+    _, *more = scores([tree, *(tree | s for s in sets)])
+    for gain, s in sorted((((got - now) / len(s), s) for got, s in zip(more, sets)), key=lambda x: (-x[0], sorted(x[1]))):
+        if gain > 0 and not any(s & t for _, t in better):
+            better.append((gain, s))
+    return sorted((((now - s) / len(b), set(b), i) for (b, i), s in zip(parts.items(), less)), key=lambda x: (x[0], x[2])), better
+
+
 class OnBuild:
     """One open loadout, scored the way the searches do: percent of the goal, and `life` for a percent of effective life."""
 
@@ -148,6 +161,9 @@ class OnBuild:
     def judge(self, alone: set[int]) -> Verdict:
         ends = {i for i in self.tree if tp.kind(self.nodes[i]) in tp.WHOLE}
         return judge(self.scores, self.graph, self.start, self.tree, alone, ends, self.offers())
+
+    def weakest(self) -> tuple[list[tuple[float, set[int], int]], list[tuple[float, set[int]]]]:
+        return weakest(self.scores, self.graph, self.start, self.tree, {i for i in self.tree if tp.kind(self.nodes[i]) in tp.WHOLE}, self.offers())
 
     def in_reach(self, most: int) -> list[tuple[float, list[int]]]:
         """Every small passive within `most` points: (what it gives a point, its way), the best first."""

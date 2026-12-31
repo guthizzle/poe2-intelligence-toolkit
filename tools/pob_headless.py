@@ -628,6 +628,12 @@ class Pob:
                           **({"defaults": list(defaults)} if defaults else {}),
                           **({"without": list(without)} if without else {})})["m"]
 
+    def with_setting_and(self, inputs: dict, adds: list[list[int]], remove=()) -> list[dict]:
+        """Metrics with these settings changed and each of these sets of passives taken, those in remove given back."""
+        self.evals += len(adds)
+        r = self._ask({"cmd": "with_settings", "inputs": inputs, "adds": [list(a) for a in adds], "remove": list(remove)})
+        return list(r["each"])
+
     def swap(self, gems=(), items=(), add=(), remove=(), attributes=()) -> dict:
         """Metrics with these gem, item and node changes; the build is left as it was.
 
