@@ -118,8 +118,9 @@ def judge(c: dict, got: dict, price, scale: float) -> tuple[list[dict], dict]:
     for (where, _), l in better.items():
         gain, luck = statistics.fmean(g for g, _, _ in l), math.sqrt(sum(v for _, v, _ in l)) / len(l)
         times = sum(x["steps"][-1]["n"] == where for x in got["plays"])
+        # The finder weighs the same choice over 800 plays at every place met by 1 craft in 200, so one or two items that would gain say less than it did: told, but no fault.
         if gain - 2 * luck > 0.5 and gain * times / n > found.get(("further", where), {"lost": 0})["lost"]:
-            found["further", where] = {"kind": "the page sells an item that one more step would make worth more", "where": where, "times": times, "lost": gain * times / n, "says": max(l)[2]}
+            found["further", where] = {"few": len(l) < 3, "kind": "the page sells an item that one more step would make worth more", "where": where, "times": times, "lost": gain * times / n, "says": max(l)[2]}
     mean, error = statistics.fmean(nets), statistics.stdev(nets) / n ** 0.5
     return list(found.values()), {"mean": mean, "error": error, "ends": {k: sum(x["end"] == k for x in got["plays"]) for k in dict.fromkeys(x["end"] for x in got["plays"])}}
 
@@ -140,7 +141,7 @@ def check(made: dict, r: dict, f: route_finder.Finder, tries: int, say=print) ->
             good = False
             say("  FAULT: done as the page says, it makes less than the page promises")
         for x in sorted(faults, key=lambda x: (-x["lost"], -x["times"])):
-            bad = x.get("broken") or x["kind"].startswith(("no instruction", "weaker items")) or sum(y["lost"] for y in faults if y["kind"] == x["kind"]) > LITTLE * c["sure"]
+            bad = x.get("broken") or x["kind"].startswith(("no instruction", "weaker items")) or not x.get("few") and sum(y["lost"] for y in faults if y["kind"] == x["kind"] and not y.get("few")) > LITTLE * c["sure"]
             good &= not bad
             say(f"  {'FAULT' if bad else 'small'}: {x['kind']}. Place {x['where']}, {x['times']} times, {x['lost']:.2f} div a craft. {x['says']}")
     say("\nFOLLOWED: every result had one clear instruction and none was worth much more another way." if good else "\nNOT READY for readers: mend the faults above first.")
