@@ -157,7 +157,7 @@ class Output(unittest.TestCase):
         rows = passives_build.rows({"7": node, "8": {"name": "Plain", "isJewelSocket": True}})
         self.assertEqual([(r["name"], r["kind"], r["anoint"]) for r in rows], [("Far Gift", "jewel socket", ["Fear", "Greed", "Ire"])])
         words = [{"term": "Grim Jewel Sockets", "text": "No unique jewel\nfits."}, {"term": "Jewel", "text": "A gem."}]
-        with mock.patch.object(find, "jsonl", lambda rel: enumerate(rows)), mock.patch.object(find.db, "rows", lambda path: words):
+        with mock.patch.object(find.db, "where", lambda path, name: rows[:1]), mock.patch.object(find.db, "rows", lambda path: words):
             self.assertEqual(find.node_text("far gift").splitlines(), [
                 "Far Gift (jewel socket, 1 on the tree): Grim Jewel Socket; Anoint: Fear, Greed, Ire", "    Grim Jewel Sockets: No unique jewel fits."])
 

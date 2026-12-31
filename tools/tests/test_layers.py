@@ -37,7 +37,8 @@ class Layers(unittest.TestCase):
     def test_a_new_read_around_the_storage_is_refused(self):
         for code in ('def names():\n    return (ROOT / "data/item-bases/names.md").read_text()\n',
                      'PAGES = ROOT / "data"\nNAMES = PAGES / "names.md"\nclass A:\n    def names(self):\n        return NAMES.read_text()\n',
-                     'import paths\ndef names():\n    with open(paths.private("sales", "x.jsonl")) as f:\n        return f.read()\n'):
+                     'import paths\ndef names():\n    with open(paths.private("sales", "x.jsonl")) as f:\n        return f.read()\n',
+                     'import paths\nDAY = paths.raw("day.jsonl")\ndef names():\n    return DAY.read_text()\n'):
             why = self.put(shop=code)
             self.assertEqual(len(why), 1, code)
             self.assertIn("names() opens a data file itself", why[0])

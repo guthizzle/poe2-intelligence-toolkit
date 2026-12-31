@@ -863,6 +863,7 @@ def main(argv: list[str]) -> int:
         return a.do(a)
     except Missing as e:
         print(e, file=sys.stderr)
+        runlog.refused = str(e)
         return 2
 
 

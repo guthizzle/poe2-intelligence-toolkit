@@ -36,6 +36,7 @@ ALONE = {   # a table no key reaches or leaves -> why
     "fight_line": "lines a build is searched for, not rows", "fight_setting": "what every simulation assumes",
     "keyword": "the game's words, which stand for themselves", "game_constant": "numbers of the game that belong to nothing", "monster_base": "life by level",
     "build_stage": "ranges of levels, looked up by level", "level_step": "the same",
+    "trade_league": "the leagues to choose from, looked up by place",
     "craft_time": "how long the parts of any craft take", "craft_goal": "what the owner wants an hour or a craft to bring",
 }
 RECORDS_NO_KEY = {   # the same for the records database

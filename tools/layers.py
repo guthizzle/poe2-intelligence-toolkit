@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 READS = {"read_text", "read_bytes", "open", "read_all", "texts", "jsonl"}
 STORAGE = re.compile(r"^data/|^data$|^research/raw")
-FOLDERS = {"private", "data_dir", "ledger"}         # what tools/paths.py calls to reach the private folder
+FOLDERS = {"private", "data_dir", "ledger", "paths.raw"}   # what tools/paths.py calls to reach the private folder
 ENGINE = {"POB", "DEFAULT_SRC"}                     # Path of Building's own source files
 # The storage itself, and what fills it: these read files because that is their job.
 FILLS = {"db", "records", "record_keys", "datasets", "setup_toolkit", "get", "client_tables", "monsters", "gem_catalogue", "wombgift_tables", "atlas_trees", "browsed",
@@ -35,7 +35,7 @@ def names_storage(node: ast.AST, constants: set[str]) -> bool:
         if isinstance(n, ast.Constant) and isinstance(n.value, str) and STORAGE.match(n.value):
             return True
         word = n.attr if isinstance(n, ast.Attribute) else n.id if isinstance(n, ast.Name) else ""
-        if word in FOLDERS and isinstance(n, ast.Attribute) or word in ENGINE or isinstance(n, ast.Name) and word in constants:
+        if isinstance(n, ast.Attribute) and FOLDERS & {word, ast.unparse(n)} or word in ENGINE or isinstance(n, ast.Name) and word in constants:
             return True
     return False
 
@@ -115,17 +115,14 @@ def main() -> int:
 # May only shrink: a tool that is changed to read a table comes off.
 AROUND: set[str] = {f"{file}:{name}" for file, functions in {
     "harness/components/builds.py": "gallery",
-    "harness/components/item_mods.py": "sources_for",
-    "harness/components/items.py": "filter_uniques pick short_tables",
     "tools/affix_check.py": "unique_jewel_sockets",
     "tools/craft.py": "base_lines cmd_by_hand cmd_vaal holds saved_counts",
-    "tools/craft_links.py": "category picks",
+    "tools/craft_links.py": "picks",
     "tools/craft_page.py": "blocks costs tiers",
     "tools/craft_rules.py": "adds clears essences essences_known opened",
     "tools/craft_sim.py": "pool_file",
     "tools/craft_targets.py": "best",
     "tools/exchange_feed.py": "sold_in",
-    "tools/find.py": "data_records dataset_version filter_uniques hint node_summary node_text",
     "tools/flips.py": "fees load",
     "tools/gear_search.py": "sockets",
     "tools/mana_fight.py": "flask_of runs_itself",
@@ -135,14 +132,11 @@ AROUND: set[str] = {f"{file}:{name}" for file, functions in {
     "tools/rerun_builds.py": "main",
     "tools/route_finder.py": "Finder.__init__",
     "tools/shopping_list.py": "timeline",
-    "tools/skill_brief.py": "in_pob ladder uncounted",
+    "tools/skill_brief.py": "in_pob uncounted",
     "tools/skill_test.py": "gem_level_at",
-    "tools/support_check.py": "lineage_levels",
     "tools/task.py": "times",
     "tools/top_gear.py": "searches targets",
-    "tools/trade_link.py": "build default_league main unique_rolls",
     "tools/tree_path.py": "load_all",
-    "tools/tree_weights.py": "read_ledger",
     "tools/wearers.py": "load",
     "tools/wombgifts.py": "page_data",
 }.items() for name in functions.split()}
@@ -167,7 +161,6 @@ FINE: dict[str, str] = {
     "tools/prices_refresh.py:refresh": "compares or carries over raw game files, before the tables are built",
     "tools/screen_reader.py:Reader.__init__": "settings and locks of this computer",
     "tools/screen_reader.py:only_one": "settings and locks of this computer",
-    "tools/shopping_list.py:Planner.__init__": "the build itself is a file",
     "tools/task.py:start": "settings and locks of this computer",
     "tools/top_gear.py:cmd_add": "reads a file somebody hands to it",
     "tools/trade_paths.py:scan": "reads code, not data",

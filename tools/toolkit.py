@@ -225,7 +225,7 @@ def logged():
         code = 0
     except SystemExit as e:
         code = e.code if isinstance(e.code, int) else 1 if e.code else 0
-        said = e.code if isinstance(e.code, str) else ""
+        said = e.code if isinstance(e.code, str) else runlog.refused
         raise
     except Exception as e:
         if not isinstance(e, BrokenPipeError):  # the reader stopped early, as `| head` does

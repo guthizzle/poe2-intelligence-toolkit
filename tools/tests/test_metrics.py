@@ -101,6 +101,15 @@ def main():
         self.assertNotIn("made_up.careful", {n for n, s in got.items() if s["failed"]})
         self.assertEqual((run["exit"], self.done.returncode, "KeyError" in run["crash"]), (1, 1, True))
 
+    def test_why_a_command_said_no_is_kept_also_when_it_ends_with_a_number(self):
+        run = self.run_tool("""
+def main():
+    import runlog
+    runlog.refused = "log the web visits first"
+    sys.exit(2)
+""")
+        self.assertEqual((run["exit"], run["said"]), (2, "log the web visits first"))
+
     def test_a_tiny_function_stops_being_measured_also_when_it_calls_itself(self):
         if not CAN_WATCH:
             return

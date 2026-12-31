@@ -27,6 +27,7 @@ import find  # noqa: E402
 import gem_page  # noqa: E402
 import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
+import records  # noqa: E402
 import tree_path  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -134,17 +135,13 @@ def words_of(row: dict, extra: list[str]) -> list[tuple[str, dict[str, list[str]
 
 
 def ladder(name: str) -> list[str]:
-    """How many ladder characters use it, and which ascendancies."""
-    days = sorted(d for d in (ROOT / "data" / "ladder").iterdir() if (d / "by-ascendancy").is_dir())
-    if not days:
-        return []
-    who = []
-    for page in sorted((days[-1] / "by-ascendancy").glob("*.md")):
-        line = re.search(r"^- Main damage skills.*$", page.read_text(encoding="utf-8"), re.M)
-        n = re.search(rf"[:,] {re.escape(name)} (\d+)", line[0]) if line else None
-        if n:
-            who.append((int(n[1]), page.stem.replace("-", " ")))
-    return [f"{who_} {n}%" for n, who_ in sorted(who, reverse=True)[:5]]
+    """Which ascendancies use it most: the share of their ladder characters, on the newest day saved."""
+    found = records.connect("meta").execute("""
+        with day as (select save from meta_search where what = 'shares' and league = ? order by taken_at desc limit 1)
+        select s.ascendancy, 100.0 * m.characters / s.characters share from meta_search s join day using (save) join meta_count m on m.save = s.save and m.line = s.line
+        where m.kind = 'skills' and m.name = ? and s.ascendancy is not null and s.skill is null and share >= 1 order by share desc limit 5""",
+        (db.game().execute("select name from trade_league where n = 1").fetchone()[0], name)).fetchall()
+    return [f"{who} {share:.0f}%" for who, share in found]
 
 
 def brief(name: str, extra: list[str] = ()) -> str:
@@ -157,7 +154,7 @@ def brief(name: str, extra: list[str] = ()) -> str:
     about = re.search(r"^> (.*)$", gem_text(row["file"]), re.M)
     out += [about[1] if about else "", *in_pob(row["name"]), *said(row)[:LINES]]
     if who := () if blind.subject() else ladder(row["name"]):
-        out.append(f"Main skill on the ladder for: {', '.join(who)} (share of the characters looked at in each ascendancy)")
+        out.append(f"Used on the ladder by: {', '.join(who)} (share of the characters of each ascendancy)")
     out.append("\nWhat else names its rarer terms (a lead, not proof; read one with python tools/ask.py):")
     for term, got in words_of(row, list(extra)):
         out.append(f"- {term}: {terms().get(term, '').splitlines()[0][:DEFINED] if terms().get(term) else ''}")

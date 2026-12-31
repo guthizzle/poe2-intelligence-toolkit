@@ -3,7 +3,6 @@
 
   python tools/tests/test_weights_carry.py
 """
-import json
 import sys
 import unittest
 from pathlib import Path
@@ -64,7 +63,7 @@ class Counts(unittest.TestCase):
                 mock.patch.object(tw, "context_tags", return_value=CONTEXT), mock.patch.object(tw.Tree, "_nodes", {}, create=True):
             got = tw.Estimator({}, rows).node_rows
             self.assertEqual({k: [x[0] for x in v] for k, v in got.items()}, {"1": [1, 1, 1], "3": [0.5]})
-            with mock.patch.object(find, "ledger_files", return_value=[Path("x")]), mock.patch.object(find, "jsonl", return_value=[]), \
+            with mock.patch.object(find.db, "where", return_value=[]), \
                     mock.patch.object(records, "rows", side_effect=lambda _, /, name: [r for r in rows if r["name"] == name]):
                 self.assertIn("OLD: all", find.node_summary("node 2"))
                 self.assertNotIn("OLD", find.node_summary("node 1"))
