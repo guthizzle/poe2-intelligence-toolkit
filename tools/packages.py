@@ -54,6 +54,7 @@ import tree_path  # noqa: E402
 import tree_search  # noqa: E402
 import upgrades  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
+from uptimes import plain, without  # noqa: E402
 
 THING = {"unique_id": "unique", "node": "passive", "gem_id": "gem", "modifier_id": "modifier", "item": "rune or other"}
 SCENES = ("boss", "pack")
@@ -155,16 +156,6 @@ class Package:
         """The numbers over a whole fight in this scene."""
         on, off, part = on or self.on, off or self.off, self.shares[scene][0]
         return on if part >= 1 or not off else {**on, **{k: part * on[k] + (1 - part) * off[k] for k in ("dps", "ehp", "move")}}
-
-
-def without(raw: str, lines: list[str]) -> str:
-    """The unique's text without these lines: Path of Building ticks some states by itself for whoever wears the item, and a fight has moments without."""
-    want = {plain(x) for x in lines}
-    return "\n".join(x for x in raw.split("\n") if plain(x) not in want)
-
-
-def plain(x: str) -> str:
-    return re.sub(r"\W+", " ", re.sub(r"\{[^}]*\}", "", x)).strip().lower()
 
 
 def lapsed(plan: dict, p: Package) -> dict:

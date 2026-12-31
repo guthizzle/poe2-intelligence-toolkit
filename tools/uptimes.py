@@ -73,18 +73,45 @@ def by_itself(pob: Pob) -> list[dict]:
             and s["var"] in FULL_BY_DEFAULT]
 
 
-def settled(pob: Pob, tags=lambda s: set()) -> dict[str, tuple[float, str]]:
-    """{setting: (share of a boss fight, why)} of each state that a unique, passive or gem of this build brings about, from the table "condition_uptime"."""
-    view = pob.view()
-    has = {re.sub(r"\^x?\w{6}|\^\d", "", i["lines"][0]).strip().lower() for i in view["items"] if i["lines"]} | {str(n["id"]) for n in view["nodes"]}
-    groups = [g for g in pob.describe()["groups"] if g["enabled"] and g["gems"]]
-    has |= {g["name"].lower() for group in groups for g in group["gems"] if g["enabled"]}
+def plain(x: str) -> str:
+    return re.sub(r"\W+", " ", re.sub(r"\{[^}]*\}", "", x)).strip().lower()
+
+
+def without(raw: str, lines: list[str]) -> str:
+    """The unique's text without these lines: Path of Building ticks some states by itself for whoever wears the item, and a fight has moments without."""
+    want = {plain(x) for x in lines}
+    return "\n".join(x for x in raw.split("\n") if plain(x) not in want)
+
+
+def settled(pob: Pob, tags=lambda s: set()) -> dict[str, dict]:
+    """{setting in small letters: {"var", "name", "share" of a boss fight, "why", "item": where the unique that does it is worn, "lines": what does it}} of each state that a unique,
+    passive or gem of this build brings about, from the table "condition_uptime"."""
+    view, build = pob.view(), pob.describe()
+    worn = {re.sub(r"\^x?\w{6}|\^\d", "", i["lines"][0]).strip().lower(): i["slot"] for i in view["items"] if i["lines"]}
+    groups = [g for g in build["groups"] if g["enabled"] and g["gems"]]
+    has = {*worn, *(str(n["id"]) for n in view["nodes"]), *(g["name"].lower() for group in groups for g in group["gems"] if g["enabled"])}
     main = next((tags(g["gems"][0]["name"]) for g in groups if g.get("main")), None)
     near = fight_rows.setting("ranged_near") if main and "Melee" not in main else 1.0
-    rows = db.game().execute("""select c.setting, coalesce(q.name, cast(e.node as text), g.name), u.share, u.near, u.why from condition_uptime u join condition c on c.id = u.condition_id
+    rows = db.game().execute("""select c.setting, c.name, coalesce(q.name, cast(e.node as text), g.name), u.share, u.near, u.why, e.line from condition_uptime u join condition c on c.id = u.condition_id
         join condition_enabler e on e.id = u.enabler_id left join unique_item q on q.id = e.unique_id left join gem g on g.id = e.gem_id
         where u.scene = 'boss' and c.setting is not null order by u.share""")
-    return {var.lower(): (share * (near if close else 1), f"{thing}: {why}" + (f". Counted at {near:.0%} of that, as the main skill isn't melee" if close and near < 1 else "")) for var, thing, share, close, why in rows if thing and thing.lower() in has}
+    out: dict[str, dict] = {}
+    for var, name, thing, share, close, why, line in rows:
+        if thing and thing.lower() in has:
+            slot = worn.get(thing.lower())
+            out[var.lower()] = {"var": var, "name": name, "share": share * (near if close else 1), "item": slot, "lines": [line] if slot else [],
+                                "why": f"{thing}: {why}" + (f". Counted at {near:.0%} of that, as the main skill isn't melee" if close and near < 1 else "")}
+    return out
+
+
+def lost_without(pob: Pob, state: dict, base: dict) -> float:
+    """How much of the damage goes when the state ends. A tick and the unique that Path of Building reads can both hold it up, so both go for a moment."""
+    raw = pob.describe()["items"][state["item"]]
+    try:
+        pob.apply(items=[{"slot": state["item"], "raw": without(raw, state["lines"])}])
+        return 1 - pob.with_settings(defaults=[state["var"]])["dps"] / base["dps"]
+    finally:
+        pob.apply(items=[{"slot": state["item"], "raw": raw}])
 
 
 def surge(pob: Pob, base: dict) -> dict | None:
@@ -106,7 +133,7 @@ def share_of(var: str, label: str, value, ailing: dict, charges: dict[str, float
     if var.lower() in told:
         return told[var.lower()][0], f"given: {told[var.lower()][1]}"
     if known and var.lower() in known:
-        return known[var.lower()]
+        return known[var.lower()]["share"], known[var.lower()]["why"]
     if var in PHASE:
         return PHASE[var]
     if kinds := HELD.get(var):
@@ -150,6 +177,10 @@ def table(pob: Pob, info: dict, ailing: dict, charges: dict[str, float] | None =
         else:
             seen[kind] = len(rows)
             rows.append(row)
+    for s in known.values():
+        if s["item"] and s["share"] < 1 and s["var"] not in {r["var"] for r in rows} and (lost := lost_without(pob, s, base)) > LEAST:
+            share, why = told[s["var"].lower()] if s["var"].lower() in told else (s["share"], s["why"])
+            rows.append({"what": s["name"], "var": s["var"], "lost": lost, "share": share, "why": why, "time": 0.0})
     if "arcanesurge" not in told and (row := surge(pob, base)):
         rows.append(row)
     costs = {c["name"]: c for c in pob.costs()}
