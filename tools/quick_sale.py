@@ -10,6 +10,7 @@ import prices
 import sales
 
 CENTRE = 1.5                # log of the price at which the slope does nothing
+LEAST = 0.1          # own sales within a day went at 0.14 to 0.58 of the price in the middle of each price band: far under that is the correction overreaching
 
 
 def saved() -> dict | None:

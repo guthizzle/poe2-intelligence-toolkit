@@ -53,7 +53,6 @@ READ = "data/item-mods/mods.jsonl", "data/item-bases/bases.jsonl", "data/trade/i
 WHOLE = 3            # from so many divines on, a price is a whole number of them. Below, 2.5 would be lost, so it is in chaos
 KIND = {"F": "Fractured", "D": "Desecrated", "C": "Crafted"}
 TOTAL = {"dps": "damage", "res": "resistance", "life": "life", **price_match.DEFENCES}
-LEAST_QUICK = 0.1    # own sales within a day went at 0.14 to 0.58 of the price in the middle of each price band: far under that is the correction overreaching
 RAISES = 1.1         # a line that makes the price at least a tenth higher is one to search for
 # what the trade site calls a kind, by how its name here begins
 KINDS = {"body-armours": "Body Armour", "boots": "Boots", "gloves": "Gloves", "helmets": "Helmet", "amulets": "Amulet", "rings": "Ring", "belts": "Belt", "quivers": "Quiver",
@@ -199,7 +198,7 @@ def answer(text: str) -> dict:
     """{"name", "base", "rarity"} and either "price" or "why" there is none.
 
     price: "ask" (what items like it ask), "low", "high" (half of such estimates are inside), "sure", "because", "best" (true: nothing as good is saved, so the range is wide), "rough" (look before you list),
-    "quick" (to sell within a day, from the owner's own sales, or None when that isn't lower or is under LEAST_QUICK) and "sales" (how many). lines: rows(). near: the closest saved listings. doubts: what the
+    "quick" (to sell within a day, from the owner's own sales, or None when that isn't lower or is under quick_sale.LEAST) and "sales" (how many). lines: rows(). near: the closest saved listings. doubts: what the
     saved listings have no example of. link: the trade search."""
     text = text.replace("\r\n", "\n").strip()
     rarity, names = head(text)
@@ -235,7 +234,7 @@ def answer(text: str) -> dict:
     out["link"] = link(comparable(item, features, lines)) or link(wide)
     quick = v["sales"]["divine"] if v["sales"] else None
     dearer = bool(quick) and quick >= p["divine"]   # what sold in a day fetched more than the estimate: no lower price to name, but a reason not to go under it
-    if dearer or (quick and quick < LEAST_QUICK * p["divine"]):
+    if dearer or (quick and quick < quick_sale.LEAST * p["divine"]):
         quick = None
     return out | {
         "price": {"ask": ask, "low": asked(p["low"], now, ask), "high": asked(p["high"], now, ask), "at": [p["divine"], p["low"], p["high"]], "sure": SURE[p["confidence"]],

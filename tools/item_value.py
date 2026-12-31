@@ -658,7 +658,8 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
             out["price"] |= {"divine": price, "low": price / half, "high": price * half, "lowest": price / most, "highest": price * most, "confidence": "VERY LOW" if top["times"] > 1.1 else "LOW",
                              "because": "better than everything saved of its kind", "typically_off_by": half, "too_rough_to_list_by": True, "best_of_its_kind": top}
         elif share := quick_sale.sells(target, price, line_worth()) if (quick_sale.saved() or {}).get("most") else sold_at(target["pool"], others, model):
-            out["sales"] = {**share, "divine": price * share["middle_share"]}
+            if share["middle_share"] >= quick_sale.LEAST:   # a talisman of 36 div was told to sell quickly at 1.4
+                out["sales"] = {**share, "divine": price * share["middle_share"]}
     known = bool(line) and any(o["pool"] == target["pool"] and line in o["features"] for o in others)
     by_you = {c["what"] for c in changed}
     for name, f in found.items():

@@ -57,6 +57,14 @@ class Value(test_listings.Case):
     def factor(self, v, name) -> dict:
         return next(f for f in v["factors"] if f["name"] == name)
 
+    def test_a_quick_price_far_under_any_real_sale_is_left_out(self):
+        """A talisman of 36 divines was told to sell quickly at 1.4."""
+        self.market()
+        for share, said in ((0.3, True), (0.04, False)):
+            low = {"middle_share": share, "low_share": share / 2, "high_share": share * 2, "sales": 145, "of": "gear"}
+            with mock.patch.object(item_value.quick_sale, "saved", return_value={"most": 187}), mock.patch.object(item_value.quick_sale, "sells", return_value=low):
+                self.assertEqual("TO SELL QUICKLY" in self.tool(), said, share)
+
     def test_a_white_base_is_not_learned_from(self):
         """Eighty white bases bought for crafts, at up to 55 divines, taught the price of a rare with few modifiers."""
         self.add(self.sword(60, 80, MELEE), row(61, base="Greatsword", price="30 divine", mods=" ", stats="corrupted=0"))
