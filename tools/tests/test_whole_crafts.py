@@ -68,6 +68,16 @@ class Whole(unittest.TestCase):
         self.sites["listing_seen"] = {BASE: [{"at": at(-5), "level": 80, "div": 2.0, "said": "", "lines": crafts.lines_in(START)}]}
         self.assertEqual(self.made()[0]["lacks"][-2:], ["its plan fractures, which the screen doesn't show", "no sale seen yet"])
 
+    def test_a_reforge_is_free_but_its_mark_is_not(self):
+        marked = [*START, "Greater Forgemark"]
+        self.step(1, "Sanguine Iron", START, marked, step="mark")
+        self.step(2, "", marked, END, step="reforge", uses="", uses_how="")
+        c, = self.made()
+        self.assertEqual((c["cost"], c["lacks"]), (2.5, []))
+        c["steps"] = c["steps"][1:]
+        c["steps"][0]["before"] = " / ".join(START)
+        self.assertEqual(crafts.lacking(c), ["1 materials not seen"])
+
     def test_one_sale_belongs_to_one_craft_and_rows_without_an_item_to_none(self):
         self.step(1)
         self.step(2, attempt="two")
