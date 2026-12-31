@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_check  # noqa: E402
 import build_stages  # noqa: E402
+import metrics  # noqa: E402
 import records  # noqa: E402
 import runlog  # noqa: E402
 import set_price  # noqa: E402
@@ -129,7 +130,7 @@ def main() -> int:
     p.add_argument("--searched", default="", metavar="WHICH", help="gear and tree of both were searched, though the logs don't show it")
     a = p.parse_args()
     try:
-        with ProcessPoolExecutor(2) as pool:   # each its own process: the tree is read as the class it is on
+        with ProcessPoolExecutor(2, initializer=metrics.worker) as pool:   # each its own process: the tree is read as the class it is on
             one, two = pool.map(side, *zip(*((b, name or None) for b, _, name in (x.partition("::") for x in a.builds))))
     except (PobError, BadPlan, ValueError, OSError) as e:
         sys.exit(f"could not compare: {e}")
