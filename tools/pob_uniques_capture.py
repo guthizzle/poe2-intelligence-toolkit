@@ -32,12 +32,12 @@ def page(block: str, bases: dict) -> dict:
     out = {"name": lines[0], "base_type": "", "league": "", "level": None, "implicit": [], "explicit": []}
     left = 0
     for line in lines[1:]:
-        head = re.match(r"^(League|LevelReq|Implicits): ?(.*)$", line)
+        head = re.match(r"^(League|LevelReq|Implicits|Requires Level):? ?(.*)$", line)
         text = re.sub(r"\{[^}]*\}", "", line)
         if head and head[1] == "League":
             out["league"] = head[2]
-        elif head and head[1] == "LevelReq":
-            out["level"] = int(head[2])
+        elif head and head[1] in ("LevelReq", "Requires Level"):  # its own level, often above its base's
+            out["level"] = int(re.match(r"\d+", head[2])[0])
         elif head:
             left = int(head[2])
         elif text in bases:  # an item whose base changed lists each one, tagged with its version

@@ -46,7 +46,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 
 **Before the owner sees a build** (decision 0064): write the reply, then `python tools/last_read.py pack build "<file>" --asked "<their words>" --message <reply> --show <picture>`.
 Only what it prints goes to one fresh agent; save the verdict. Fix objections for another reader, or keep one with `answer` (the receipt says so). It checks no sums.
-`finish` runs the checks. Nothing to finish: `task.py stop "<why>"`.
+`finish` runs the checks. Nothing to finish: `task.py stop "<why>" --told nothing`; whatever the owner heard needs `--best <file>`.
 
 ## Rules
 

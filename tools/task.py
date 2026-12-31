@@ -17,6 +17,7 @@
       for these the proof is toolkit commands whose output can be compared later
   python tools/task.py stop "<why there is nothing to finish>"
       ends a job that made nothing to check, such as an idea that was dropped or handed to another job. Its time still counts.
+      a build job adds --told nothing, or --told "<what the owner heard>" --best <file>: that file is then checked
   python tools/task.py times [--kind build] [--days 7]
       where the time of all jobs went, also of those nobody finished: their time runs to the last thing in their log
   python tools/task.py verify <build file | receipt>
@@ -327,7 +328,7 @@ def start(a) -> int:
     open_job = current()
     if open_job:
         print(f"note: the job \"{open_job['job']}\" was never finished; this one takes its place. A job with nothing to finish ends with "
-              "python tools/task.py stop \"<why>\".")
+              "python tools/task.py stop \"<why>\" (a build job adds --told).")
         if not open_job.get("outcome"):
             save_job(ended(open_job, "replaced"))
     began = dt.datetime.now(dt.timezone.utc)
@@ -670,19 +671,37 @@ def finish(a, argv: list[str]) -> int:
     return 0 if body["ok"] else 1
 
 
+TOLD = ("a build job says what the owner already heard from it: --told nothing, or --told \"<what they were told>\" --best <the build file it rests on>, "
+        "which is then checked")
+NO_BUILD = ("what the owner was told rests on no build file, so nothing can check it, and advice on gear, gems or levels is a build too. Either make it one "
+            "and finish that (task.py finish build <file>), or name the file it rests on with --best. Neither: tell the owner it is withdrawn, then --told nothing")
+
+
 def stop(a) -> int:
     job = current()
     if not job:
         raise Missing("no job is open here")
     if a.best and not is_build(a.best):
         raise Missing(f"no build file is at {a.best}")
-    told = " ".join(a.why)
+    told, fails = " ".join(a.why), []
     if job["kind"] == "build":   # a stop is a verdict, and some that nobody else read were wrong
-        told += f" Best version tried: {a.best or 'none named'}. Read by: {a.read_by or 'nobody else'}."
+        heard = (a.told or "").strip()
+        if not heard or heard.lower() != "nothing" and not a.best:
+            raise Missing(NO_BUILD if heard else TOLD)
+        told += f" The owner was told: {heard.rstrip('.')}. Best version tried: {a.best or 'none named'}. Read by: {a.read_by or 'nobody else'}."
+        if heard.lower() != "nothing":
+            file = Path(a.best).expanduser()
+            why = receipt.reasons(file)
+            fails = [f for f in check_build(file)["findings"] if f["level"] == "fail" and not (f.get("reason") or why.get(f["id"]))]
+            told += f" Its checks: {len(fails)} failed{': ' + ', '.join(sorted({f['id'].split('@')[0] for f in fails})) if fails else ''}."
     job = ended(job, "stopped", time.time(), told)
     save_job(job)
     runlog.copy(job["id"], force=True)
     print(f"Stopped job {job['id']}. Time: {runlog.told(job['time'])}\nIt has no receipt: what came of it is unchecked.")
+    if fails:
+        print(f"{len(fails)} checks failed on what the owner was told about. Tell them so, or take it back:")
+        for f in fails[:12]:
+            print(f"  {f['id'].split('@')[0]}{' [' + f['loadout'] + ']' if f.get('loadout') else ''}: {shorten(f['what'], 160)}")
     if job["kind"] == "build" and not (a.best and a.read_by):
         print("On the record: " + " and ".join([*["no best version was named (--best <file>)"] * (not a.best), *["nobody else read this stop (--read-by <who>)"] * (not a.read_by)]) + ".")
     return 0
@@ -828,6 +847,7 @@ def main(argv: list[str]) -> int:
     q = sub.add_parser("stop", help="end a job that made nothing to check")
     q.add_argument("why", nargs="+")
     q.add_argument("--best", metavar="FILE", help="build: the best version tried")
+    q.add_argument("--told", metavar="WHAT", help="build: what the owner already heard from this job, or nothing. Anything told is checked on --best")
     q.add_argument("--read-by", metavar="WHO", help="build: who else read why it stops")
     q.set_defaults(do=stop)
     t = sub.add_parser("times", help="where the time of all jobs went")

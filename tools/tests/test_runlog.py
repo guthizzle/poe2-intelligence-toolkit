@@ -168,10 +168,31 @@ class Use(Case):
         file = self.dir / "best.xml"
         file.write_text("<PathOfBuilding2/>", encoding="utf-8")
         with mock.patch.object(runlog, "copy", lambda *_, **__: None), contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(task.main(["stop", "too", "slow", "--best", str(file)]), 0)
+            self.assertEqual(task.main(["stop", "too", "slow", "--best", str(file), "--told", "nothing"]), 0)
         self.assertIn("nobody else read this stop", out.getvalue())
         self.assertNotIn("no best version", out.getvalue())
         self.assertIn(f"Best version tried: {file}. Read by: nobody else.", json.loads(task.job_file(job["id"]).read_text(encoding="utf-8"))["why"])
+
+    def test_a_build_the_owner_heard_about_cannot_stop_unchecked(self):
+        job = {"id": self.job(), "kind": "build", "started": "2026-01-01T00:00:00+00:00", "own_methods": []}
+        task.save_job(job)
+        file = self.dir / "told.xml"
+        file.write_text("<PathOfBuilding2/>", encoding="utf-8")
+        found = {"loadouts": [], "findings": [{"id": "resistances@Level 1", "loadout": "Level 1", "level": "fail", "what": "fire 20%"}]}
+
+        def run(*args: str) -> tuple[int, str]:
+            out = io.StringIO()
+            with mock.patch.object(runlog, "copy", lambda *_, **__: None), mock.patch.object(task, "check_build", lambda _: found), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                return task.main(["stop", "advice only", *args]), out.getvalue()
+        self.assertEqual(run()[0], 2)
+        code, said = run("--told", "gear and levels 1 to 30")
+        self.assertEqual(code, 2)
+        self.assertIn("rests on no build file", said)
+        code, said = run("--told", "gear and levels 1 to 30", "--best", str(file))
+        self.assertEqual(code, 0)
+        self.assertIn("resistances [Level 1]: fire 20%", said)
+        self.assertIn("Its checks: 1 failed: resistances.", json.loads(task.job_file(job["id"]).read_text(encoding="utf-8"))["why"])
 
     def test_a_search_of_ones_own_needs_a_reason_before_finishing(self):
         def run(*args: str) -> tuple[int, str]:

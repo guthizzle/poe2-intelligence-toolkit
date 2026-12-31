@@ -42,6 +42,7 @@ Version: Current
 {version:1,2}Old Hat
 {version:3}New Hat
 League: Dawn of the Hunt
+Requires Level 52
 Implicits: 1
 {tags:life}+(5-10) to maximum Life
 {version:1}(1-2)% increased Damage
@@ -87,6 +88,7 @@ class UniqueReader(unittest.TestCase):
         self.assertEqual([m["text"] for m in got["implicit"]], ["+(5—10) to maximum Life"])
         self.assertEqual([m["text"] for m in got["explicit"]], ["(-3—3)% increased Damage"])
         self.assertTrue(got["changed_in_1_0"])
+        self.assertEqual(got["level"], 52, "its own level, not only its base's")
 
     def test_refuses_a_unique_without_a_base(self):
         with self.assertRaises(SystemExit):

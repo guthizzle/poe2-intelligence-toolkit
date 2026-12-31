@@ -86,6 +86,7 @@ WEAPON_FROM = 0.7    # and the share of the best damage from where a weapon is
 BEYOND = 2.0, 3.8
 # Defence past the most its base can roll: the price grows e to this power for each whole share past it. Rests on few: an ask of 2,000 and the owner's word on two robes at 1.13 and 1.15
 # of the most, eleven asks between 1.02 and 1.08, one of them against it (70 divines where this says 440). So the range is wider still
+# On 31 December 2026, 432 items read for a test: one was past everything saved, a shield at 1.07 asked at 1,900. This rule said 1,690 and 20.6 would have hit it
 PAST_GROWS = 19
 PAST_MOST = 0.2      # further past than this nobody has seen one, so it raises the price no more
 PAST_OFF = 2.2, 4.5

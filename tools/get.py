@@ -58,7 +58,7 @@ class Kind:
     sources: tuple[str, ...]            # the pins it is built from
     after: tuple[str, ...] = ()         # kinds it reads, built first and again when they change
     replaces: tuple[str, ...] = ()      # pins of a poorer table that an earlier setup built
-    pages: tuple[str, ...] = ()         # library pages it also reads: a later change to one makes it behind
+    pages: tuple[str, ...] = ()         # what else it is made from, seen from research/: a later change to one makes it behind
 
 
 def tool(name: str, *args: str) -> str:
@@ -182,7 +182,7 @@ POB, OLD, DAT, REPOE = "pob-poe2", "pob-poe2-old", "dat-export", "repoe-poe2"
 KINDS: dict[str, Kind] = {   # in the order setup runs them
     "items": Kind("item bases, every modifier they can roll, essences, runes and other socketables", build_items,
                   ("item-bases", "item-mods"), "item-mods/mods.jsonl", (REPOE, DAT, POB)),
-    "uniques": Kind("unique items", build_uniques, ("uniques",), "uniques/uniques.jsonl", (POB, OLD)),
+    "uniques": Kind("unique items", build_uniques, ("uniques",), "uniques/uniques.jsonl", (POB, OLD), pages=("../tools/pob_uniques_capture.py",)),
     "affinities": Kind("what each Affinity grants per equipped item with a modifier of its tag", build_affinities, ("affinities",), "affinities/affinities.jsonl", (POB,)),
     "ascendancies": Kind("ascendancies and their passives", lambda tmp: tool("ascendancy_build.py"), ("ascendancies",),
                          "ascendancies/README.md", (POB, OLD)),
