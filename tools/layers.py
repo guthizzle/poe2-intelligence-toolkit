@@ -18,11 +18,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 READS = {"read_text", "read_bytes", "open", "read_all", "texts", "jsonl"}
 STORAGE = re.compile(r"^data/|^data$|^research/raw")
-FOLDERS = {"private", "data_dir", "ledger"}         # what tools/paths.py calls to reach the private folder
+FOLDERS = {"private", "data_dir", "ledger", "paths.raw", "pob_sync.folder"}   # what reaches the private folder, or Path of Building's files
 ENGINE = {"POB", "DEFAULT_SRC"}                     # Path of Building's own source files
 # The storage itself, and what fills it: these read files because that is their job.
 FILLS = {"db", "records", "record_keys", "datasets", "setup_toolkit", "get", "client_tables", "monsters", "gem_catalogue", "wombgift_tables", "atlas_trees", "browsed",
-         "check", "layers", "land", "review_page", "trade_store", "runlog", "paths", "receipt", "pob_sync", "private_check"}
+         "check", "layers", "land", "review_page", "trade_store", "removed", "poe2db_uniques", "runlog", "paths", "receipt", "pob_sync", "private_check"}
+
+ANSWERS = {"make_build", "quick_build", "ingame_build"}   # these make a build, not a table
 
 
 def parsed(root: Path) -> dict[str, ast.Module]:
@@ -35,7 +37,7 @@ def names_storage(node: ast.AST, constants: set[str]) -> bool:
         if isinstance(n, ast.Constant) and isinstance(n.value, str) and STORAGE.match(n.value):
             return True
         word = n.attr if isinstance(n, ast.Attribute) else n.id if isinstance(n, ast.Name) else ""
-        if word in FOLDERS and isinstance(n, ast.Attribute) or word in ENGINE or isinstance(n, ast.Name) and word in constants:
+        if isinstance(n, ast.Attribute) and FOLDERS & {word, ast.unparse(n)} or word in ENGINE or isinstance(n, ast.Name) and word in constants:
             return True
     return False
 
@@ -45,7 +47,7 @@ def around(trees: dict[str, ast.Module]) -> set[str]:
     out = set()
     for file, tree in trees.items():
         stem = Path(file).stem
-        if stem in FILLS or stem.endswith(("_build", "_capture")):
+        if stem in FILLS or stem.endswith(("_build", "_capture")) and stem not in ANSWERS:
             continue
         constants: set[str] = set()
         for node in tree.body:
@@ -115,34 +117,30 @@ def main() -> int:
 # May only shrink: a tool that is changed to read a table comes off.
 AROUND: set[str] = {f"{file}:{name}" for file, functions in {
     "harness/components/builds.py": "gallery",
-    "harness/components/item_mods.py": "sources_for",
-    "harness/components/items.py": "filter_uniques pick short_tables",
     "tools/affix_check.py": "unique_jewel_sockets",
     "tools/craft.py": "base_lines cmd_by_hand cmd_vaal holds saved_counts",
-    "tools/craft_links.py": "category picks",
+    "tools/craft_links.py": "picks",
     "tools/craft_page.py": "blocks costs tiers",
     "tools/craft_rules.py": "adds clears essences essences_known opened",
-    "tools/craft_sim.py": "pool_file",
+    "tools/craft_sim.py": "hits pool_file",
     "tools/craft_targets.py": "best",
     "tools/exchange_feed.py": "sold_in",
-    "tools/find.py": "data_records dataset_version filter_uniques hint node_summary node_text",
     "tools/flips.py": "fees load",
     "tools/gear_search.py": "sockets",
+    "tools/make_build.py": "minion_id skill_id stat_sets",
     "tools/mana_fight.py": "flask_of runs_itself",
     "tools/mana_fix.py": "support_gems",
     "tools/obtainable.py": "ascendancies gem_ids limited_runes pool tree",
     "tools/owned.py": "marks worn",
+    "tools/quick_build.py": "flask_life",
     "tools/rerun_builds.py": "main",
     "tools/route_finder.py": "Finder.__init__",
     "tools/shopping_list.py": "timeline",
-    "tools/skill_brief.py": "in_pob ladder uncounted",
+    "tools/skill_brief.py": "in_pob uncounted",
     "tools/skill_test.py": "gem_level_at",
-    "tools/support_check.py": "lineage_levels",
     "tools/task.py": "times",
     "tools/top_gear.py": "searches targets",
-    "tools/trade_link.py": "build default_league main unique_rolls",
     "tools/tree_path.py": "load_all",
-    "tools/tree_weights.py": "read_ledger",
     "tools/wearers.py": "load",
     "tools/wombgifts.py": "page_data",
 }.items() for name in functions.split()}
@@ -167,14 +165,14 @@ FINE: dict[str, str] = {
     "tools/prices_refresh.py:refresh": "compares or carries over raw game files, before the tables are built",
     "tools/screen_reader.py:Reader.__init__": "settings and locks of this computer",
     "tools/screen_reader.py:only_one": "settings and locks of this computer",
-    "tools/shopping_list.py:Planner.__init__": "the build itself is a file",
     "tools/top_gear.py:cmd_add": "reads a file somebody hands to it",
     "tools/trade_paths.py:scan": "reads code, not data",
+    "tools/tree_diff.py:load": "compares or carries over raw game files, before the tables are built",
     "tools/tree_diff.py:main": "compares or carries over raw game files, before the tables are built",
     "tools/try_out.py:buff_lines": "Path of Building as the calculator: the pin and its settings",
     "tools/weights_carry.py:main": "compares or carries over raw game files, before the tables are built",
 }
-CIRCLES = (61, 21, 7, 2)   # how many tools each circle of imports holds
+CIRCLES = (38, 21, 7, 2)   # how many tools each circle of imports holds
 
 if __name__ == "__main__":
     import toolkit

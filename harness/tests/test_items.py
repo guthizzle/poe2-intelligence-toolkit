@@ -3,8 +3,9 @@
 Run: python harness/tests/test_items.py"""
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
-import json
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -16,7 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "tests")]
 from harness import core, registry  # noqa: E402
 from harness.components import items  # noqa: E402
-import find  # noqa: E402  (tools/ is on the path once core is imported)
+import db  # noqa: E402  (tools/ is on the path once core is imported)
+import find  # noqa: E402
+import game_index  # noqa: E402
 import obtainable  # noqa: E402
 import prices  # noqa: E402
 from own_data import needs  # noqa: E402
@@ -105,7 +108,7 @@ class Names(unittest.TestCase):
 class Facts(unittest.TestCase):
     def test_unique_text_is_the_datasets(self):
         out = item("The Flame of Hope")
-        row = next(u for _, u in find.jsonl("data/uniques/uniques.jsonl") if u["name"] == "The Flame of Hope")
+        row = next(u for u in find.facts(find.UNIQUES) if u["name"] == "The Flame of Hope")
         self.assertEqual((out["data"]["implicit"], out["data"]["explicit"]), (row["implicit"], row["explicit"]))
         self.assertEqual(out["sources"][0]["confidence"], "game-data")
 
@@ -192,7 +195,7 @@ class Prices(unittest.TestCase):
 
 class MissingData(unittest.TestCase):
     def test_a_missing_file_is_never_not_found(self):
-        with tempfile.TemporaryDirectory() as empty, mock.patch.object(find, "ROOT", Path(empty)), \
+        with tempfile.TemporaryDirectory() as empty, mock.patch.object(find, "ROOT", Path(empty)), mock.patch.object(game_index, "ROOT", Path(empty)), \
                 mock.patch.object(find, "Index", RealIndex):
             for name in ("Mageblood", "Contagion", "zzzqqqxxx"):
                 out = item(name)
@@ -208,10 +211,10 @@ class MissingData(unittest.TestCase):
 
     def test_which_tables_are_short(self):
         for built, short in ((["pob-poe2-old@1", "pob-poe2@2"], True), (["pob-poe2@2", "raw/x.jsonl"], False)):
-            with tempfile.TemporaryDirectory() as root, mock.patch.object(find, "ROOT", Path(root)):
+            with contextlib.closing(sqlite3.connect(":memory:")) as con, mock.patch.object(db, "game", return_value=con):
+                con.execute("create table source (name, dataset)")
                 self.assertEqual(items.short_tables(), "")
-                (Path(root) / "data" / "uniques").mkdir(parents=True)
-                (Path(root) / "data" / "uniques" / "_source.json").write_text(json.dumps({"built_from": built}), encoding="utf-8")
+                con.executemany("insert into source values (?, 'uniques')", [(b,) for b in built])
                 self.assertEqual(bool(items.short_tables()), short)
 
 
@@ -257,7 +260,7 @@ class Filter(unittest.TestCase):
 
     @needs("client items")
     def test_slots_are_the_datasets(self):
-        self.assertEqual({u["slot"] for _, u in find.jsonl("data/uniques/uniques.jsonl")}, set(items.SLOTS))
+        self.assertEqual({u["slot"] for u in find.facts(find.UNIQUES)}, set(items.SLOTS))
 
     def test_short_answer_says_what_is_left(self):
         out = uniques(slot="weapon", limit=40)

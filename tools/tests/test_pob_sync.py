@@ -4,7 +4,6 @@
   python tools/tests/test_pob_sync.py
 """
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -13,7 +12,6 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import find  # noqa: E402
 import pob_sync  # noqa: E402
 
 
@@ -53,19 +51,6 @@ class OldVersion(unittest.TestCase):
     def test_the_old_version_cannot_be_moved(self):
         with mock.patch.object(sys, "argv", ["pob_sync.py", "--old", "--update"]), self.assertRaises(SystemExit):
             pob_sync.main()
-
-
-class DatasetVersion(unittest.TestCase):
-    def test_search_shows_what_the_dataset_says(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(find, "ROOT", Path(folder)), \
-                mock.patch.dict(os.environ, POE2_DATA_DIR=folder):
-            made = Path(folder) / "data" / "uniques"
-            made.mkdir(parents=True)
-            (made / "README.md").write_text("---\nid: D-uniques\ngame_version: 9.9.9\n---\n", encoding="utf-8")
-            (made / "uniques.jsonl").write_text(json.dumps({"name": "Made-up Ring", "slot": "ring", "stats": "full", "base_type": "Ring", "item_class": "Rings",
-                                                            "requirements": "", "grants_skills": [], "change_0_5_to_1_0": "new"}) + "\n", encoding="utf-8")
-            self.assertEqual([r[-1]["game_version"] for r in find.data_records()], ["9.9.9"])
-            self.assertEqual(find.dataset_version("item-bases"), "unknown")
 
 
 if __name__ == "__main__":

@@ -18,7 +18,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import job_guide  # noqa: E402
 import owner_rules  # noqa: E402
 import paths  # noqa: E402
-import receipt  # noqa: E402
 import records  # noqa: E402
 import shared_records  # noqa: E402
 import task  # noqa: E402

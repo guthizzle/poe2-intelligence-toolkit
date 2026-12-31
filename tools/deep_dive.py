@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 import gaps
-import open_job
+import jobs
 import task
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,12 +49,12 @@ def open_topic(topic: str, stuck: str, lacked: str, tool: str = PROMPT) -> str:
     for name, said in (("--stuck", stuck), ("--lacked", lacked)):
         if len(said.split()) < ENOUGH:
             raise SystemExit(f"{name} must say it in a sentence: the owner reads it")
-    job = open_job.current()
+    job = jobs.current()
     if not job:
         raise SystemExit("no job is open here: python tools/task.py start <kind> \"<the job>\"")
     gap = gaps.report_tool(tool, lacked, f"deep dive {topic}: {stuck}", job=job["id"])
     job.setdefault("deep_dives", []).append({"topic": topic, "stuck": stuck, "lacked": lacked, "tool": gap["tool"], "gap": gap["id"], "at": task.now()})
-    open_job.save_job(job)
+    jobs.save_job(job)
     return (f"ANNOUNCE THIS NOW, to the owner and the coordinator, before you go on:\n  {announcement(topic, stuck, lacked, gap['tool'], gap['id'])}\n"
             "It is on this job's receipt too.\n\n" + (PAGES / f"{topic}.md").read_text(encoding="utf-8").strip())
 

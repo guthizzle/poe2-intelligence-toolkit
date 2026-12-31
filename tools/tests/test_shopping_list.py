@@ -11,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import shopping_list as sl  # noqa: E402
+import trade_link  # noqa: E402
 
 PLANNER = sl.Planner()
 NEEDED = {"req_str": 0, "req_dex": 0, "req_int": 0, "spirit_unreserved": 0}
@@ -182,11 +183,13 @@ class Jewels(unittest.TestCase):
         self.assertEqual(sl.other_lines({"mods": ["Gain 14% of Damage as Extra Cold Damage"]}, planned), ["2% increased Movement Speed"])
 
     def test_the_legacies_of_a_mageblood_are_asked_for(self):
-        from_pob = "\n- Legacy of Gold\n- Legacy of Quicksilver\n- Legacy of Ruby\n- All Mage's Legacies have (30-50)% increased effect per duplicate Mage's Legacy you have"   # as a fresh copy has it
+        ours, = trade_link.unique("Mageblood")
+        from_pob = {**ours, "some_copies": [], "explicit": ["Legacy of Gold", "Legacy of Quicksilver", "Legacy of Ruby",   # as a fresh copy has it
+                                                            "All Mage's Legacies have (30-50)% increased effect per duplicate Mage's Legacy you have"]}
         worn = sl.parse("\n".join(["Rarity: UNIQUE", "Mageblood", "Utility Belt", "Implicits: 0", "Legacy of Quicksilver", "Legacy of Quicksilver",
                                    "Legacy of Gold", "All Mage's Legacies have 45% increased effect per duplicate Mage's Legacy you have"]), PLANNER.bases)
-        for page in (PLANNER.unique_page("Mageblood"), from_pob):
-            with self.subTest(page=page[:40]), mock.patch.object(PLANNER, "unique_page", return_value=page):
+        for known in (ours, from_pob):
+            with self.subTest(known=known["explicit"][0]), mock.patch.object(trade_link, "unique", return_value=[known]):
                 found = PLANNER.unique(None, "Belt", worn, 80)
                 self.assertIn("Legacy of Gold", found["want"])
                 self.assertEqual(found["told"], ["it has to have Legacy of Quicksilver twice"])

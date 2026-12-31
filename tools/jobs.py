@@ -1,14 +1,11 @@
-"""The job this copy of the toolkit is on: its record in the private folder, which task.py starts and ends and other tools add to. Stdlib only."""
+"""The job this copy is on: tools/task.py starts and finishes it, others ask here."""
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import paths  # noqa: E402
-
-CURRENT = paths.ROOT / "local" / "job.json"   # which job that is
+import paths
+import runlog
 
 
 def job_file(job_id: str) -> Path:
@@ -19,7 +16,7 @@ def current(subject: str | None = None) -> dict | None:
     """The job started in this copy and not finished yet. One that finished with this very result counts too: a result is
     often finished again after a fix or an update."""
     try:
-        job = json.loads(job_file(json.loads(CURRENT.read_text(encoding="utf-8"))["id"]).read_text(encoding="utf-8"))
+        job = json.loads(job_file(json.loads(runlog.CURRENT.read_text(encoding="utf-8"))["id"]).read_text(encoding="utf-8"))
     except (OSError, ValueError, KeyError):
         return None
     if job.get("outcome") == "stopped":

@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-import find  # noqa: E402
+import ledger  # noqa: E402
 import mods  # noqa: E402
 import paths  # noqa: E402
 
@@ -46,8 +46,8 @@ def own_builds() -> bool:
 
 HAVE = {
     "prices": lambda: (paths.prices() / "2026-12-21").is_dir(),  # the saved days that tests quote; setup takes only today's
-    "records": lambda: all(find.ledger_files(n) for n in ("verdicts", "predictions", "stat-prices")),
-    "runs": lambda: bool(find.ledger_files("pob-deltas")),
+    "records": lambda: all(ledger.files(n) for n in ("verdicts", "predictions", "stat-prices")),
+    "runs": lambda: bool(ledger.files("pob-deltas")),
     "client items": client_items,  # real modifier weights, tablets, 1.0 notes per unique
     "client uniques": client_uniques,
     "keywords": lambda: filled("data/keywords/keywords.jsonl"),

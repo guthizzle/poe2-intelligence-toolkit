@@ -77,8 +77,7 @@ import runlog  # noqa: E402
 import shared_records  # noqa: E402
 import sources  # noqa: E402
 import toolkit  # noqa: E402
-import open_job  # noqa: E402
-from open_job import current, job_file, save_job  # noqa: E402
+from jobs import current, job_file, save_job  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parent.parent
 # kind -> the read-only toolkit commands that prove a result of that kind (script: allowed first words, () for any).
@@ -326,8 +325,8 @@ def start(a) -> int:
         row["blind"] = who
         blind.NOW = tuple(who)
         save_job(row)                  # so that what is read from here on is kept back too
-        open_job.CURRENT.parent.mkdir(exist_ok=True)
-        open_job.CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
+        runlog.CURRENT.parent.mkdir(exist_ok=True)
+        runlog.CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
     beside = ThreadPoolExecutor(3)   # these mostly wait for the shared folder, so they wait together
     done, found, before = beside.submit(earlier, job), beside.submit(library, job), beside.submit(runlog.measured_before, words(job), words)
     verdicts, gaps_known = past_verdicts(job), known_gaps(a.kind)   # both read the records database: one after the other
@@ -337,8 +336,8 @@ def start(a) -> int:
         print(f"\nBLIND JOB about {', '.join(row['blind'])}: what players and earlier jobs did with it is kept back, here and in the tools (tools/blind.py). "
               "Don't open the ladder, guides or old reports of it by hand; if you do see any, say so with the result.")
     save_job(row)
-    open_job.CURRENT.parent.mkdir(exist_ok=True)
-    open_job.CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
+    runlog.CURRENT.parent.mkdir(exist_ok=True)
+    runlog.CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
     for title, rows, none in (
             ("Past verdicts and checked combinations", verdicts, "none share its words. That is not approval."),
             ("Library (open one: python tools/find.py --open <ref>)", found.result(), "nothing fits. Try the game's own terms first."),
@@ -351,9 +350,10 @@ def start(a) -> int:
         if rows or none:
             print(f"\n## {title}\n" + ("\n".join(f"- {shorten(r)}" for r in rows) or none))
     if a.kind == "build":
+        import gem_page
         import skill_brief
 
-        for name in skill_brief.skills_in(job)[:2]:
+        for name in gem_page.skills_in(job)[:2]:
             print("\n" + skill_brief.brief(name))
     print("\n" + job_guide.job_prompt(a.kind))
     if pob:
@@ -901,6 +901,7 @@ def main(argv: list[str]) -> int:
         return a.do(a)
     except Missing as e:
         print(e, file=sys.stderr)
+        runlog.refused = str(e)
         return 2
 
 

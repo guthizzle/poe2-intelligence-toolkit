@@ -19,7 +19,8 @@ CREATE TABLE "source" (
   "version" TEXT,
   "game_version" TEXT NOT NULL,
   "fetched_at" TEXT NOT NULL,
-  "command" TEXT NOT NULL
+  "command" TEXT NOT NULL,
+  "dataset" TEXT NOT NULL
 );
 
 -- Each row of a data file as the file has it, as JSON. "row" is the rowid of its row in "table_name". Tools get rows from here; every other table is for asking.
@@ -681,6 +682,41 @@ CREATE TABLE "trade_filter_option" (
   PRIMARY KEY ("filter_id", "n")
 );
 
+-- The leagues the trade site offers, the current one first.
+-- Filled by: ships in Git, loaded by setup
+CREATE TABLE "trade_league" (
+  "n" INTEGER PRIMARY KEY,
+  "name" TEXT NOT NULL UNIQUE
+);
+
+-- The character level a lineage support asks for.
+-- Filled by: get_gems
+CREATE TABLE "lineage_level" (
+  "name" TEXT PRIMARY KEY REFERENCES item_name(name),
+  "level" INTEGER,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- What a passive did for the damage and effective life of builds in Path of Building, summed up over runs in the same kind of build.
+-- node: empty for one that has left the tree since. context: words for the kind of build, with a space between. The runs of your own builds are in the records, table "delta".
+-- Filled by: ships with the toolkit
+CREATE TABLE "passive_weight" (
+  "id" INTEGER PRIMARY KEY,
+  "node" INTEGER REFERENCES tree_node(node),
+  "name" TEXT NOT NULL,
+  "change_kind" TEXT NOT NULL,
+  "method" TEXT NOT NULL,
+  "context" TEXT NOT NULL,
+  "runs" INTEGER NOT NULL,
+  "points" REAL,
+  "dps_percent" REAL,
+  "ehp_percent" REAL,
+  "game_version" TEXT NOT NULL,
+  "pob_commit" TEXT,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+CREATE INDEX "passive_weight_name" ON "passive_weight" ("name" COLLATE NOCASE);
 CREATE INDEX "item_base_name" ON "item_base" ("name" COLLATE NOCASE);
 CREATE INDEX "unique_item_name" ON "unique_item" ("name" COLLATE NOCASE);
 CREATE INDEX "gem_name" ON "gem" ("name" COLLATE NOCASE);

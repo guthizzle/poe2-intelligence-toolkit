@@ -183,6 +183,15 @@ class Remnants(unittest.TestCase):
     def found(self, *gems, lines=(), crits=1.0, ailing=1.0):
         return mf.remnants([{"gems": list(gems)}], list(lines), 5.0, crits, ailing, {"mana": 1000, "life": 2000})
 
+    def test_scraps_that_pay_for_throws_count_as_remnants_collected(self):
+        loop = [{"gems": [{"name": "Scrap Collector", "support": False, "lines": ["Gain an Ordnance after collecting 4 Scrap Parts"]}]}]
+        pools, rune = {"mana": 1000, "life": 2000}, "Recover 3% of Maximum Mana when you collect a Remnant"
+        self.assertAlmostEqual(mf.scraps(loop, [rune], 2.2, 0.2, pools)["mana"], 2 * 4 * 30)
+        self.assertAlmostEqual(mf.scraps(loop, [rune, "15% chance for Remnants you create to grant their effects twice"], 2.2, 0.2, pools)["mana"], 240 / 1.15)
+        self.assertEqual(mf.scraps(loop, [], 2.2, 0.2, pools)["mana"], 0)
+        self.assertEqual(mf.scraps(loop, [rune], 0.1, 0.2, pools)["mana"], 0)
+        self.assertEqual(mf.scraps([], [rune], 2.2, 0.2, pools)["mana"], 0)
+
     def setUp(self):
         self.half = mf.fight_rows.setting("remnants_found")
 

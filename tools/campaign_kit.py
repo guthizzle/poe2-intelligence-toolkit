@@ -24,7 +24,6 @@ The app reads app/campaign/run.json in the private folder, pictures included, be
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
 import re
@@ -37,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_stages  # noqa: E402
 import db  # noqa: E402
 import gem_page  # noqa: E402
+import item_art  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
 import trade_link  # noqa: E402
@@ -292,37 +292,7 @@ def together(runs: list[dict]) -> None:
         run["tabs"] = tabs[:max((t["tab"] for t in run["things"]), default=0) + 1]
 
 
-# ---------------------------------------------------------------- pictures
-def pictures(names: set[str]) -> dict[str, str]:
-    from build_view import Art
-    art, out = Art(), {}
-    for n in sorted(names):
-        data = art.get(n)
-        if data:
-            out[n] = "data:image/webp;base64," + base64.b64encode(data).decode()
-        else:
-            print(f"note: no picture of {n}", file=sys.stderr)
-    return out
 
-
-def stack_sizes() -> dict[str, list]:
-    """{currency or rune: [how many lie on one square, its text]}, from the pinned RePoE copy of the client's table."""
-    from build_view import ART, Art
-    art = Art()
-    file = ART / "stacks.json"
-    if not file.exists():
-        lock = json.loads((ROOT / "vendor" / "repoe-poe2.lock").read_text(encoding="utf-8"))
-        src = next(x for x in lock["sources"] if x["name"] == "repoe-poe2")
-        raw = art._fetch(src["repo"].replace("https://github.com/", "https://raw.githubusercontent.com/") + f"/{src['commit']}/data/base_items.json")
-        if raw is None:
-            raise SystemExit("the stack sizes couldn't be fetched from GitHub")
-        got = {}
-        for b in json.loads(raw).values():
-            has = b.get("properties") or {}
-            if b.get("name") and has.get("stack_size"):
-                got[b["name"]] = [int(has["stack_size"]), has.get("description") or ""]
-        file.write_text(json.dumps(got), encoding="utf-8")
-    return json.loads(file.read_text(encoding="utf-8"))
 
 
 def folder() -> Path:
@@ -480,7 +450,7 @@ def saved() -> dict[str, dict]:
 
 def write_page(kits: dict[str, dict], new: str | None = None, dry: bool = False) -> None:
     """The files the app reads, made from the lists: a browser can't open the database."""
-    known, stacks = Known(), stack_sizes()
+    known, stacks = Known(), item_art.stack_sizes()
     runs = [plan(k, known, stacks) for k in kits.values()]
     for build in dict.fromkeys(r["build"] for r in runs):
         together([r for r in runs if r["build"] == build])
@@ -496,7 +466,7 @@ def write_page(kits: dict[str, dict], new: str | None = None, dry: bool = False)
         return
     print("Setups: " + ", ".join(f"{r['id']}{'' if r['settled'] else ' (not settled)'}" for r in runs))
     file, things = folder() / "run.json", [t for run in runs for t in run["things"]]
-    out = {"runs": runs, "pictures": pictures({t["art"] for t in things} | {s for t in things for s in t.get("sockets", [])})}
+    out = {"runs": runs, "pictures": item_art.pictures({t["art"] for t in things} | {s for t in things for s in t.get("sockets", [])})}
     file.parent.mkdir(parents=True, exist_ok=True)
     for name, data in ((file.name, out), ("setups.json", [{k: r[k] for k in ("id", "build", "name", "start")} for r in runs])):   # the builds page links to the second
         part = file.with_name(f"{name}.{os.getpid()}.part")

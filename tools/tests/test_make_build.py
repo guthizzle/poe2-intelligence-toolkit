@@ -284,7 +284,7 @@ class Making(unittest.TestCase):
         self.assertEqual([s["gems"][0]["name"] for s in plan["loadouts"][0]["skills"]], ["Spark", "Blood of the Arena"])
 
     def test_a_choice_with_no_name_is_passed_over(self):
-        self.assertEqual(mb.options({"options": {"1": {}, "2": {"name": "Sun Clan Relic", "effectId": 5, "stats": {}}}}), {5: "Sun Clan Relic"})
+        self.assertEqual(tree_path.options({"options": {"1": {}, "2": {"name": "Sun Clan Relic", "effectId": 5, "stats": {}}}}), {5: "Sun Clan Relic"})
 
     def test_two_options_with_one_name_are_told_apart(self):
         plan = copy.deepcopy(mb.EXAMPLE)
@@ -372,7 +372,7 @@ class Making(unittest.TestCase):
 
     def test_choices_of_one_name_and_a_weapons_own_attack(self):
         goddess = next(i for i, n in NODES.items() if isinstance(n, dict) and n.get("name") == "Goddess of Justice" and n.get("isQuestReward"))
-        life = next(k for k, v in mb.options(NODES[goddess]).items() if "Life" in v)
+        life = next(k for k, v in tree_path.options(NODES[goddess]).items() if "Life" in v)
         self.assertEqual(join("Goddess of Justice: 30% increased Life Recovery from Flasks")[2], {goddess: life})
         self.assertEqual(mb.own_attack({"from": "Weapon 1 Swap attack"}), "Weapon 1 Swap")
         self.assertIsNone(mb.own_attack({"from": "Weapon 1"}))

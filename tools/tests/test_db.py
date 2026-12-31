@@ -71,6 +71,18 @@ class Reading(Copy):
         self.assertEqual(db.rows(self.monsters)[0]["damage"], "050")
         self.assertEqual([r["Id"] for r in db.rows(self.constants)], ["StunBase", "Odd | name"])
 
+    def test_a_dataset_says_its_game_version(self):
+        self.put("game-constants-1_0/README.md", "---\nid: D-made-up\ngame_version: 9.9.9\n---\n")
+        db.build()
+        self.assertEqual((db.version("game-constants-1_0"), db.version("monsters-1_0"), db.version("nothing")), ("9.9.9", "unknown", "unknown"))
+
+    def test_measured_passives_keep_their_numbers_apart(self):
+        row = {"game_version": "9.9", "pob_commit": "abc", "change_kind": "passive-cluster", "key": "13", "name": "Warm Hat", "method": "add-node", "context": ["crit", "type:spell"],
+               "runs": 2, "cost": {"points": 1.0}, "delta": {"dps_pct": 1.5, "ehp_pct": -2.0}}
+        path = self.put("passive-weights/weights.jsonl", json.dumps(row) + "\n")
+        self.assertEqual(db.where(path, name="warm hat"), [row])
+        self.assertEqual(db.game().execute("select node, context, dps_percent, ehp_percent from passive_weight").fetchall(), [(13, "crit type:spell", 1.5, -2.0)])
+
     def test_columns_and_parts_can_be_searched(self):
         con = db.game()
         self.assertEqual(con.execute("select level, strength, intelligence, width, obtainable from item_base").fetchall(), [(3, None, 9, 2, "listed")])

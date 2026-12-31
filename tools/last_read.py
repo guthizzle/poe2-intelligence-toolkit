@@ -147,7 +147,7 @@ def fits(text: str) -> bool:
 
 
 def cmd_pack(a) -> int:
-    import open_job
+    import jobs
 
     message = Path(a.message).read_text(encoding="utf-8")
     asked = Path(a.asked).read_text(encoding="utf-8") if fits(a.asked) else a.asked
@@ -183,7 +183,7 @@ def cmd_pack(a) -> int:
             names.append(f"{f.stem}, as Path of Building shows it.md")
     (folder / FIRST).write_text(first_page(asked, message, names), encoding="utf-8")
     (folder / SECOND).write_text(second_page(rules, owner_rules.bars(about) if about else []), encoding="utf-8")
-    job = open_job.current() or {}
+    job = jobs.current() or {}
     records.save("last-reads", {"id": number, "at": now(), "job_id": job.get("id"), "kind": a.kind, "subject": Path(a.subject).name if a.kind == "build" else a.subject, "asked": asked, "message": message,
                                 "shown": [{"name": f.name, "then": receipt.fingerprint(f)} for f in shown]})
     print(f"{number}: {len(rules)} rules, {len(names)} files. Start ONE fresh agent, in the background, with exactly this and nothing else:\n\n{PROMPT.format(folder=folder, first=FIRST, second=SECOND)}\n\n"

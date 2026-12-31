@@ -42,6 +42,7 @@ SEARCH = 500        # evaluations from which an own script counts as a search of
 NUMBERS = ("dps", "ehp", "chaos_res", "rarity")
 
 
+refused = ""   # why this command said no, set by one that ends with a number instead of a sentence; the log keeps it
 _nth = itertools.count()
 
 

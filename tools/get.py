@@ -39,10 +39,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import datasets  # noqa: E402
-import paths  # noqa: E402
+import pob_sync  # noqa: E402
+import repoe_items_capture  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-CSV = ("current", "poe2", "heuristics", "csv")
 
 
 class Failed(Exception):
@@ -69,16 +69,9 @@ def tool(name: str, *args: str) -> str:
     return done.stdout
 
 
-def export() -> Path:
-    """The folder of the client's own tables, fetched at the pinned commit."""
-    import repoe_items_capture
-    return repoe_items_capture.source("dat-export").joinpath(*CSV)
-
-
 def fetch_pob() -> None:
-    import setup_toolkit
     for name, args in (("pob-poe2", ()), ("pob-poe2-old", ("--old",))):
-        if not setup_toolkit.pob_ready(name):
+        if not pob_sync.ready(name):
             tool("pob_sync.py", *args)
 
 
@@ -144,12 +137,12 @@ def build_affinities(tmp: Path) -> None:
 
 def build_monsters(tmp: Path) -> None:
     import monsters
-    monsters.build(monsters.from_export(export(), tmp), (datasets.pin("dat-export"),))
+    monsters.build(monsters.from_export(repoe_items_capture.export(), tmp), (datasets.pin("dat-export"),))
 
 
 def build_keywords(tmp: Path) -> None:
     import keywords_build as k
-    rows = [{**r, "client": [datasets.pin("dat-export")]} for r in k.build(k.from_export(export()))]
+    rows = [{**r, "client": [datasets.pin("dat-export")]} for r in k.build(k.from_export(repoe_items_capture.export()))]
     k.write(k.OUT, rows)
     datasets.stamp("keywords", [datasets.pin("dat-export")])
 
@@ -161,20 +154,20 @@ def build_wombgift_rates(tmp: Path) -> None:
 
 def build_decorations(tmp: Path) -> None:
     import decorations
-    decorations.build(export())
+    decorations.build(repoe_items_capture.export())
 
 
 def client(name: str) -> Callable[[Path], None]:
     def build(tmp: Path) -> None:
         import client_tables
-        client_tables.build({name: client_tables.capture(export(), "pinned", tmp)[name]}, (datasets.pin("dat-export"),))
+        client_tables.build({name: client_tables.capture(repoe_items_capture.export(), "pinned", tmp)[name]}, (datasets.pin("dat-export"),))
     return build
 
 
 def straight(name: str) -> Callable[[Path], None]:
     def build(tmp: Path) -> None:
         import client_tables
-        client_tables.build_straight(name, export())
+        client_tables.build_straight(name, repoe_items_capture.export())
     return build
 
 
@@ -258,8 +251,7 @@ def fetch(name: str, again: bool = False, replace: bool = False) -> str:
 
 
 def count(name: str) -> str:
-    import setup_toolkit
-    return f"{setup_toolkit.rows(datasets.DATA / KINDS[name].shows):,} rows"
+    return f"{datasets.count(datasets.DATA / KINDS[name].shows):,} rows"
 
 
 def fetch_all(names: list[str], again: bool = False, replace: bool = False) -> int:

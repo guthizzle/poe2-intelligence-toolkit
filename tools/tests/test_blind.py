@@ -28,7 +28,7 @@ class Blind(unittest.TestCase):
 
     def test_only_a_blind_job_is_blind(self):
         for job, want in ((None, ()), ({"job": "x"}, ()), ({"job": "x", "blind": ["Ice Shot"]}, WHO)):
-            with mock.patch("open_job.current", return_value=job):
+            with mock.patch("jobs.current", return_value=job):
                 self.assertEqual(blind.subject(), want)
 
     def test_a_search_leaves_them_out_and_says_so(self):

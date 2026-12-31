@@ -41,7 +41,6 @@ class Case(unittest.TestCase):
         self.version, self.found = copy.deepcopy(GOOD), copy.deepcopy(CHECKED)
         for patch in (mock.patch.object(task.toolkit, "version", lambda **_: self.version),
                       mock.patch.object(task, "check_build", lambda _: copy.deepcopy(self.found)),
-                      mock.patch.object(task.open_job, "CURRENT", self.dir / "job.json"),
                       mock.patch.object(task.runlog, "CURRENT", self.dir / "job.json"),
                       mock.patch.object(task.runlog, "LOCAL", self.dir / "logs"),
                       mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir / "private"), "POE2_UPDATED": "1"})):
@@ -160,7 +159,7 @@ class Finish(Case):
     def test_web_visits_are_logged_before_a_job_ends(self):
         job = {"id": "20260101-000000-0001", "kind": "price", "job": "x", "started": "2026-01-01T00:00:00+00:00", "own_methods": []}
         task.save_job(job)
-        task.open_job.CURRENT.write_text(json.dumps({"id": job["id"]}), encoding="utf-8")
+        task.runlog.CURRENT.write_text(json.dumps({"id": job["id"]}), encoding="utf-8")
         asked = lambda *more: self.run_task("finish", "price", "x", "--run", "prices.py age", "--skip", "saved=t", "--gaps", "none", *more)  # noqa: E731
         self.assertIn("--web none", asked()[1])                       # nothing watched it
         self.assertIn("own word", asked("--web", "none")[1].splitlines()[-1])
@@ -196,7 +195,7 @@ class Finish(Case):
         done = {"command": "x", "exit": 0, "output": "", "whole": ""}
         for command, code in (("mechanic.py x", 2), ("build_numbers.py compare a.xml b.xml", 0)):
             task.save_job(started)
-            task.open_job.CURRENT.write_text(json.dumps({"id": started["id"]}), encoding="utf-8")
+            task.runlog.CURRENT.write_text(json.dumps({"id": started["id"]}), encoding="utf-8")
             with mock.patch.object(task, "run_again", lambda kind, command: dict(done)):
                 got, out = self.run_task("finish", "research", "their build is weaker", "--run", command, "--skip", "saved=t", "--gaps", "none", "--web", "none")
             self.assertEqual(got, code, out)

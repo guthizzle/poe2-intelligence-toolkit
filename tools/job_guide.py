@@ -48,11 +48,11 @@ def job_prompt(kind: str) -> str:
 
 def tell(kind: str, step: str) -> str:
     """The words for this step when the open job is of this kind and hasn't had them, else ''."""
-    import open_job
-    job = open_job.current()
+    import jobs
+    job = jobs.current()
     if not job or job["kind"] != kind or step in job.get("told", ()):
         return ""
-    open_job.save_job({**job, "told": [*job.get("told", ()), step]})
+    jobs.save_job({**job, "told": [*job.get("told", ()), step]})
     return part(kind, step)
 
 

@@ -47,7 +47,6 @@ class Case(unittest.TestCase):
         self.addCleanup(records.forget)  # Windows can't delete an open database
         self.dir = Path(tmp.name)
         for patch in (mock.patch.object(runlog, "LOCAL", self.dir / "logs"), mock.patch.object(runlog, "CURRENT", self.dir / "job.json"),
-                      mock.patch.object(task.open_job, "CURRENT", self.dir / "job.json"),
                       mock.patch.object(sys, "argv", [str(self.dir / "mine.py")]),
                       mock.patch.object(runlog, "main_file", lambda: self.dir / "mine.py"),
                       mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir / "private"), "POE2_LOG": "1", "POE2_VERSION_CHECK": "0",

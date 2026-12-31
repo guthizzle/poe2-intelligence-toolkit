@@ -179,7 +179,7 @@ class Reader(Case):
         self.assertTrue(self.pack("--fine", "no-picture=the picture went out yesterday").startswith("LR-"))
 
     def test_a_craft_is_read_for_its_own_job(self):
-        with mock.patch("open_job.current", lambda: {"id": "job-1"}):
+        with mock.patch("jobs.current", lambda: {"id": "job-1"}):
             self.save(self.pack(kind="craft", subject="a stick"), "a", "pass")
         self.assertIsNotNone(lr.standing("craft", None, "job-1")[0])
         self.assertIsNone(lr.standing("craft", None, "job-2")[0])

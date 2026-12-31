@@ -23,6 +23,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "tests")]
 from harness import core, registry  # noqa: E402
 from harness.components import knowledge as k  # noqa: E402
 import find  # noqa: E402  (core puts tools/ on the path)
+import game_index  # noqa: E402
 from own_data import leave_out, needs  # noqa: E402
 
 QUESTIONS = json.loads((core.ROOT / "tools/tests/find_questions.json").read_text(encoding="utf-8"))
@@ -175,8 +176,9 @@ class Trust(unittest.TestCase):
 
     def test_copy_without_a_library(self):
         self.addCleanup(k.index.cache_clear)
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(find, "ROOT", Path(tmp)), \
-                mock.patch.dict("os.environ", POE2_DATA_DIR=tmp):  # nor a private folder with rows of its own
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(find, "ROOT", Path(tmp)), mock.patch.object(game_index, "ROOT", Path(tmp)), \
+                mock.patch.dict("os.environ", POE2_DATA_DIR=tmp), \
+                mock.patch("records.rows", return_value=[]):  # nor a private folder with rows of its own
             k.index.cache_clear()
             out = ask("search_knowledge", query="bleed")
         self.assertEqual(out["status"], "unavailable")

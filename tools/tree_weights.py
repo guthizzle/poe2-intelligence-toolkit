@@ -88,6 +88,7 @@ import tree_path as tp  # noqa: E402
 import tree_picture  # noqa: E402
 import build_xml  # noqa: E402
 import builds  # noqa: E402
+import db  # noqa: E402
 from formula import BadFormula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 import ledger  # noqa: E402
@@ -101,7 +102,6 @@ import weights_carry  # noqa: E402
 
 LEDGER = ledger.path("pob-deltas")
 COMBINED = ROOT / "data" / "passive-weights" / "weights.jsonl"  # the same measurements summed up, without build names
-HEATMAP_RAW = paths.raw("2026-12-23_poeninja-tree.jsonl")
 GAME_VERSION = weights_carry.GAME_VERSION
 BY = "tree_weights.py"
 
@@ -194,18 +194,14 @@ _HEAT: dict | None = None
 
 
 def heatmaps() -> dict:
-    """{(ascendancy, skill): (total, {node: share})} from the poe.ninja raw entry."""
+    """{(ascendancy, skill): (characters, {node: share})} of the newest day the ladder's trees were saved, in the league trade is in."""
     global _HEAT
     if _HEAT is None:
-        _HEAT = {}
-        if HEATMAP_RAW.exists():
-            for line in HEATMAP_RAW.read_text(encoding="utf-8").splitlines():
-                d = json.loads(line)
-                if d.get("kind") != "heatmap" or not d.get("total"):
-                    continue
-                p = d.get("params", {})
-                key = (p.get("class", ""), p.get("skills", ""))
-                _HEAT[key] = (d["total"], {int(a): c / d["total"] for a, c in d["passives"]})
+        _HEAT, con = {}, records.connect("meta")
+        now, = db.game().execute("select name from trade_league where n = 1").fetchone()
+        newest = con.execute("select save from meta_search where what = 'heatmap' and league = ? order by taken_at desc limit 1", (now,)).fetchone()
+        for ascendancy, skill, total, line in con.execute("select ascendancy, skill, characters, line from meta_search where what = 'heatmap' and characters > 0 and save = ?", newest or ("",)).fetchall():
+            _HEAT[ascendancy or "", skill or ""] = (total, {n: c / total for n, c in con.execute("select node, characters from meta_node where save = ? and line = ?", (*newest, line))})
     return _HEAT
 
 
@@ -222,8 +218,7 @@ def ladder_share(ctx: dict, node: int) -> float:
 
 def read_ledger() -> list[dict]:
     """Every measurement here: your own rows, and the summed-up ones when this copy has them."""
-    mine = records.rows("pob-deltas", own=True) if LEDGER == ledger.path("pob-deltas") else [json.loads(x) for f in paths.parts(LEDGER) for x in f.open(encoding="utf-8") if x.strip()]
-    return [json.loads(x) for f in paths.parts(COMBINED) for x in f.open(encoding="utf-8") if x.strip()] + mine
+    return (db.rows(COMBINED) if COMBINED.exists() else []) + records.rows("pob-deltas", own=True)
 
 
 def combine(rows: list[dict]) -> list[dict]:

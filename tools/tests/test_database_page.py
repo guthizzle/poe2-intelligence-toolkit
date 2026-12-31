@@ -49,7 +49,7 @@ class Written(unittest.TestCase):
     def fill(self, fetched: str, uniques: list[str]) -> None:
         for t in ("unique_line", "unique_item", "source"):
             self.con.execute(f"delete from game.{t}")
-        self.con.execute("insert into game.source values (1, 'pob', 'https://example.com', 'abc', '1.0.1', ?, 'x')", (fetched,))
+        self.con.execute("insert into game.source values (1, 'pob', 'https://example.com', 'abc', '1.0.1', ?, 'x', 'made-up')", (fetched,))
         for u in uniques:
             self.con.execute("insert into game.unique_item (id, name, slot, class, base, stats, change, note, obtainable, source_id) values (?, ?, 'helmet', 'H', 'B', 's', ?, ?, 'listed', 1)",
                              (u.lower(), u, '["armour", "life"]', "[Critical|Critical Hits] and [Life], not [DNT]"))

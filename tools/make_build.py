@@ -153,13 +153,6 @@ def _graphs(cls: str, ascendancy: str | None, nodes: dict | None = None, seconds
     return main, start, asc, next((i for i in own if nodes[i].get("isAscendancyStart")), None)
 
 
-def options(node: dict) -> dict[int, str]:
-    """{PoB's id: what a plan calls it} for each choice of a passive. Choices of one name (Goddess of Justice: life or mana) are told apart by their text."""
-    rows = [o for o in node["options"].values() if o.get("name")] if isinstance(node.get("options"), dict) else []
-    names = [o["name"] for o in rows]
-    return {o["effectId"]: o["name"] if names.count(o["name"]) == 1 else f"{o['name']}: {'; '.join(o['stats'].values())}" for o in rows if o.get("effectId")}
-
-
 def way(graph: dict[int, set[int]], have: set[int], goals: set[int], free: set[int]) -> list[int] | None:
     """The passives that join one of the goals to what is taken: as few as can be, not counting those in free (wanted anyway)."""
     came: dict[int, int | None] = {i: None for i in have}
@@ -209,7 +202,7 @@ def join(nodes: dict, wanted: list, cls: str, ascendancy: str | None, warnings: 
     for i in [*main, *asc, *rewards]:
         names.setdefault(str(tree_path.view(nodes[i], cls, ascendancy or "").get("name", "")).lower(), set()).add(i)
         if nodes[i].get("isMultipleChoiceVariant"):
-            for effect, name in options(nodes[i]).items():
+            for effect, name in tree_path.options(nodes[i]).items():
                 for said in {name.lower(), name.split(':')[0].lower()}:
                     names.setdefault(said, set()).add(i)
                     picks[i, said] = effect
@@ -238,7 +231,7 @@ def join(nodes: dict, wanted: list, cls: str, ascendancy: str | None, warnings: 
     for i in sorted((have | have_asc) - chosen.keys()):
         if nodes[i].get("isMultipleChoiceVariant"):
             warnings.append(f"{nodes[i]['name']!r} is taken with no choice made, so it gives nothing: name "
-                            + " or ".join(map(repr, options(nodes[i]).values())))
+                            + " or ".join(map(repr, tree_path.options(nodes[i]).values())))
     return sorted(have | have_asc), {i for i in have if nodes[i].get("isAttribute")}, chosen
 
 
@@ -257,7 +250,7 @@ def joined(x: dict, cls: str, ascendancy: str | None, warnings: list[str]) -> tu
 def wanted(ids, chosen: dict[int, int]) -> list:
     """These passives as a plan names them: an id, or the name of the choice made there."""
     nodes = tree_data()["nodes"]
-    return [options(nodes[i]).get(chosen.get(i, 0), i) for i in ids]
+    return [tree_path.options(nodes[i]).get(chosen.get(i, 0), i) for i in ids]
 
 
 def gems_of(group: dict) -> list[dict]:
@@ -392,7 +385,7 @@ def attribute_picks(asked: dict[str, int | list], ids: set[int], most: str) -> d
 
 def skill_id(gem: str, part: int = 1, stat_set: int = 0) -> str:
     """PoB's own name for a gem's skill, or for a later part of it (a crossbow's ammunition is part 1, its bolts part 2). stat_set: the part must have it."""
-    text = (tree_path.obtainable.POB / "Data" / "Gems.lua").read_text(encoding="utf-8")
+    text = (obtainable.POB / "Data" / "Gems.lua").read_text(encoding="utf-8")
     at = text.find(f'\t\tname = "{gem}",')
     if at < 0:
         raise BadPlan(f"no gem called {gem!r}")
@@ -407,7 +400,7 @@ def skill_id(gem: str, part: int = 1, stat_set: int = 0) -> str:
 @lru_cache(None)
 def stat_sets(skill: str) -> int:
     """How many stat sets PoB has for a skill, by its id."""
-    for f in sorted((tree_path.obtainable.POB / "Data" / "Skills").glob("*.lua")):
+    for f in sorted((obtainable.POB / "Data" / "Skills").glob("*.lua")):
         text = f.read_text(encoding="utf-8")
         if (at := text.find(f'\nskills["{skill}"] = {{')) >= 0:
             return len(re.findall(r"^\t\t\[\d+\] = \{$", text[at:text.index("\n}", at)].partition("\n\tstatSets = {")[2], re.M))
@@ -416,7 +409,7 @@ def stat_sets(skill: str) -> int:
 
 def minion_id(monster: str) -> str:
     """PoB's id for a monster that a Spectre or Companion gem is bound to, from its name or that id."""
-    text = (tree_path.obtainable.POB / "Data" / "Spectres.lua").read_text(encoding="utf-8")
+    text = (obtainable.POB / "Data" / "Spectres.lua").read_text(encoding="utf-8")
     found = [i for i, name in re.findall(r'^minions\["([^"]+)"\] = \{\n\tname = "([^"]+)"', text, re.M) if monster in (i, name)]
     if not found:
         raise BadPlan(f"no spectre or companion monster called {monster!r} in PoB")
