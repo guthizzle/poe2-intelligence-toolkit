@@ -68,6 +68,7 @@ TWO_HANDS = {"Bow", "Crossbow", "Staff", "Quarterstaff", "Warstaff", "Two Hand M
 WORTH = 1        # percent: a smaller gain isn't worth a slot
 LIFE = 0.3       # what 1% of effective life counts for beside 1% of damage, as in tools/tree_weights.py
 TREE = "the tree"   # the name of typed lines that stand for a tree another class can't take
+NO_SETS = {key: [] for key in make_build.SETS.values()}   # another class's tree has no passives of one weapon set yet
 BOSS = {"enemyIsBoss": "Pinnacle", "conditionHitRecently": True, "conditionUsedSkillRecently": True, "multiplierNearbyEnemies": 1, "multiplierNearbyRareOrUniqueEnemies": 1,
         "sigilOfPowerStages": 0}     # what is true of any skill used on one boss
 OWN_KIND = {"Attack": "conditionAttackedRecently", "Spell": "conditionCastSpellRecently"}
@@ -223,15 +224,36 @@ def giver_of(skill: str) -> tuple[str, str] | None:
     return None
 
 
+def with_loadout(plan: dict, **changes) -> dict:
+    return {**plan, "loadouts": [{**plan["loadouts"][0], **changes}]}
+
+
+def rewarded(passives: list, level: int) -> list:
+    """The campaign rewards among these passives, with the usual ones where a saved build leaves some out."""
+    nodes = make_build.tree_data()["nodes"]
+    choices = [{s for name in tree_path.options(n).values() for s in (name.split(":")[0], name)} for n in nodes.values() if isinstance(n, dict) and n.get("isQuestReward") and n.get("options")]
+    have = [i for i in passives if any(i in c for c in choices) or isinstance(i, int) and nodes[i].get("isQuestReward") and not nodes[i].get("options")]
+    return have + [i for i in make_build.rewards(level) if i not in have and not any(i in c and c & set(have) for c in choices)]
+
+
+def without_tree(plan: dict) -> dict:
+    """The plan with its passives' text typed in, so that any class can wear the same tree."""
+    x, nodes = plan["loadouts"][0], make_build.tree_data()["nodes"]
+    mine = [*x["passives"], *x.get(make_build.SETS[x.get("active_weapon_set", 1)], [])]
+    lines = [s for i in mine if isinstance(i, int) and not nodes[i].get("ascendancyName") and not nodes[i].get("isQuestReward") for s in tree_path.stats(nodes[i]) if "to any Attribute" not in s]
+    lines += [f"+{5 * len(v)} to {k.capitalize()}" for k, v in x["attributes"].items() if isinstance(v, list) and v]
+    return with_loadout(plan, passives=rewarded(x["passives"], level_in(x["name"])), **NO_SETS, attributes={}, jewels={}, custom={**x["custom"], TREE: "\n".join(lines)},
+                        skills=[g for g in x["skills"] if g.get("from") in (None, *x["items"])])
+
+
 def with_giver(plan: dict, giver: tuple[str, str]) -> dict:
     """The plan with the passive that grants the skill, and of its ascendancy only the way there. A build of another ascendancy lends its gear, and
     its tree as typed lines: nothing says yet which way this class would take."""
     name, asc = giver
     nodes = make_build.tree_data()["nodes"]
     if asc and plan["ascendancy"] != asc:
-        import quick_build
         cls = next(c["name"] for c in make_build.tree_data()["classes"].values() for a in c["ascendancies"].values() if isinstance(a, dict) and a.get("name") == asc)
-        plan = {**quick_build.without_tree(plan), "class": cls, "ascendancy": asc}
+        plan = {**without_tree(plan), "class": cls, "ascendancy": asc}
     plan = copy.deepcopy(plan)
     x = plan["loadouts"][0]
     if asc:

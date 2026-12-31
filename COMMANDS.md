@@ -91,6 +91,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 ## Improve a build
 
 - `upgrades.py`: what to buy or change next, the best set for a budget, or the order to get a finished build
+- `packages.py`: uniques and passives that only pay together with others, such as Constricting Command with everything that needs you Surrounded
 - `spirit_setups.py`: which auras and curses fit your Spirit, and the cheapest way to get more
 - `gear_search.py`: the best gear for all slots together, also for a set amount of divines or for levelling
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose

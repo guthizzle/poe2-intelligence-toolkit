@@ -51,6 +51,7 @@ HAVE = {
     "client items": client_items,  # real modifier weights, tablets, 1.0 notes per unique
     "client uniques": client_uniques,
     "keywords": lambda: filled("data/keywords/keywords.jsonl"),
+    "conditions": lambda: filled("data/conditions/conditions.jsonl"),     # Path of Building's reader makes them, which doesn't run on Windows
     "ladder": lambda: any((ROOT / "data" / "ladder").glob("20*")),
     "monsters": lambda: filled("data/monsters-1_0/monsters.tsv"),
     "captures": lambda: filled("research/raw/2026-12-21_official-1.0.0c-notes.txt"),  # other people's texts, never shared

@@ -37,6 +37,7 @@ local/tables.json
 /data/client-stats/*
 /data/buffs/*
 /data/affinities/*
+/data/conditions/*
 /data/npc-dialogue/*
 /data/pob-facts/*
 !/data/*/README.md
