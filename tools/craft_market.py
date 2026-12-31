@@ -99,7 +99,7 @@ def once(kind: str, of: object, make, keep, back):
     except (OSError, ValueError, KeyError):
         out = make()
         paths.write_json(file, keep(out), None)
-        for old in item_value.oldest(folder, "*.json", STAY):
+        for old in item_value.oldest(folder, "*.json")[:-STAY]:
             old.unlink(missing_ok=True)
         return out
 

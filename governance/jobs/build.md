@@ -21,6 +21,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `upgrades.py <build.xml>` | Next upgrades; `--budget 20`; `--target`: a build; `--corruptions Belt` | No keystones, radius jewels |
 | `spirit_setups.py <build.xml> --want "<aura>"` | What the Spirit fits, paid how | PoB only |
 | `try_out.py <build.xml> "gem: A > B" ...` | Ideas side by side; `--apply` keeps one | Whether supports work |
+| `fair_compare.py "<a.xml>::<loadout>" "<b.xml>::<loadout>"` | **Which class or build is better**; refuses an unfair pair | Clear, travel |
 | `blind_pick.py`; `situations.py` | **Final choice: trees, gear, builds**; standing still | Swaps |
 | `fights.py play <build.xml>` | **What PoB can't count**: triggers, bleed, echoes, hits a cast. | A model |
 | `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
@@ -49,7 +50,8 @@ check says what is wrong (`whats_left.py`, decision 0071).
 
 - The last reader (decision 0064) is one fresh agent, who gets only what `last_read.py pack` prints. Fix objections for another reader, or keep one with `answer`. It checks no sums.
 - Nothing to finish: `task.py stop "<why>" --told nothing`; whatever the owner heard needs `--best <file>`.
-- Helper agents run in the background.
+- Helper agents run in the background. A reviewer starts: `task.py reviewing "<who>"`, and `reviewed "<who>"` when they answer, or their time counts as yours.
+- Finish may end with one more reader, on the time the build took: after the owner has the build (`effort_review.py`, temporary).
 
 ## Save what you learned (in the same turn)
 

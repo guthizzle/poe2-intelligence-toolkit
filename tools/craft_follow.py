@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Plays a craft hundreds of times by doing exactly what its page in the app says, and tells where the page is wrong. Run it before anyone reads the page.
+
+    python tools/craft_follow.py <craft id> [--tries 200] [--page file.json.gz]
+
+Every step is read from the page's own words and done to a real item by the game's rules (projects/craft-planner/follow.js), once by pasting each result into the page and once by pressing
+the result that fits. Every item met on the way is priced as the finder prices it. It fails when: a result has no instruction, or two that lead to different steps; a step can't be done, or names
+a line the item doesn't have; the page goes on with an item that sells for more now, or takes the worse line of a reveal; the price it says is far from what the item brings; weaker items ask more
+than that price and the page doesn't say so; or the crafts together make less than the page promises."""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import math
+import re
+import statistics
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+import craft
+import craft_market as market
+import craft_page
+import paths
+import prices
+import route_finder
+
+FOLLOW = Path(__file__).resolve().parents[1] / "projects" / "craft-planner" / "follow.js"
+LITTLE = 0.02    # of the profit the page promises: a worse choice that costs less than this is only named. What the page says of an item stands for many, and their prices differ by more
+WORTH = 1.25     # so many times better, and a divine: what counts as a better choice, as a price is no surer than that
+
+
+def start_of(r: dict) -> dict:
+    first = r["places"][0]
+    return {"rarity": r["start_rarity"], "ilvl": r["item_level"], "cost": r["start_cost"], "listed": 0, "lines": [{"text": x["text"], "side": x["side"], "made": x["made"], "locked": bool(x["locked"])} for x in first["lines"]]}
+
+
+def follow(made: dict, starts: list[dict], tries: int, way: str) -> dict:
+    task = {"craft": made["crafts"][0], "openers": made["openers"], "sim": str(paths.private("crafting", "sim")), "starts": starts, "tries": tries, "way": way}
+    done = subprocess.run(["node", str(FOLLOW)], input=json.dumps(task), capture_output=True, text=True, encoding="utf-8")
+    if done.returncode:
+        raise SystemExit(f"the page couldn't be followed: {done.stderr[-1500:]}")
+    return json.loads(done.stdout)
+
+
+def words(item: dict) -> str:
+    return "; ".join(x["text"].replace("\n", " / ") + (" (fractured)" if x["locked"] else "") for x in item["lines"])
+
+
+class Prices:
+    """What the finder says each item sells for, each worked out once."""
+
+    def __init__(self, f: route_finder.Finder):
+        self.f, self.known = f, {}
+
+    def learn(self, items: list[dict]) -> None:
+        new = {k: i for i in items if (k := json.dumps(i, sort_keys=True)) not in self.known and not any(x.get("hidden") for x in i["lines"])}
+        shown = self.f.engine.look(list(new.values())) if new else []
+        both = [self.f.value(pool, shown) for pool in (self.f.judge, self.f.prices)] if new else [[], []]
+        self.known |= {k: (a + b) / 2 for k, a, b in zip(new, *both)}
+
+    def __call__(self, item: dict) -> float | None:
+        return self.known.get(json.dumps(item, sort_keys=True))
+
+
+def judge(c: dict, got: dict, price, scale: float) -> tuple[list[dict], dict]:
+    """The faults in what the page led to: {"kind", "where", "times", "lost": div a craft, "says"}, and the sums. scale: the page's prices beside the finder's."""
+    at, n, found = {p["n"]: p for p in c["places"]}, len(got["plays"]), {}
+
+    def fault(kind: str, where: int | None, lost: float, says: str) -> None:
+        f = found.setdefault((kind, where), {"kind": kind, "where": where, "times": 0, "lost": 0.0, "says": says, "most": -math.inf})
+        f["times"] += 1
+        f["lost"] += lost / n
+        if lost > f["most"]:
+            f["most"], f["says"] = lost, says
+    for x in got["faults"]:
+        found[x["kind"], x["where"]] = {**x, "lost": 0.0, "broken": True}
+    nets, asked = [], defaultdict(list)
+    for play in got["plays"]:
+        end = play["steps"][-1]
+        brings = (price(end["item"]) or 0.0) * scale
+        nets.append(brings - play["spent"])
+        for s in play["steps"]:
+            p, now = at.get(s["n"]), price(s["item"])
+            now = None if now is None else now * scale
+            if p is None:
+                fault("no instruction: the page says the result isn't in the plan", s["from"], brings, f"worth {brings:.1f} div: {words(s['item'])}")
+            elif s is not end and now is not None and now > WORTH * p["worth"] + 1:
+                fault("the page goes on with an item that brings more sold now", p["n"], now - p["worth"], f"“{s['said']}”, on one worth {now:.1f} div now and {p['worth']:.1f} on average by going on: {words(s['item'])}")
+            if s.get("offers"):
+                value = [max((price(o) or 0.0) * scale, at[t]["worth"] if t in at and at[t].get("use") else 0.0) for o, t in zip(s["offers"], s["to"])]
+                best = max(value)
+                if best > WORTH * value[s["took"]] + 1:
+                    new = lambda i: words({"lines": [x for x in s["offers"][i]["lines"] if x not in s["item"]["lines"]]})  # noqa: B023,E731
+                    fault("the page's list takes a worse line of a reveal", p["n"], best - value[s["took"]], f"it takes {new(s['took'])} ({value[s['took']]:.1f} div) over {new(value.index(best))} ({best:.1f})")
+        if "asks" in end:
+            asks = [(float(m[1]), int(m[2])) for t in at[end["like"]].get("others", []) if (m := re.match(r"(\S+) \(.*, (\d+)\)$", t))]
+            weaker, stronger = (min((a for a, d in asks if (d < end["power"]) == low), default=math.inf) for low in (True, False))
+            if end["power"] and stronger > weaker and 1.15 * end["asks"] < weaker < math.inf and "Even weaker ones ask" not in end["text"]:
+                fault("weaker items ask more than the price the page says, and it doesn't say so", end["n"], weaker - end["asks"], f"“{end['said']}”, with {end['power']} damage per second, and one with less asks {weaker:g} div")
+            asked[end["n"]].append((end["asks"], brings, end))
+    for where, l in asked.items():
+        says, brings = statistics.fmean(a for a, _, _ in l), statistics.fmean(b for _, b, _ in l)
+        if len(l) >= 5 and max(says, brings) > WORTH * 1.2 * min(says, brings) + 1:
+            found["price", where] = {"kind": "the price the page says is far from what the item brings", "where": where, "times": len(l), "lost": abs(says - brings) * len(l) / n, "says": f"it says {says:.1f} div, they bring {brings:.1f} on average, such as {words(l[0][2]['item'])}"}
+        for a, b, s in l:   # one of them alone, where the page has a price for just that item
+            if b > 2 * a + 3:
+                fault("an item sells for far more than the page says", where, b - a, f"“{s['said']}”, and this one brings {b:.1f}: {words(s['item'])}")
+    mean, error = statistics.fmean(nets), statistics.stdev(nets) / n ** 0.5
+    return list(found.values()), {"mean": mean, "error": error, "ends": {k: sum(x["end"] == k for x in got["plays"]) for k in dict.fromkeys(x["end"] for x in got["plays"])}}
+
+
+def check(made: dict, r: dict, f: route_finder.Finder, tries: int, say=print) -> bool:
+    c, start = made["crafts"][0], start_of(r)
+    starts, price, good = [start, *f.others(start)], Prices(f), True
+    got = {way: follow(made, starts, tries, way) for way in ("paste", "press")}
+    price.learn([i for g in got.values() for play in g["plays"] for s in play["steps"] for i in (s["item"], *s.get("offers", ()))])
+    # The page's prices are brought down to the lower of two sums: the finder's are brought to the same, by what the plan's finished items come to.
+    ends = [(price(s["item"]) or 0.0, next(p["sells"] for p in c["places"] if p["n"] == s["n"])) for play in got["paste"]["plays"] if (s := play["steps"][-1])["n"] is not None]
+    scale = min(1.0, sum(b for _, b in ends) / (sum(a for a, _ in ends) or 1))
+    say(f"{r['craft']}: {tries} crafts by pasting every result and {tries} by pressing one, {len(price.known)} items priced (the finder's prices times {scale:.2f}, to the page's)")
+    for way, g in got.items():
+        faults, sums = judge(c, g, price, scale)
+        say(f"\nBy {'pasting' if way == 'paste' else 'pressing'}: {sums['mean']:+.1f} div a craft, give or take {sums['error']:.1f}; the page says {c['sure']:+.1f}. Ends: " + ", ".join(f"{k} {v}" for k, v in sums["ends"].items()))
+        if sums["mean"] + 2.5 * sums["error"] < 0.9 * c["sure"]:
+            good = False
+            say("  FAULT: done as the page says, it makes less than the page promises")
+        for x in sorted(faults, key=lambda x: (-x["lost"], -x["times"])):
+            bad = x.get("broken") or x["kind"].startswith(("no instruction", "weaker items")) or sum(y["lost"] for y in faults if y["kind"] == x["kind"]) > LITTLE * c["sure"]
+            good &= not bad
+            say(f"  {'FAULT' if bad else 'small'}: {x['kind']}. Place {x['where']}, {x['times']} times, {x['lost']:.2f} div a craft. {x['says']}")
+    say("\nFOLLOWED: every result had one clear instruction and none was worth much more another way." if good else "\nNOT READY for readers: mend the faults above first.")
+    return good
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("craft")
+    p.add_argument("--tries", type=int, default=200)
+    p.add_argument("--page", type=Path, help="the page's data, when it was written already (craft_page.py --preview)")
+    a = p.parse_args()
+    r = craft.route(a.craft)
+    if a.page:
+        made = json.loads(gzip.decompress(a.page.read_bytes()))
+    else:
+        made = craft_page.page([r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": 0.0}], [], prices.Book().rate("c"))
+    f = route_finder.Finder(r["base"], say=lambda text: None)
+    try:
+        return 0 if check(made, r, f, a.tries) else 1
+    finally:
+        f.close()
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

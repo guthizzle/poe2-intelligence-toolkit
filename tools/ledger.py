@@ -15,6 +15,7 @@ Usage (from anywhere):
   python tools/ledger.py show <ledger> [--where k=v] [--grep text]
   python tools/ledger.py pitch-check "<pitch or plan text>"
         past verdicts and broken combos that match the text (run before pitching)
+  python tools/ledger.py tricks "<skill, items, ascendancy>" [--most n]    checked combinations with these, the best evidence first
   python tools/ledger.py corrections [--mechanic m]      PoB vs game, per mechanic; in-game measurements first
   python tools/ledger.py value [--build b] [--by dps|ehp|rarity] upgrades ranked by % gain per divine
   python tools/ledger.py correct PV-<id> --json '{...}'   a saved row is wrong or out of date: saves a copy with these fields changed that
@@ -46,7 +47,8 @@ INDEX = DIR / "INDEX.md"
 
 COMMON = ["id", "date", "game_version", "build", "evidence", "confidence", "by"]
 OPTIONAL_COMMON = ["build_sha1", "pob_commit", "notes", "corrects"]
-CONFIDENCE = {"measured", "pob-result", "confirmed", "likely", "unverified"}
+SURE = ("measured", "confirmed", "pob-result", "likely", "unverified")   # the best evidence first
+CONFIDENCE = set(SURE)
 EVIDENCE = re.compile(r"^(R-\d{4}|S-\d{4}|T-\d{4}|PM-\d{4}|(V|PV|C|SP)-(\d{4}|\d{18})|PD-(\d{6}|\d{24})|"
                       r"\d{4}|[a-z\-]+/[a-z0-9.\-]+|.+\.(md|xml|jsonl|tsv|csv|png|py))$")
 
@@ -370,6 +372,40 @@ def pitch_check(text: str) -> list[tuple[str, dict]]:
     return hits
 
 
+def named_in(text: str) -> tuple[set[str], str]:
+    """The active skills, unique items and support gems a text names, and its ascendancy ("" when it names none)."""
+    import db
+    import gem_page
+    g, low = db.game(), f" {text.lower()} "
+    said = lambda name: re.search(rf"(?<![\w']){re.escape(name.lower())}(?![\w'])", low)  # noqa: E731
+    things = {n for n, in g.execute("select name from unique_item union select name from gem where kind <> 'active'") if said(n)}
+    return {*gem_page.skills_in(text), *things}, next((n for n, in g.execute("select name from ascendancy order by length(name) desc") if said(n)), "")
+
+
+def tricks(names: set[str], ascendancy: str = "", most: int = 6, leave_out: str = "") -> list[str]:
+    """Checked combinations with one of these skills or items, or a notable of the ascendancy: what works and partly works first, the best evidence on top,
+    then what was found broken, a third of the places. A combination that a later row corrects isn't among them. The last line says how many more there are."""
+    import db
+    low = {n.lower() for n in names}
+    own = {n.lower() for n, in db.game().execute("select name from passive where ascendancy = ? and kind <> 'small'", (ascendancy,))} if ascendancy else set()
+    every, found = rows("combos"), []
+    corrected = {i for r in every for i in re.findall(r"(?i)\bcorrects (?:the [\w.]+ in )?(C-\d+)", f"{r['claim']} {r.get('why') or ''}")}
+    for r in every:
+        pieces = [p.lower() for p in r.get("pieces") or []]
+        hits = 2 * sum(p in low for p in pieces) + sum(p in own for p in pieces)
+        if hits and r["id"] not in corrected and r["id"] not in leave_out:
+            found.append((SURE.index(r["confidence"]), ("works", "partial", "broken").index(r["result"]), -hits, r))
+    found.sort(key=lambda x: x[:3])
+    use, not_ = [x for x in found if x[1] < 2], [x for x in found if x[1] == 2]
+    shown = use[:max(most - most // 3, most - len(not_))]
+    shown += not_[:most - len(shown)]
+    out = [f"{r['id']} {r['result'].upper()}, {'proven in game' if r['confidence'] in ('measured', 'confirmed') else 'in PoB only' if r['confidence'] == 'pob-result' else 'UNPROVEN, ' + r['confidence']}: "
+           f"{r['claim'].rstrip('.')}. {r.get('why') or ''}" for *_, r in shown]
+    if len(found) > most:
+        out.append(f"{len(found) - most} more: python tools/ledger.py tricks \"{', '.join(sorted(names) + [ascendancy] * bool(ascendancy))}\" --most {len(found)}")
+    return out
+
+
 def corrections(mechanic: str | None = None) -> list[dict]:
     """PoB's gaps by mechanic. Each in-game measurement stands alone as one test: they are never averaged."""
     groups: dict[str, list[dict]] = {}
@@ -474,6 +510,7 @@ def main(argv: list[str]) -> int:
     s = sub.add_parser("show"); s.add_argument("ledger", choices=LEDGERS)
     s.add_argument("--where", action="append", default=[]); s.add_argument("--grep")
     p = sub.add_parser("pitch-check"); p.add_argument("text")
+    tr = sub.add_parser("tricks"); tr.add_argument("text", help="skills, items, supports and an ascendancy"); tr.add_argument("--most", type=int, default=20)
     c = sub.add_parser("corrections"); c.add_argument("--mechanic")
     v = sub.add_parser("value"); v.add_argument("--build"); v.add_argument("--by", default="dps", help="delta key without _pct: dps, ehp, rarity, res...")
     sh = sub.add_parser("share"); sh.add_argument("ids", nargs="+"); sh.add_argument("--json", default="{}")
@@ -509,6 +546,8 @@ def main(argv: list[str]) -> int:
                 if not args.grep or args.grep.lower() in _show(r).lower():
                     claim = known_by.for_row(args.ledger, r)
                     print(_show(r | {"known_by": str(claim)} if claim else r))
+    elif args.cmd == "tricks":
+        print("\n".join(f"- {x}" for x in tricks(*named_in(args.text), args.most)) or "No checked combination has one of these. That says nothing about them.")
     elif args.cmd == "pitch-check":
         hits = pitch_check(args.text)
         if none_yet("verdicts"):

@@ -2210,6 +2210,44 @@ CREATE TABLE "last_read_line" (
   FOREIGN KEY ("save", "line") REFERENCES last_read("save", "line") ON DELETE CASCADE
 );
 
+-- One look at how a build was made: its time weighed against what it gained (tools/effort_review.py). The newest row of an id counts. reader: empty until somebody has answered.
+CREATE TABLE "effort_review" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "build" TEXT,
+  "minutes" REAL,
+  "reader" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- One part of the work (tools/job_time.py), its minutes and what was decided: keep, speed up, change or drop. Empty outcome: too small to weigh, or not weighed yet.
+CREATE TABLE "effort_review_part" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "n" INTEGER NOT NULL,
+  "part" TEXT NOT NULL,
+  "minutes" REAL,
+  "outcome" TEXT,
+  "gained" TEXT,
+  "why" TEXT,
+  "gap" TEXT,
+  PRIMARY KEY ("save", "line", "n"),
+  FOREIGN KEY ("save", "line") REFERENCES effort_review("save", "line") ON DELETE CASCADE
+);
+
+-- The jobs whose time was counted together.
+CREATE TABLE "effort_review_job" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "n" INTEGER NOT NULL,
+  "job_id" TEXT REFERENCES known_job(id) DEFERRABLE INITIALLY DEFERRED,
+  PRIMARY KEY ("save", "line", "n"),
+  FOREIGN KEY ("save", "line") REFERENCES effort_review("save", "line") ON DELETE CASCADE
+);
+
 -- The least a build must reach before it is worth showing, and the goal above it, as the owner said it. The newest row for one "what", "gear" and "build" counts. build: only for that build, before the general one.
 CREATE TABLE "owner_bar" (
   "save" TEXT NOT NULL,
