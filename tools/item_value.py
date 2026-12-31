@@ -172,7 +172,7 @@ def saved(max_age: float | None, found: list[dict] | None = None) -> list[dict]:
     most = FANTASY * (mirror() or math.inf)
     for i in sorted((i for i in found if i["id"] not in floor), key=lambda i: i["time"]):
         pool = listings.bases().get(i["base"], "")
-        if i["div"] and i["div"] <= most and pool and not pool.startswith(("tablet", "jewels")) and not is_unique(i["mods"].split(" | ")):
+        if i["div"] and i["div"] <= most and pool and i["mods"].strip() and not pool.startswith(("tablet", "jewels")) and not is_unique(i["mods"].split(" | ")):
             seen = listings.comparable(i)
             out[listings.looks_like(i)] = {**prepared(i["base"], i["mods"].split(" | "), seen["features"], seen["corrupted"]),
                                            "div": i["div"], "time": i["time"], "id": i["id"], "ilvl": i["ilvl"], "mods": i["mods"], "aged": aged(i["looks"])}

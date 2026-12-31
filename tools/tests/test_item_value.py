@@ -57,6 +57,11 @@ class Value(test_listings.Case):
     def factor(self, v, name) -> dict:
         return next(f for f in v["factors"] if f["name"] == name)
 
+    def test_a_white_base_is_not_learned_from(self):
+        """Eighty white bases bought for crafts, at up to 55 divines, taught the price of a rare with few modifiers."""
+        self.add(self.sword(60, 80, MELEE), row(61, base="Greatsword", price="30 divine", mods=" ", stats="corrupted=0"))
+        self.assertEqual([i["div"] for i in item_value.saved(None)], [80.0])
+
     def test_a_line_seen_only_on_other_items_still_raises_the_price(self):
         self.market()
         v = self.answer()
