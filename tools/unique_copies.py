@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Uniques of which no two copies are alike: a Mageblood drops with four Legacies out of fourteen, so the cheapest one on the market says little
-about the one a build asks for. Here is which Legacies a copy has, the copies in the saved listings, and what this very one asks.
+about the one a build asks for. Here is which Legacies a copy has, the copies in the saved listings, and what this very one asks. beside() does it for any
+other unique: its rolls against the range they are made with, and the saved copies at least as good.
 
 Imported by obtainable.py (prices) and gear_search.py (which copies to try). Stdlib only.
 """
@@ -20,6 +21,7 @@ import db  # noqa: E402
 LEGACY = re.compile(r"Legacy of \w+")
 EFFECT = re.compile(r"(All Mage's Legacies have )(\(?\d+[-\d)]*)(% increased effect)")
 SLOTS = re.compile(r"Has (\d) Charm Slots?")      # one or two on a belt that dropped
+NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 SHOWN = 20           # copies tried by a search, the cheapest first
 
 
@@ -110,3 +112,41 @@ def ask(raw: str) -> tuple[float | None, str]:
     if alike:
         return None, f"yours holds {held} charms, and every saved copy with these Legacies holds {max(r['slots'] for r in alike)}: the cheapest asks {alike[0]['div']:.3g} div, {alike[0]['seen']:%Y-%m-%d}. Wear it with that many, or find one with {held}"
     return None, f"no saved listing has {', '.join(x.removeprefix('Legacy of ') for x in picks)}: one copy in {1 / odds(picks):,.0f} does, and the cheapest of any kind says nothing about it"
+
+
+def lines_of(name: str, own: list[str]) -> list[dict]:
+    """The lines of this unique that roll, as this copy has them: {"line", "shape", "value", "low", "high", "up": a bigger number is better}. A line that isn't its own is left out."""
+    import trade_link
+    out = []
+    for text, _ in trade_link.unique_rolls(name):
+        worst, best = (float(NUMBER.search(x)[0]) for x in trade_link.worst_best(text))
+        if (mine := next((x for x in own if trade_link.shape(x) == trade_link.shape(text)), None)) and (size := NUMBER.search(mine)):
+            out.append({"line": mine, "shape": trade_link.shape(text), "value": float(size[0]), "low": min(worst, best), "high": max(worst, best), "up": best >= worst})
+    return out
+
+
+def beside(name: str, base: str, own: list[str], market: float | None) -> list[str]:
+    """What this copy of a unique is worth, in lines to print. market: what the cheapest copy with any roll asks."""
+    import listings
+    import trade_link
+    rolls = lines_of(name, own)
+    past = [r for r in rolls if (r["value"] > r["high"] if r["up"] else r["value"] < r["low"])]
+    said = [f"{r['line']}: made with {r['low']:g} to {r['high']:g}" + (", so this is past the best a copy drops with" if r in past else "") for r in rolls]
+    found = []
+    for r in listings.saved(None):
+        if r["base"] != base or not r["div"] or r["gone"]:
+            continue
+        has = {trade_link.shape(x): float(n[0]) for x in listings.own_mods(r["mods"].split(" | ")) if (n := NUMBER.search(x))}
+        if rolls and all(x["shape"] in has for x in rolls):
+            found.append((r["div"], r["time"], all(has[x["shape"]] >= x["value"] if x["up"] else has[x["shape"]] <= x["value"] for x in rolls), has))
+    good = sorted((f for f in found if f[2]), key=lambda f: f[0])
+    if found:
+        said.append(f"{len(found)} saved copies ask {min(f[0] for f in found):.3g} to {max(f[0] for f in found):.3g} div; {len(good)} of them have every roll at least as good")
+    floor = f"{market:.3g} div for the cheapest copy with any roll" if market else "no market price saved for it"
+    if good:
+        return [*said, f"Worth: about {max(good[0][0], market or 0):.3g} div. The cheapest saved copy at least as good asked {good[0][0]:.3g} on {good[0][1]:%Y-%m-%d}; now {floor}. "
+                       "An added socket or another corruption isn't compared: look at those yourself"]
+    if past:
+        return [*said, f"NO ESTIMATE from saved copies: none is as good, and {floor} is only the least it is worth. Search for copies with that line from {past[0]['high']:g}, or decide yourself: "
+                       "how much more the line does for the build that wears it, and call it an estimate"]
+    return [*said, f"Worth: {floor}" + (". No saved copy has every roll as good, so a high roll of the line builds want asks more: search for it before you sell" if rolls else "")]

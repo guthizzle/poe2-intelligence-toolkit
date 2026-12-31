@@ -447,7 +447,7 @@ class Search:
         self.instead: dict[str, list[Worn]] = {}  # {slot: cheaper rares for a piece taken whole from another build}
         self.used = {}  # {slot: the skill the build uses that this item grants}: another item there would take the skill away
         for g in self.pob.describe()["groups"]:
-            if g.get("slot") in RARE and g.get("source", "").startswith("Item:") and g["enabled"] and g["gems"] and (g["main"] or g["full_dps"] or len(g["gems"]) > 1):
+            if g.get("slot") in RARE and g.get("source", "").startswith("Item:") and g["enabled"] and g["gems"] and (g["main"] or g["full_dps"] or len(g["gems"]) > 1 or one_of_many(self.worn[g["slot"]].raw)):
                 self.used[g["slot"]] = g["gems"][0]["name"]
         keep |= set(self.used)
         self.open = [s for s in self.worn if s not in keep and (s in RARE or s.startswith("Jewel ") and "Radius" not in self.worn[s].raw)]
@@ -520,11 +520,20 @@ class Search:
         self.short[slot, x.base["mod_pool"]] = short
         return best, x
 
+    def nearest(self, name: str) -> dict | None:
+        """The base a rare can have in place of this one, which none can: the same kind and modifiers, of the highest level the character can wear."""
+        row = next(iter(db.where(ROOT / "data/item-bases/bases.jsonl", name=name)), None) or {}
+        return max((b for b in self.gear.bases.values() if b["mod_pool"] == row.get("mod_pool") and b["item_class"] == row.get("item_class") and b["drop_level"] <= (self.w.level or 100)),
+                   key=lambda b: b["drop_level"], default=None)
+
     def start(self, slot: str) -> Worn | None:
         """The slot's item as one that can change: its own base, runes and anoint, no modifiers yet."""
         raw = self.worn[slot].raw
         lines = [x.strip() for x in raw.strip().split("\n")]
         base = self.gear.bases.get(lines[2]) if len(lines) > 2 else None
+        if not base and len(lines) > 2 and "RARE" in lines[0] and lines[2] in obtainable.never_rare():
+            base = self.nearest(lines[2])   # a unique's own base, left on a rare by a build that wore the unique
+            self.illegal.add(slot)
         if not base or not self.gear.families.get(base["mod_pool"]):
             return None
         anoint = next((m[1] for x in lines if (m := re.search(r"\}Allocates (.+)$", x))), "")
@@ -973,6 +982,11 @@ class Search:
             self.tell("before the budget")
             self.to_budget()
         self.tell("done" if not self.late else "out of time")
+
+
+def one_of_many(raw: str) -> bool:
+    """Whether this item's base gives one of several skills, as an Absent Amulet does: another item on it may give another, so the build's Archmage would go without a word."""
+    return any(len(b.get("grants") or []) > 1 for b in db.where(ROOT / "data/item-bases/bases.jsonl", name=(raw.strip().split("\n") + [""] * 3)[2].strip()))
 
 
 def cannot_exist(raw: str, turned: set[str] = frozenset()) -> list[str]:

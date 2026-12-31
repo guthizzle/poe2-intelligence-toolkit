@@ -64,6 +64,11 @@ class Parts(unittest.TestCase):
         with mock.patch.object(qb.obtainable, "check_xml", return_value={}):
             self.assertEqual([qb.not_in_game(Path("x"), plan, k) for k in (set(), {"Belt", "Helmet"})], [[], ["Perfect Vision Rune"]])
 
+    def test_new_ascendancy_passives_name_what_they_replaced(self):
+        nodes = {i: {"name": n, "isNotable": True} for i, n in ((1, "Whispers of the Flesh"), (2, "Sunder the Flesh"), (3, "Vitality Siphon"))}
+        self.assertEqual(qb.taken(nodes, [1], [1, 3]), "now Whispers of the Flesh, Vitality Siphon")
+        self.assertIn("now Sunder the Flesh. It gave up Whispers of the Flesh:", qb.taken(nodes, [1], [2]))
+
     def test_a_mount_needs_its_weapon(self):
         fits = lambda held, buff: qb.Work.fits_weapon(SimpleNamespace(weapons=held), buff)
         self.assertEqual([fits("two handed mace", "Rhoa Mount"), fits("bow", "Rhoa Mount"), fits("two handed mace", "Herald of Ash")], [False, True, True])

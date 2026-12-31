@@ -57,6 +57,7 @@ NAMES = {"str": "Strength", "dex": "Dexterity", "int": "Intelligence"}
 GIVES = re.compile(r"^\+(\d+) to (all Attributes|(Strength|Dexterity|Intelligence)(?: and (Strength|Dexterity|Intelligence))?)$")
 ATTRIBUTE_GAIN = 5     # what one attribute passive gives
 CRITS_OFTEN = 30       # critical hit chance from which "Crit Recently" is always true
+RAGE = (re.compile(r"^multiplierRage$"), re.compile(r"\bgain \d+ rage\b(?! when hit by)|\bgain rage on\b", re.I), "a source of Rage")   # as build_check.SUPPLY's rows, for a count of Rage typed in
 LIFE_FLOOR = 0.9       # a tree may cost this share of the effective life it had, no more
 LOSS_WEIGHT = 0.5       # and for a percent of the life it has now, when no goal is given: life is no budget to spend on a little damage
 GOAL_WEIGHT = 1.2       # points of score for a percent of effective life while the build is short of its goal
@@ -517,11 +518,11 @@ class Search:
         return out
 
     def _sources(self, seen: dict[int, dict]) -> dict[int, str]:
-        """The passives that alone make charges a ticked setting counts on: PoB would go on counting them without."""
+        """The passives that alone make the charges or the Rage a setting counts on: PoB would go on counting them without."""
         import build_check
-        out, ticked = {}, [s["var"] for s in self.w.pobs[0].settings() if str(s["value"]).lower() == "true"]
-        for var, want, what in ((r[0], r[1], r[2]) for r in build_check.SUPPLY[:3]):
-            if not any(var.search(x) for x in ticked):
+        out, on = {}, [s["var"] for s in self.w.pobs[0].settings() if str(s["value"]).lower() not in ("", "0", "none", "false")]
+        for var, want, what in (*build_check.SUPPLY[:3], RAGE):
+            if not any(var.search(x) for x in on):
                 continue
             makers = [i for i in self.first if want.search(". ".join(seen[i]["stats"] or []))]
             rest = {**self.w.view, "nodes": [n for n in self.w.view["nodes"] if n["id"] not in makers]}
