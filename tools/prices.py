@@ -399,6 +399,18 @@ def age(t: datetime, now: datetime) -> str:
     return f"{hours:.0f} h old" if hours < 48 else f"{hours / 24:.0f} days old"
 
 
+def money(text: str) -> float:
+    """Divines from "1443", or from a share of a mirror at its newest saved price: "half a mirror", "0.5 mirror", "2 mirrors". For --budget."""
+    m = re.fullmatch(r"\s*(half a|a|[\d.]+)?\s*mirrors?\s*", text, re.I)
+    if not m:
+        return float(text)
+    try:
+        said = (m[1] or "a").lower()
+        return float(round(({"half a": 0.5, "a": 1.0}.get(said) or float(said)) * Book().price("currency/mirror of kalandra")))
+    except KeyError as e:
+        raise argparse.ArgumentTypeError(f"{e.args[0]}; give the budget in divines") from e
+
+
 def crafting(book: Book) -> list[tuple[str, str]]:
     """(page, name) of every crafting material and omen the book has a price of."""
     import craft_rules

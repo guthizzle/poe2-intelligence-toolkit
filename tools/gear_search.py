@@ -1011,7 +1011,7 @@ def main() -> int:
     ap.add_argument("--slot-ilvl", default="", metavar='"BOOTS=35, .."', help="the highest item level of single slots")
     ap.add_argument("--max-mods", type=int, help="modifiers a rare has at most (default 6, with --campaign 4)")
     ap.add_argument("--campaign", action="store_true", help="gear a character finds or a vendor sells while levelling")
-    ap.add_argument("--budget", type=float, help="divines for the whole set; what is worn now is free")
+    ap.add_argument("--budget", type=prices.money, help="divines for the whole set; what is worn now is free; or 'half a mirror', at its saved price")
     ap.add_argument("--price-worn", action="store_true", help="with --budget: what is worn now costs its price too, for a build nobody wears yet")
     ap.add_argument("--corruptions", choices=("worn", "all"), default="", help="try corruption enchantments, uniques too: on items that are corrupted, or on all")
     ap.add_argument("--legacies", action="store_true", help="try the Legacies of a Mageblood")

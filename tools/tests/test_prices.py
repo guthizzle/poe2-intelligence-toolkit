@@ -263,5 +263,15 @@ class NewLeague(unittest.TestCase):
             self.assertIsNone(self.upgrade(price={"divine": 3}))
 
 
+class Money(unittest.TestCase):
+    def test_a_budget_can_be_a_share_of_a_mirror(self):
+        """Agents typed half a mirror as a fixed number, which stood 700 divines too low once the mirror rose."""
+        book = mock.Mock(price=lambda key: 3534.0)
+        with mock.patch.object(prices, "Book", lambda: book):
+            self.assertEqual([prices.money(x) for x in ("1443", "half a mirror", "0.5 mirror", "2 mirrors", "a mirror")], [1443, 1767, 1767, 7068, 3534])
+        with self.assertRaises(ValueError):
+            prices.money("lots")
+
+
 if __name__ == "__main__":
     unittest.main()

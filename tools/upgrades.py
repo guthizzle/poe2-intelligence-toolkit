@@ -1101,7 +1101,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--rarity", type=int, default=100)
     ap.add_argument("--chaos", type=int, default=50)
     ap.add_argument("--max-divines", type=float, default=100, help="dearest unique or rune, by saved prices; one without a price is shown as unknown")
-    ap.add_argument("--budget", type=float, help="divines: plan the best set of changes for that money")
+    ap.add_argument("--budget", type=prices.money, help="divines: plan the best set of changes for that money; or 'half a mirror', at its saved price")
     ap.add_argument("--price", action="append", help='what a change costs that has no saved price: "Amulet: +3 to Level=12"')
     ap.add_argument("--minutes", type=float, default=4)
     ap.add_argument("--show", type=int, default=12)

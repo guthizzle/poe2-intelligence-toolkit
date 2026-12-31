@@ -62,6 +62,7 @@ import fight_rows  # noqa: E402
 import gear_search  # noqa: E402
 import juice_boss  # noqa: E402
 import make_build  # noqa: E402
+import prices  # noqa: E402
 import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
 import metrics  # noqa: E402
@@ -1107,7 +1108,7 @@ def main() -> int:
     fight_average.option(p)
     p.add_argument("--extra-life", metavar="N|flask", help="life a second it may count on that PoB doesn't show, against what Blood Magic or Berserk drains: a number, or flask for the life flask worn, pressed")
     p.add_argument("--corruptions", choices=("worn", "all"), help="corrupted lines too: other enchantments on what is corrupted now, or a first corruption on everything. Without it corrupted rares are replaced")
-    p.add_argument("--budget", type=float, metavar="DIVINES", help="what the whole set may cost (tools/gear_search.py)")
+    p.add_argument("--budget", type=prices.money, metavar="DIVINES", help="what the whole set may cost (tools/gear_search.py); or 'half a mirror', at its saved price")
     p.add_argument("--two-rings", action="store_true", help="search both rings, for a budget or league start build; without it one ring is copied with Kalandra's Touch")
     p.add_argument("--best-rolls", action="store_true", help="rares at the top of their range, to compare builds at their very best")
     p = sub.add_parser("beside", help="a second skill for a finished build, such as one to clear maps with")
