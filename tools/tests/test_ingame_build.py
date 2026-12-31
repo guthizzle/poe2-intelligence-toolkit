@@ -108,6 +108,22 @@ class Ascendancy(unittest.TestCase):
     def test_a_boosted_run_has_them_all_at_once(self):
         self.assertEqual(self.levels(ascended=20), [20] * 6)
 
+    def test_a_passive_waits_for_the_one_that_opens_it(self):
+        """The planner showed passives The Unseen Path opens at levels 14 to 18, and the notable itself at 20."""
+        nodes = {0: {"stringId": "start"}, 90: {"stringId": "opener", "ascendancyName": "Oracle", "connections": {1: 91}},
+                 91: {"stringId": "gate", "ascendancyName": "Oracle", "isAscendancyStart": True}, 1: {"stringId": "shut", "isNotable": True, "unlockConstraint": {"nodes": {1: 90}}}}
+        nodes |= {i: {"stringId": f"P{i}"} for i in range(2, 40)}
+        road = ib.Road.__new__(ib.Road)
+        road.nodes, road.ids, road.free, road.asc = nodes, {n["stringId"]: i for i, n in nodes.items()}, [], ["gate", "opener"]
+        road.final, road.have, road.order = {s: {} for s in road.ids}, {0}, []
+        road.main, road.graph = nodes.keys() - {0, 90, 91}, {0: {1, 2}, 1: {0}, 2: {0, 3}, **{i: {i - 1, i + 1} & nodes.keys() for i in range(3, 40)}}
+        road.reach(set(road.main))
+        self.assertEqual((len(road.order), len(set(road.order))), (39, 39))
+        self.assertGreaterEqual(road.order.index(1), ib.points_at(20))
+        shown = road.levels(dict.fromkeys(road.final, 1), {})
+        self.assertGreaterEqual(shown["shut"], shown["opener"])
+        self.assertLess(shown["P2"], 20)
+
 
 class Gear(unittest.TestCase):
     def test_an_item_waits_until_it_can_be_worn(self):

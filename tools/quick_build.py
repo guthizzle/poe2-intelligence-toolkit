@@ -798,7 +798,8 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     for r in ranked[:6]:
         print(f"- {r[2]}: {r[4]['dps']:,.0f}, {r[4]['ehp']:,.0f} with {', '.join(nodes[i]['name'] for i in r[3] if nodes[i].get('isNotable'))}" + (" (taken)" if r[2] == w.plan["ascendancy"] else ""))
     if len(found) > 1:
-        print(f"\n{a.skill} has {len(found)} forms. Now it counts the first only. One that really hits as well goes in with: \"also: {a.skill}, form <n>\"")
+        print(f"\n{a.skill} has {len(found)} forms. Now it counts the first only. "
+              f"One that hits beside the first goes in with \"also: {a.skill}, form <n>\"; one that has the first one's damage in it (read both in PoB or on the gem) counts instead, with \"form: {a.skill} = <n>\"")
         print("\n".join(f"- form {k}: {m['dps']:,.0f}" for k, m in found))
     if why := skill_test.staged(a.skill, a.stages):
         print(f"\n{why}")

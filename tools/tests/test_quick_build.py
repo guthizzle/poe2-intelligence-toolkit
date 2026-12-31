@@ -155,6 +155,8 @@ class Parts(unittest.TestCase):
 
     def test_forms_and_counts_in_try_out(self):
         x = {"skills": [{"gems": ["Cyclone", "Rage III"]}], "items": {"Weapon 1": "sword"}, "jewels": {}}
+        try_out.change_form(x, "Cyclone = 2")
+        self.assertEqual((len(x["skills"]), x["skills"][0].pop("stat_set")), (1, 2))
         try_out.change_also(x, "Cyclone, form 3, times 2")
         try_out.change_times(x, "Cyclone = 2")
         try_out.change_item(x, "Weapon 2 = copy of Weapon 1", None)

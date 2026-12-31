@@ -162,10 +162,24 @@ class Road:
                 left.remove(i)
                 self._take([i])
 
+    def openers(self, i: int) -> set[int]:
+        """The passives of this tree that must be taken before this one can be, such as The Unseen Path."""
+        return {j for j in tree_path._vals((self.nodes[i].get("unlockConstraint") or {}).get("nodes")) if self.nodes[j].get("stringId") in self.final}
+
+    def shut(self) -> set[int]:
+        """Passives that can't be taken yet: one that opens them is missing, or is an ascendancy passive of a later level."""
+        far = self.steps_in_ascendancy()
+        costs = sorted((i for i in far if not self.costless(self.nodes[i]["stringId"])), key=far.get)
+        due = {i: points_at(ASCENDANCY[min(k, len(ASCENDANCY) - 1)]) for k, i in enumerate(costs)}
+        return {i for i in self.main - self.have if any(len(self.order) < due[j] if j in due else j in self.main and j not in self.have for j in self.openers(i))}
+
     def reach(self, target: set[int]) -> None:
         """Take the rest of this tree, nearest notable or socket first."""
-        target = target & self.main
-        while target - self.have:
+        whole = target & self.main
+        while whole - self.have:
+            target = whole - self.shut()
+            if not any(self.graph[i] & self.have for i in target - self.have):   # only shut ones are left: levels() keeps them waiting
+                target = whole
             came, queue, goal, last = {i: None for i in self.have}, deque(sorted(self.have)), None, None
             while queue and goal is None:
                 i = queue.popleft()
@@ -229,6 +243,8 @@ class Road:
             out[s] = max(starts[s], min(ascended, ASCENDANCY[min(taken, len(ASCENDANCY) - 1)]))
             taken += not self.costless(s)
         out.update({s: kept[s] for s in self.asc if s in kept})
+        for i in self.order:
+            out[names[i]] = max([out[names[i]], *(out[self.nodes[j]["stringId"]] for j in self.openers(i))])
         for s in self.final:
             out.setdefault(s, 1)  # the class start
         return out
