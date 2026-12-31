@@ -442,6 +442,18 @@ class Buyers(unittest.TestCase):
             self.assertEqual(asks("+80 to maximum Life", "+13% to Cold and Chaos Resistances", least=4), ["boots need movement speed, and --want names none"])
             self.assertEqual(asks("30% increased Movement Speed", "+13% to Cold and Chaos Resistances", least=4), [])
 
+    def test_every_line_of_a_base_names_its_pool(self):
+        """half_done asks for it: without it every search with --own stopped (2026-12-31)."""
+        with tempfile.TemporaryDirectory() as t:
+            sims = Path(t) / "crafting" / "sim"
+            sims.mkdir(parents=True)
+            (sims / "index.json").write_text(json.dumps({"bases": [{"name": "Oak Boots", "pool": "boots-str", "kind": "Boots"}]}), encoding="utf-8")
+            (sims / "boots-str.json").write_text(json.dumps({"mods": [{"id": "a", "text": "+13% to Cold and Chaos Resistances", "side": "suffix", "src": "abyss", "level": 1}]}), encoding="utf-8")
+            with mock.patch.object(craft.paths, "private", lambda *x: Path(t).joinpath(*x)):
+                self.assertEqual([m["pool"] for m in craft.bone_lines("Oak Boots", 80)], ["boots-str"])
+                aim = route_finder.Aim(["+80 to maximum Life", "+13% to Cold and Chaos Resistances"], ["+31% to Fire Resistance"] * 6, 4)
+                self.assertEqual(craft.half_done(types.SimpleNamespace(base="Oak Boots", ilvl=80), aim), ["boots need movement speed, and --want names none"])
+
     def test_an_opening_is_a_group_of_good_lines_that_asks_far_more_than_what_lacks_one(self):
         import craft_targets
         mods = [{"id": f"{n}{t}", "side": side, "src": "roll", "level": 1, "tier": 3 - t, "family": n, "groups": [n], "weight": 100, "text": text.format(t * 10, t * 10 + 9)}

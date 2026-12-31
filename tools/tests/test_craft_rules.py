@@ -87,6 +87,7 @@ class Possible(unittest.TestCase):
         gold = names("Gold Amulet", "prefix")
         self.assertIn("Perfect Essence of Enhancement", gold)
         self.assertFalse({craft_rules.ABYSS.split("/")[1], "Essence of the Breach", "Greater Essence of the Body"} & gold)
+        self.assertIn("Expansive Alloy", names("Grand Visage", "prefix"), "a pool page may name the kind of item where others give a level")
         with self.assertRaises(ValueError):
             craft_rules.clears(craft_rules.bases()["Gold Amulet"], ["no such modifier"])
 
