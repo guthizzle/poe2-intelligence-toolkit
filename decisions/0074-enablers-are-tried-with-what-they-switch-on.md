@@ -1,5 +1,5 @@
 ---
-id: "0073"
+id: "0074"
 title: Enablers are tried with what they switch on
 summary: A search tries what brings a state about together with what waits for it, at the state's share of a fight.
 status: working
