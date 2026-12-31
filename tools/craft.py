@@ -192,6 +192,9 @@ def room_left(f: route_finder.Finder, r: dict) -> tuple[str, bool] | None:
     if not top or not top["item"]["ready"] or len(top["item"]["lines"]) >= sum(f.places.values()):
         return None
     shown = top["item"]
+    played = next((f.beside[k] for k in top.get("same", [top["key"]]) if k in getattr(f, "beside", {})), None)
+    if played and played["mine"] == "sell":   # both ways were played on the same real items, which says more than one example of each result
+        return f"played on {route_finder.RIVALS} of them: going on with {played['use']} instead brings {plain(played['less'])} div less on average after its cost", played["less"] > 0
     on = f.engine("choices", key=top["key"], plan=f.plans[f.starts.index(r["start"])][1], most=1) if r["start"] in f.starts else []
     if not on:
         return "what one more random line would bring wasn't worked out for it, as it sells for much already", False

@@ -371,7 +371,7 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         hits = {int(b["what"].rsplit(" ", 1)[1]): [[int(d), float(v)] for d, v in re.findall(r"(\d+) damage per second: ([\d.e+]+) div", b["says"])] for b in r["basis"] if b["what"].startswith(craft.ROLLED)}
         for p in r["places"]:
             if not p.get("use") and p["n"] in hits:
-                fair = min(1.0, p["sells"] / (sum(v for _, v in hits[p["n"]]) / len(hits[p["n"]])))   # the page's prices are brought down to the lower of two sums
+                fair = p["sells"] / (sum(v for _, v in hits[p["n"]]) / len(hits[p["n"]]))   # the page's own prices are brought down to the lower of two sums, or up to a weaker one's
                 p["rolled"] = [[d, round(v * fair, 2)] for d, v in hits[p["n"]]]
         r["basis"] = [b for b in r["basis"] if not b["what"].startswith((craft.BESIDE, craft.ROLLED))]
         r["basis"] = [b | ({"what": "sanctifying at the end, not part of the plan"} if b["what"] == "a last step" else {}) for b in r["basis"]]
