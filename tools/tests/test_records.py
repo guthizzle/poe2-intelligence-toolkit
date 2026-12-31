@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import contextlib
+import gzip
 import io
 import json
 import os
@@ -262,24 +263,36 @@ class Copies(Folder):
         self.save("ledgers/combos.jsonl", combo(1))
         records.sync()
         made = records.snapshot()
-        with contextlib.closing(sqlite3.connect(made)) as con:
-            con.execute("pragma user_version = 5")   # from before a change to the tables
+        head = bytearray(gzip.decompress(made.read_bytes()))
+        head[60:64] = (5).to_bytes(4, "big")   # from before a change to the tables
+        made.write_bytes(gzip.compress(head))
         records.forget()
         records._place().unlink()
-        with mock.patch.object(records.shutil, "copyfile", side_effect=AssertionError("fetched for nothing")):
+        with mock.patch.object(records.shutil, "copyfileobj", side_effect=AssertionError("fetched for nothing")):
             self.assertEqual(self.ids(), [1])
         self.assertIsNotNone(records.snapshot(), "none fits, so the same day another is made")
+
+    def test_a_copy_from_before_they_were_packed_still_serves(self):
+        self.save("ledgers/combos.jsonl", combo(1))
+        records.sync()
+        made = records.snapshot()
+        made.with_suffix("").write_bytes(gzip.decompress(made.read_bytes()))
+        made.unlink()
+        self.assertEqual([p.suffix for p in records._fitting_snapshots()], [".sqlite"])
+        records.forget()
+        records._place().unlink()
+        self.assertEqual(self.ids(), [1])
 
     def test_only_the_newest_copies_stay_and_nothing_else_is_removed(self):
         records.sync()
         place = self.folder / "records/snapshots"
         for n in range(5):
             records.snapshot(force=True)
-            for p in place.glob("2*.sqlite"):   # made within one second here
-                p.rename(place / f"2026010{n}-000000-{p.name[-13:-7]}.sqlite") if not p.name.startswith("202601") else None
+            for p in place.glob("2*.sqlite.gz"):   # made within one second here
+                p.rename(place / (f"2026010{n}-000000-{p.name[-16:-10]}.sqlite" + ".gz" * (n > 1))) if not p.name.startswith("202601") else None   # the oldest are from before they were packed
         (place / "0-mine.sqlite").write_text("not a copy", encoding="utf-8")
         records.snapshot(force=True)
-        self.assertEqual(len(list(place.glob("2*.sqlite"))), records.KEPT)
+        self.assertEqual(len(list(place.glob("2*.sqlite*"))), records.KEPT)
         self.assertTrue((place / "0-mine.sqlite").exists())
 
     def test_without_a_working_database_the_files_answer(self):
