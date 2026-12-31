@@ -154,9 +154,9 @@ def pictures(file: Path, only: list[str], folder: Path) -> list[str]:
     return out
 
 
-def first_page(asked: str, message: str, files: list[str]) -> str:
+def first_page(asked: str, message: str, files: list[str], drawn: list[str] = ()) -> str:
     return "\n".join(["# What they asked for, in their words", "", asked.strip(), "", "# What they would get back", "", "The reply:", "", message.strip(), "",
-                      "It comes with these, in this folder: " + (", ".join(files) or "nothing")]) + "\n"
+                      "It comes with these, in this folder: " + (", ".join(files) or "nothing"), *(["", f"Added for you, to see the trees by: {', '.join(drawn)}"] if drawn else [])]) + "\n"
 
 
 def second_page(rules: list[dict], bars: list[str]) -> str:
@@ -220,13 +220,13 @@ def cmd_pack(a) -> int:
             (folder / f"{f.stem}, as Path of Building shows it.md").write_text(build_text(f, a.loadout), encoding="utf-8")
             names.append(f"{f.stem}, as Path of Building shows it.md")
             drawn += pictures(f, a.loadout, folder)
-    names += drawn
-    (folder / FIRST).write_text(first_page(asked, message, names), encoding="utf-8")
+    (folder / FIRST).write_text(first_page(asked, message, names, drawn), encoding="utf-8")
     (folder / SECOND).write_text(second_page(rules, owner_rules.bars(about) if about else []), encoding="utf-8")
     job = jobs.current() or {}
     records.save("last-reads", {"id": number, "at": now(), "job_id": job.get("id"), "kind": a.kind, "subject": Path(a.subject).name if a.kind == "build" else a.subject, "asked": asked, "message": message,
                                 "shown": [{"name": f.name, "then": receipt.fingerprint(f)} for f in shown]})
-    print(f"{number}: {len(rules)} rules, {len(names)} files. Start ONE fresh agent, in the background, with exactly this and nothing else:\n\n{PROMPT.format(folder=folder, first=FIRST, second=SECOND, trees=TREES if drawn else "", interim=INTERIM if a.kind == "interim" else "")}\n\n"
+    prompt = PROMPT.format(folder=folder, first=FIRST, second=SECOND, trees=TREES if drawn else "", interim=INTERIM if a.kind == "interim" else "")
+    print(f"{number}: {len(rules)} rules, {len(names) + len(drawn)} files. Start ONE fresh agent, in the background, with exactly this and nothing else:\n\n{prompt}\n\n"
           f"Then: python tools/last_read.py save {number} --reader <the agent's name> --verdict pass|fail --objection \"<its line>\" ...")
     return 0
 
