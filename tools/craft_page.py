@@ -274,6 +274,16 @@ def on_ladder(r: dict) -> str:
     return f"{row['all']:,} characters of level {row['level']} and more wear {a}rare {row['kind'].lower()} ({row['day']})" + (f", {base} of them {an(r['base'])}" if base else "") + (". Of all these, " + ", ".join(f"{n} have {t}" for t, n in has[:3]) + ", at any roll" if has else "") + "."
 
 
+def on_base(r: dict) -> str:
+    """The same for the top of the page: this base first, as the wearers of any other one aren't its buyers."""
+    row = craft_buyers.wearers(r["base"], r["pool"])
+    if not row:
+        return ""
+    a = "" if row["kind"].endswith("s") else "a "
+    kind = f"{a}rare {row['kind'].lower()}"
+    return f"{row['base']:,} characters of level {row['level']} and more wear a rare {r['base']}, of {row['all']:,} with {kind}." if row["base"] else f"{row['all']:,} characters of level {row['level']} and more wear {kind}."
+
+
 def buyer(r: dict, short: bool = True) -> str:
     """Who would wear what it ends as, in one sentence for the top of the page."""
     slot, end = value_model.slot(r["pool"]), sold(r)
@@ -291,8 +301,8 @@ def buyer(r: dict, short: bool = True) -> str:
         said = f"of the {players} top players whose gear was read, {len(like)} wear{'s' if len(like) == 1 else ''} a rare one with {'most' if some else 'all'} of these lines: " + "; ".join(f"{i['who']} ({i['ascendancy']}, {i['skill'] or 'main skill not shown'}, {an(i['base'])}" + (f", without {lacks(i)}" if lacks(i) else "") + ")" for i in like[:3]) + (f"; and {len(like) - 3} more" if len(like) > 3 else "") + "."
         said = said[0].upper() + said[1:]
     if short:   # only what decides about the craft: the counts by line stand with where the numbers come from
-        said = "" if not like else said
-    said = " ".join(filter(None, (re.sub(r" \(\d{4}-\d\d-\d\d\)", "", on_ladder(r).split(". Of all these")[0].rstrip(".") + ".") if short and on_ladder(r) else on_ladder(r), said)))
+        said = "No top player read wears one like it, so count on buyers below the top." if not like else said
+    said = " ".join(filter(None, (on_base(r) if short else on_ladder(r), said)))
     mine = next((b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"), "")
     if got := re.match(r"(\d+), on any base.*?: ([\d.]+) to ([\d.]+) divines, ([\d.]+) in the middle", mine):
         found = re.search(r"\((.*?)\)", mine)
