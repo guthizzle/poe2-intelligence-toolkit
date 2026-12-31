@@ -5,12 +5,15 @@
   python tools/boss_kills.py compare <fight> <build.xml> [--loadout "<name>"] [--skill "<main skill>"] [--as-played]
                                                       PoB's damage on that boss. Only with --as-played, when the file is the character as it
                                                       was then, does it count for `gap`: a planned stage has other gear
+  python tools/boss_kills.py copy <character>         every trusted fight within two hours of when the character's saved copy was read, against PoB for that copy:
+                                                      `characters.py save` runs it
   python tools/boss_kills.py gap [--skill "<skill>"]  how far the game is from PoB by skill and patch, and whether enough fights agree to use it
 
 The game prints the damage dealt so far above a boss's life bar. tools/boss_reader.py reads that number and the bar four times a second in a fight
 (Windows, by itself) and saves one row a fight, no pictures. Only the picture on the screen is looked at, never the
-game's memory (decision 0011). Tables boss_fight and boss_prediction. Energy shield isn't in the game's number, so time with it up isn't counted.
-What map modifiers did to resistances isn't on the bar: `compare` says so. Stdlib only.
+game's memory (decision 0011). Energy shield isn't in the game's number, so time with it up isn't counted. What map modifiers did to resistances isn't on the
+bar: `compare` says so. What a planned build promised, beside
+these fights: tools/outcomes.py. Tables boss_fight and boss_prediction. Stdlib only.
 """
 from __future__ import annotations
 
@@ -21,35 +24,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import records
+from monsters import FITS, SECONDS, known, trusted, whole
 
 ENOUGH, SPREAD = 5, 0.25              # fights before a gap is used, and how far the middle half may lie from the middle
-
-
-FITS = 0.1                            # how far the measured life may lie from the tables' (once or twice) before the damage read isn't trusted
+CLOSE = timedelta(hours=2)            # how far from a fight the copy of a character may be read to count as what it was then
+MOST = 6                              # fights a new copy is held against: the last ones
 
 
 # ---------------------------------------------------------------- beside Path of Building
-def known(boss: str, level: int, measured: float) -> dict | None:
-    """The monster behind a name read off the screen: its resistances, and how much of its life in the game's tables was measured.
-    Several share a name; the one whose life, once or twice (a Powerful boss), comes nearest is taken. None when no name is near."""
-    import difflib
-
-    import monsters
-    rows, table, base = monsters.tables()
-    names = {r["name"].lower(): r["name"] for r in rows}
-    if level not in base:
-        return None
-    of = lambda name: [(r, monsters.bare_life(r, base, level, True)) for r in rows if r["name"] == names[name]]  # noqa: E731
-    near = difflib.get_close_matches(boss.lower(), names, 1, 0.8)
-    if not near and measured:         # a name half misread counts when that monster's life fits too
-        near = [n for n in difflib.get_close_matches(boss.lower(), names, 3, 0.6) if any(abs(measured / life - 1) <= FITS for _, life in of(n))]
-    if not near:
-        return None
-    same = of(near[0])
-    row, life = min(same, key=lambda x: min(abs(measured / x[1] - k) for k in (1, 2))) if measured else same[0]
-    return {"name": row["name"], "life": life, "times": measured / life if measured else None, "resist": monsters.resist(row, table, "unique", level)}
-
-
 def predicted(build: Path, loadout: str | None, skill: str | None, boss: dict, level: int) -> tuple[float, str]:
     """PoB's damage on that boss, and the skill it is for: Full DPS where the build marks it, or the skill named."""
     from pob_headless import Pob
@@ -81,6 +63,26 @@ def gaps(rows: list[dict], skill: str = "") -> list[dict]:
     return found
 
 
+def compared(fight: dict, build: Path, loadout: str, skill: str, dps: float) -> None:
+    now = datetime.now(timezone.utc)
+    records.add("boss-predictions", {"id": f"BP-{now:%Y%m%dT%H%M%S%f}", "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "fight": fight["id"], "build": build.stem, "loadout": loadout, "skill": skill,
+                                     "real_dps": fight["dps_hitting"], "pob_dps": round(dps), "game_version": fight["game_version"]})
+
+
+def as_played(name: str, build: Path, read_at: datetime) -> list[str]:
+    """Holds every trusted fight of a character within CLOSE of the moment its copy was read against PoB's damage for that copy, and says what came out."""
+    done = {r["fight"] for r in records.monthly("boss-predictions")}
+    due = [f for f in records.monthly("boss-fights") if f["character"].lower() == name.lower() and f["id"] not in done and int(f["hitting"] or 0) >= SECONDS
+           and abs(datetime.fromisoformat(f["at"]) - read_at) <= CLOSE and trusted(f)]
+    out = []
+    for f in due[-MOST:]:
+        dps, skill = predicted(build, None, None, known(f["boss"], int(f["area_level"]), float(f["boss_life"])), int(f["area_level"]))
+        if dps > 0:
+            compared(f, build, "", skill, dps)
+            out.append(f"{f['boss']}: {int(f['dps_hitting']):,} a second in the game, {dps:,.0f} in PoB with {skill}: {int(f['dps_hitting']) / dps:.0%}")
+    return out
+
+
 # ---------------------------------------------------------------- commands
 def cmd_show(a) -> None:
     since = f"{datetime.now(timezone.utc) - timedelta(days=a.days):%Y-%m-%dT%H:%M:%SZ}"
@@ -107,22 +109,25 @@ def cmd_compare(a) -> int:
     dps, skill = predicted(a.build, a.loadout, a.skill, boss, level)
     if dps <= 0:
         sys.exit("PoB gives this loadout no damage: name the skill with --skill.")
-    whole = boss["times"] is not None and min(abs(boss["times"] / k - 1) for k in (1, 2)) <= FITS
-    if a.as_played and whole:
-        records.add("boss-predictions", {"id": f"BP-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}", "at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}", "fight": a.fight,
-                                         "build": a.build.stem, "loadout": a.loadout or "", "skill": skill, "real_dps": real, "pob_dps": round(dps),
-                                         "game_version": fight["game_version"]})
+    if a.as_played and whole(boss):
+        compared(fight, a.build, a.loadout or "", skill, dps)
     print(f"{boss['name']} at level {level}, resistances {'/'.join(str(v) for v in boss['resist'].values())} (fire/cold/lightning/chaos).")
     if boss["times"]:
         print(f"Its measured life is {boss['times']:.2f} times the {boss['life']:,} of the game's tables"
               + ("." if boss["times"] <= 1 + FITS else ": a Powerful boss or modifiers for more life."))
-    if not whole:
+    if not whole(boss):
         print("UNSURE: that life fits neither once nor twice the tables', so part of the damage may have gone unread. Not counted.")
     elif not a.as_played:
         print("Not counted for `gap`: a planned stage unless you say --as-played.")
     print(f"{skill}: {real:,} a second in the game while hitting, {dps:,.0f} in PoB: {real / dps:.0%}.")
     print("Not known: what the map's modifiers did to its resistances, and whether the build file is the character as it was then.")
     return 0
+
+
+def cmd_copy(a) -> None:
+    import characters
+    for said in as_played(a.character, characters.saved(a.character), characters.when(characters.note(a.character)["updated"])):
+        print(f"beside the boss fights around then: {said}")
 
 
 def cmd_gap(a) -> None:
@@ -148,6 +153,9 @@ def main() -> int:
     c.add_argument("--skill")
     c.add_argument("--as-played", action="store_true", help="the build file is the character as it was in this fight")
     c.set_defaults(run=cmd_compare)
+    k = sub.add_parser("copy")
+    k.add_argument("character")
+    k.set_defaults(run=cmd_copy)
     g = sub.add_parser("gap")
     g.add_argument("--skill", default="")
     g.set_defaults(run=cmd_gap)

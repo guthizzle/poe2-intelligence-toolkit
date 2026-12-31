@@ -37,6 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accounts  # noqa: E402
 import money as money_tab  # noqa: E402
+import outcomes  # noqa: E402
 import owned  # noqa: E402
 import metrics  # noqa: E402
 import paths  # noqa: E402
@@ -329,6 +330,11 @@ def cmd_check(a) -> None:
     metrics.count(on_sale=len(page["items"]), sales=len(page["sold"]), gone=len(gone))
     print(f"the page has {len(page['items'])} items on sale and {len(page['sold'])} sales, read {page['read_at']}. {len(gone)} from the last check are no longer listed.")
     refresh_money()
+    try:   # after the margins of error, which hold the new sales against our prices
+        new = outcomes.file_misses()
+        print("what we said beside what happened: python tools/outcomes.py" + (f". New tool gaps, because we keep missing: {', '.join(new)}" if new else ""))
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        print(f"WARNING: what we said wasn't held against what happened ({type(e).__name__}: {e}). Try python tools/outcomes.py misses", file=sys.stderr)
     print("Next: price what waits (db_list the page's `items`, state waiting) and tell the page with `my_listings.py advise`.")
 
 

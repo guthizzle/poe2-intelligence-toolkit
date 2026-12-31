@@ -155,10 +155,10 @@ def at_a_floor(items: list[dict]) -> set[str]:
     return {n for ids in by.values() if len(ids) >= FLOOR[0] for n in ids}
 
 
-def saved(max_age: float | None) -> list[dict]:
-    """Every saved listing with a price, once, as the model reads it."""
+def saved(max_age: float | None, found: list[dict] | None = None) -> list[dict]:
+    """Every saved listing with a price, once, as the model reads it. found: these listings instead, such as those of an earlier day (tools/price_told.py)."""
     out: dict = {}
-    found = listings.saved(max_age)
+    found = listings.saved(max_age) if found is None else found
     floor = at_a_floor(found)
     most = FANTASY * (mirror() or math.inf)
     for i in sorted((i for i in found if i["id"] not in floor), key=lambda i: i["time"]):

@@ -7,6 +7,7 @@ import math
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -105,6 +106,27 @@ class Fit(unittest.TestCase):
         for kind, share in (("Gloves", 1.0), ("Staves", math.exp(-1.5))):
             with mock.patch.object(pe, "saved", lambda: {"fit": kept}), mock.patch.object(pe.money, "kind", lambda _: kind):  # noqa: B023
                 self.assertAlmostEqual(pe.sells({"base": "x", "features": {}}, 150)["middle_share"], share)
+
+
+class OwnDay(unittest.TestCase):
+    def test_a_sale_is_held_against_our_price_of_its_own_day_or_not_at_all(self):
+        def said(item, hours, div, behind=9000):
+            return {"item": item, "moment": NOW - timedelta(hours=hours), "estimate": div, "sells": None, "how": "itself", "behind": behind, "rough": False}
+        rows = [case(0, sold=2) | {"id": i, "at": NOW} for i in ("now", "old", "early")]
+        why = Counter()
+        got = pe.told(rows, [said("now", 3, 4.0), said("now", 90, 40.0), said("old", 90, 40.0), said("early", 3, 4.0, 900)], why)
+        self.assertEqual([(c["id"], c["said"]) for c in got], [("now", 4.0)])
+        self.assertEqual(sum(why.values()), 2)
+
+    def test_an_earlier_day_is_corrected_only_with_what_was_known_before_it(self):
+        rows = [case(0, sold=5) | {"id": str(n), "at": NOW - timedelta(days=2 if n < pe.LEARNED else 0)} for n in range(pe.LEARNED + 1)]
+        for c in rows:
+            c["item"] = {"base": "x", "features": {}}
+        new = [{"item": c["id"], "time": f"{c['at']:%Y-%m-%dT%H:%MZ}", "moment": c["at"], "estimate": 10.0, "sells": None, "how": "later", "behind": 9000, "rough": False} for c in rows]
+        with mock.patch.object(pe.money, "kind", lambda _: "Amulets"):
+            got = {r["item"]: r["sells"] for r in pe.corrected(new, [], rows)}
+        self.assertIsNone(got["0"])
+        self.assertAlmostEqual(got[str(pe.LEARNED)], 5, delta=1)
 
 
 class Page(unittest.TestCase):

@@ -10,6 +10,7 @@ import io
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -200,6 +201,16 @@ class Gap(unittest.TestCase):
                  contextlib.redirect_stdout(io.StringIO()):
                 boss_kills.cmd_compare(a)
             self.assertEqual(add.call_count, counted, (times, as_played))
+
+    def test_a_new_copy_of_a_character_is_held_against_its_own_fights_near_it_once(self):
+        fight = {"id": "BF-1", "at": "2026-05-20T12:00:00Z", "character": "Slam", "hitting": "9", "boss": "Krutog", "area_level": "48", "dps_hitting": "9000", "boss_life": "1", "game_version": "1.0.1"}
+        others = [{**fight, "id": "BF-2", "character": "Else"}, {**fight, "id": "BF-3", "at": "2026-05-20T06:00:00Z"}, {**fight, "id": "BF-4", "hitting": "2"}, {**fight, "id": "BF-5"}]
+        saved = {"boss-fights": [fight, *others], "boss-predictions": [{"fight": "BF-5"}]}
+        with mock.patch.object(boss_kills.records, "monthly", side_effect=saved.get), mock.patch.object(boss_kills.records, "add") as add, \
+             mock.patch.object(boss_kills, "known"), mock.patch.object(boss_kills, "trusted", return_value=True), mock.patch.object(boss_kills, "predicted", return_value=(10000, "Slam")):
+            (said,) = boss_kills.as_played("slam", Path("slam.xml"), datetime(2026, 5, 20, 13, tzinfo=timezone.utc))
+        self.assertEqual((add.call_args.args[1]["fight"], add.call_args.args[1]["pob_dps"]), ("BF-1", 10000))
+        self.assertIn("90%", said)
 
 
 if __name__ == "__main__":
