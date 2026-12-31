@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the harness's test suites side by side and say how many tests each one really ran.
 
-  python tools/tests/run.py            the quick suites (about a minute, standard library only)
+  python tools/tests/run.py            the quick suites (4 minutes on 4 cores, standard library only)
   python tools/tests/run.py video      the suites that make and measure fake videos (about a minute)
   python tools/tests/run.py browser    the trade extension in a real Chromium against a pretend site (about two minutes)
   python tools/tests/run.py pob        the suites that need Path of Building (about a minute, after tools/pob_headless.py setup)

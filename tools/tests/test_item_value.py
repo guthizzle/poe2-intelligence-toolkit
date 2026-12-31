@@ -355,6 +355,20 @@ class Top(unittest.TestCase):
         self.assertIn("ESTIMATE 100 div, likely 50 to 200", out.getvalue())
         self.assertNotRegex(out.getvalue(), "(?i)mirror|minimum|no price")
 
+    def test_only_the_tables_it_learns_from_make_an_old_model_of_no_use(self):
+        import sqlite3
+        def learner(**sizes):
+            con = sqlite3.connect(":memory:")
+            self.addCleanup(con.close)
+            con.execute("create table built_from (file, size)")
+            con.executemany("insert into built_from values (?, ?)", {"data/item-mods/mods.jsonl": 1, "schema/farming.sql": 1, **{k.replace("__", "/"): v for k, v in sizes.items()}}.items())
+            item_value.learner.cache_clear()
+            self.addCleanup(item_value.learner.cache_clear)
+            with mock.patch.object(item_value.value_model.db, "game", lambda: con):
+                return item_value.learner()
+        self.assertEqual(learner(), learner(**{"schema__farming.sql": 2, "data__passive-weights": 9}))
+        self.assertNotEqual(learner(), learner(**{"data__item-mods__mods.jsonl": 2}))
+
     def test_a_unique_is_not_learned_from_and_a_rare_is(self):
         self.assertTrue(item_value.is_unique(["+85 to maximum Life", "Require 2 fewer enemies to be Surrounded"]))
         self.assertFalse(item_value.is_unique(["+85 to maximum Life {P5}", "F:Greater Forgemark {P1}"]))

@@ -193,13 +193,16 @@ def code() -> str:
     return hashlib.sha256(text + repr([tuple(r) for r in tables]).encode()).hexdigest()
 
 
+TAUGHT = "data/item-mods/%", "data/item-bases/%", "%craftofexile-weights%"     # what the learning reads of the game: another table that grows changes no price
+
+
 @lru_cache(None)
 def learner() -> str:
     """Changes with the tools and tables that learn, not with comments, nor with a tool that only prepares what they learn from: that shows in the listings."""
     here = Path(__file__).resolve().parent
     text = [metrics.fingerprint(compile((here / f"{n}.py").read_text(encoding="utf-8"), n, "exec", optimize=2))
             for n in ("value_model", "line_worth", "linear", "mods", "mod_weights", "price_match")]
-    tables = value_model.db.game().execute("select file, size from built_from order by file").fetchall()
+    tables = value_model.db.game().execute(f"select file, size from built_from where {' or '.join(['file like ?'] * len(TAUGHT))} order by file", TAUGHT).fetchall()
     return hashlib.sha256(repr([text, [tuple(r) for r in tables]]).encode()).hexdigest()[:10]
 
 
