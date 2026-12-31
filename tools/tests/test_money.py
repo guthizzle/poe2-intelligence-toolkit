@@ -86,6 +86,7 @@ class Money(unittest.TestCase):
             Path(folder, "sales").mkdir()
             out = money.write()
             saved = json.loads(Path(folder, "sales", "money.json").read_text(encoding="utf-8"))
+            money.feed.exchange_store.forget()   # Windows can't remove a file that is open
         self.assertIn("not refreshed", out["trouble"])
         self.assertEqual((saved["sales"], saved["mirror"], saved["on_sale"]["count"]), ([], [], 0))
 
