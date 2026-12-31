@@ -133,7 +133,7 @@ def is_unique(own: list[str]) -> bool:
 
 
 def not_a_rare(text: str) -> str:
-    """For a copied unique: what to ask instead, since it has a market price and no line of it is a rare's. "" for anything else."""
+    """For a copied unique, what it is worth: its market price, its rolls, and the saved copies as good, since no line of it is a rare's. "" for anything else."""
     lines = [x.strip() for x in text.lstrip("\ufeff").strip().splitlines()]
     if not (at := next((i for i, x in enumerate(lines) if re.fullmatch(r"(?i)Rarity: unique", x)), None)) and at != 0 or at + 1 >= len(lines):
         return ""
@@ -141,7 +141,11 @@ def not_a_rare(text: str) -> str:
     if unique_copies.legacies("\n".join(lines[at:])):
         div, how = unique_copies.ask("\n".join(lines[at:]))
         return f"{name} is a unique, and its Legacies decide what it is worth: " + (f"{div:g} div, {how}" if div else how)
-    return f"{name} is a unique, not a rare: its market price is in tools/prices.py show \"{name.lower()}\" (get_market_history), for any roll of it"
+    item, _ = listings.read_item("\n".join(lines[at:]))
+    import obtainable
+    asked = obtainable.dearest(prices.Book(), name, mine=False)
+    return "\n".join([f"{name} is a unique, not a rare, so its market price and the saved copies say what it is worth",
+                      *unique_copies.beside(name, item["base"].rpartition(", ")[2], listings.own_mods(item["mods"]), asked and asked[0])])
 
 
 def aged(looks: list[dict]) -> bool:
@@ -941,7 +945,8 @@ def main() -> int:
         return 0
     text = sys.stdin.read() if a.item == "-" else Path(a.item).read_text(encoding="utf-8-sig")
     if said := not_a_rare(text):
-        sys.exit(said)
+        print(said)
+        return 0
     item, notes = listings.read_item(text)
     if not listings.rolls(item["mods"]):
         sys.exit("no mods on this item to value")
