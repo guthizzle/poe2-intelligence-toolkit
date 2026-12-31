@@ -69,6 +69,7 @@ import datasets  # noqa: E402
 import gaps  # noqa: E402
 import job_watch  # noqa: E402
 import last_read  # noqa: E402
+import outcomes  # noqa: E402
 import owner_rules  # noqa: E402
 import paths  # noqa: E402
 import private_check  # noqa: E402
@@ -342,6 +343,7 @@ def start(a) -> int:
             ("Past verdicts and checked combinations", verdicts, "none share its words. That is not approval."),
             ("Library (open one: python tools/find.py --open <ref>)", found.result(), "nothing fits. Try the game's own terms first."),
             ("Earlier results", done, "none saved here."),
+            ("What we said beside what really happened (each case: python tools/outcomes.py)", [] if a.blind else outcomes.at_start(a.kind), ""),
             ("Measured in earlier jobs (a number, not a verdict)", [] if a.blind else before.result(), ""),
             ("What the owner wants of a finished build, at least (build_check.py holds it against each)", owner_rules.wanted(job) if a.kind == "build" else [], ""),
             ("What the owner has said about such work (their words: python tools/owner_rules.py list --said)", owner_rules.at_start(a.kind, job), ""),

@@ -58,6 +58,7 @@ today more than last week.
 - After a search: `listings.py add`; an item read off the page: `listings.py seen`.
 - It is what similar ones ask. "To sell quickly" rests on the owner's sales and what stood unsold for a day (`price_error.py`):
   list there to sell within hours. It leans low.
+- **A sale counts for its own day only** (owner, decision 0072): `outcomes.py prices` holds each against our price of that day. Never quote an old sale as today's price.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Never add one because its listing vanished.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
   second), gear by the lines people search for. Leave out runes: any buyer adds them.

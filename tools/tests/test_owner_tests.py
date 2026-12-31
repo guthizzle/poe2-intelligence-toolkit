@@ -65,10 +65,25 @@ class Tab(unittest.TestCase):
 
     def test_a_result_stays_and_the_test_cannot_be_rewritten(self):
         self.put(id="a")
-        self.run_it("result", "a", "pass", "9 drops", "--changes", "The loop works.")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.run_it("result", "a", "pass", "9 drops", "--changes", "The loop works.", "--no-rule", "only this build has it")
+        self.assertIn("Not saved with a build", err.getvalue())   # no build is called that here
         self.assertEqual(ot.find(ot.read(), "a")["result"]["verdict"], "pass")
         with self.assertRaises(SystemExit):
             self.put(id="a")
+
+    def test_a_result_names_the_rule_it_became_and_reaches_its_build(self):
+        import builds
+        self.put(id="a", build="Slammer")
+        (self.dir / "builds").mkdir()
+        (self.dir / "builds" / "s.xml").write_text("<x/>", encoding="utf-8")
+        builds.save_entry({"id": "slammer", "name": "Slammer", "files": [{"path": "builds/s.xml"}]})
+        for flags in ((), ("--rule", "SP-999999999999999999")):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.run_it("result", "a", "pass", "9 drops", "--changes", "It works.", *flags)
+        self.assertNotIn("result", ot.find(ot.read(), "a"))
+        self.run_it("result", "a", "pass", "9 drops", "--changes", "It works.", "--no-rule", "only here")
+        self.assertEqual([(r["build"], r["result"], r["value"]) for r in builds.asked("select * from build_game")], [("slammer", "works", "9 drops")])
 
     def test_a_dropped_test_is_kept_aside(self):
         self.put(id="a")

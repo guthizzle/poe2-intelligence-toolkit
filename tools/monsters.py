@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import difflib
 import re
 import struct
 import sys
@@ -244,6 +245,39 @@ def by_resist(element: str, rarity: str, level: int) -> int:
     for v, names in sorted(found.items(), reverse=True):
         print(f"{v:+d}% {element} as a {rarity} monster at level {level}: {len(names)}: {', '.join(sorted(names)[:30])}{' ...' if len(names) > 30 else ''}")
     return 0
+
+
+# ---------------------------------------------------------------- a boss fight read off the screen
+FITS = 0.1                            # how far the measured life may lie from the tables' (once or twice) before the damage read isn't trusted
+SECONDS = 5                           # hitting for less rests on a hit or two
+
+
+def known(boss: str, level: int, measured: float) -> dict | None:
+    """The monster behind a name read off the screen: its resistances, and how much of its life in the game's tables was measured.
+    Several share a name; the one whose life, once or twice (a Powerful boss), comes nearest is taken. None when no name is near."""
+    rows, table, base = tables()
+    names = {r["name"].lower(): r["name"] for r in rows}
+    if level not in base:
+        return None
+    of = lambda name: [(r, bare_life(r, base, level, True)) for r in rows if r["name"] == names[name]]  # noqa: E731
+    near = difflib.get_close_matches(boss.lower(), names, 1, 0.8)
+    if not near and measured:         # a name half misread counts when that monster's life fits too
+        near = [n for n in difflib.get_close_matches(boss.lower(), names, 3, 0.6) if any(abs(measured / life - 1) <= FITS for _, life in of(n))]
+    if not near:
+        return None
+    same = of(near[0])
+    row, life = min(same, key=lambda x: min(abs(measured / x[1] - k) for k in (1, 2))) if measured else same[0]
+    return {"name": row["name"], "life": life, "times": measured / life if measured else None, "resist": resist(row, table, "unique", level)}
+
+
+def whole(boss: dict | None) -> bool:
+    """Whether the damage read in a fight is all of it: the life worked out from it fits the game's tables, once or twice (a Powerful boss). boss: from known()."""
+    return bool(boss) and boss["times"] is not None and min(abs(boss["times"] / k - 1) for k in (1, 2)) <= FITS
+
+
+def trusted(fight: dict) -> bool:
+    """The same for a saved fight."""
+    return whole(known(fight["boss"] or "", int(fight["area_level"] or 0), float(fight["boss_life"] or 0)))
 
 
 def main() -> int:

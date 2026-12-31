@@ -120,6 +120,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `map_times.py`: how long each of your maps took, with deaths, read from the game's log; catches up by itself whenever you look at trade in Firefox
 - `reveals.py`: writes down the three choices of every bone you reveal, by looking at the screen, and shows how often each line comes; runs by itself once `browsed.py at-sign-in on` was given
 - `boss_kills.py`: shows the real damage you did to each boss, read off the screen while you play, and how far it is from Path of Building
+- `outcomes.py`: what we told you beside what really happened: damage against your boss fights, prices against your sales, crafts, in-game tests, and what nobody has tested yet
 - `rolls.py`: counts what your own orbs landed and compares it with the community weights; rolls write themselves down while you craft, once `browsed.py at-sign-in on` was given
 - `situations.py`: damage and life standing still, moving and from 5 metres away
 - `blind_pick.py`: lets somebody pick between versions without knowing who made which, and counts who wins
