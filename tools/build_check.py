@@ -77,7 +77,7 @@ What each check looks at:
                              costs, in the words of the finding ("costs 1 point"), or it doesn't count
   refund                     campaign trees that take passives back (levelling_tree.py)
   respec-order               the same trees, where no order of giving back and taking keeps the attributes of the worn gear (respec_order.py)
-  weapon-sets                both weapon sets in use, one with fewer passives of its own: points left unspent
+  weapon-sets                both weapon sets in use, and passives of their own that one or both could still have (tree_sets.py)
   owned-better               gear the player owns that clearly beats what is worn, measured in PoB (owned_better.py)
   character, worn-replaced   a build that is being played: a fresh look at the character, and what each new piece gives over the one worn now
   button                     every button beside the main skill, with its cooldown and use time: each needs a reason to be pressed
@@ -1607,7 +1607,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
             claimed = next(iter(claims.values())) if len(claims) == 1 else claims.get(name, set())
             view = row.pop("_view")
             tree_checks(pob, title, info, view, found, tree, claimed, after(info["context"]["level"]))
-            review_checks.weapon_sets(title, view, found)
+            review_checks.weapon_sets(title, view, info["context"]["level"], found)
             review_checks.set_defence(pob, title, view, found)
             tried.append((title, info["context"]["level"] or 999, review_checks.owned(pob, title, info, view, found)))
             aura_checks(pob, title, view, found)

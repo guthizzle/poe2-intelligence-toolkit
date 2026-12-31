@@ -350,6 +350,15 @@ class Corrected(unittest.TestCase):
         self.assertEqual(got["Frost Mage"]["es"], got["Storm Mage"]["es"])          # once energy shield
         self.assertGreater(got["Frost Mage"]["dps"], got["Storm Mage"]["dps"])      # 10% of damage as extra cold
 
+    def test_an_aftershock_is_as_wide_as_its_own_line_says(self):
+        """PoB also read the Jagged Ground's 1.8 m into it, and which one won changed from start to start."""
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.with_groups(("Earthquake",), ('Earthquake" level="10" quality="0" enabled="true" count="1"><StatSetIndex grantedEffect="EarthquakePlayer" index="2"/>'
+                                                 '</Gem><Gem nameSpec="Rage I',))
+            self.pob.apply(items=[{"slot": "Weapon 1", "raw": "Rarity: RARE\nTry\nWooden Club\nImplicits: 0"}])
+            impact, aftershock = (c["detail"]["radius"] for c in self.pob.costs() if c["name"] == "Earthquake")
+        self.assertGreater(aftershock, impact * 1.1)
+
     def test_it_says_which_skills_hit_with_both_weapons(self):
         club = lambda slot: {"slot": slot, "raw": "Rarity: RARE\nTry\nWooden Club\nImplicits: 0"}  # noqa: E731
         with contextlib.redirect_stderr(io.StringIO()):

@@ -1,6 +1,6 @@
 """Faults that reviewers found by hand once, as checks of build_check.py, so that they can't come back.
 
-  weapon-sets     two weapon sets in use, one with fewer passives of its own than the other: those points are free and left unspent
+  weapon-sets     two weapon sets in use, one with fewer passives of its own than the other, or both with fewer than they may have: those points are free and left unspent
   full-dps-sets   Full DPS adds up skills that are tied to different weapon sets, so they are never used at once
   owned-better    gear the player owns that clearly beats what is worn (owned_better.py)
   worn-replaced   a build that is being played: what each new piece of its next stage gives over the one the character wears now
@@ -34,9 +34,11 @@ import re
 from pathlib import Path
 
 import affix_check
+import build_stages
 import builds
 import characters
 import ingame_build
+import make_build
 import obtainable
 import owned_better
 import respec_order
@@ -46,13 +48,17 @@ import upgrades
 from pob_headless import Pob, PobError
 
 
-def weapon_sets(name: str, view: dict, out) -> None:
+def weapon_sets(name: str, view: dict, level: int, out) -> None:
     p, worn = view["points"], {i["slot"] for i in view["items"]}
     one, two = p["set1"], p["set2"]
     if one != two and "Weapon 1 Swap" in worn and "Weapon 1" in worn:
         few, n = (1, two - one) if one < two else (2, one - two)
         out.add("weapon-sets", "fail", name, f"weapon set {few} has {n} passive{'s' * (n > 1)} fewer of its own than the other set. What one set takes of its own, the other may take too at no cost, "
                 f"so {n} point{'s are' if n > 1 else ' is'} unspent there", "PoB result")
+    free = build_stages.quest_points(level) - max(one, two)
+    if free > 0 and level >= make_build.CAMPAIGN_DONE and {"Weapon 1", "Weapon 1 Swap"} <= worn:
+        out.add("weapon-sets", "fail", name, f"each weapon set may have {free + max(one, two)} passives of its own at no extra cost, and {free} of them a set aren't used: what one set's skill has no use for is taken in both. "
+                "Let python tools/tree_sets.py find a tree for each set (--set1 and --set2 say what each is for), or say in a reason what it found", "PoB result", "unused")
 
 
 def planner(pob: Pob, file: Path, names: list[str], level_of, out) -> None:
