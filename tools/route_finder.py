@@ -63,6 +63,7 @@ KEEP = "for own use: "   # how the words of such an aim begin
 OWN_TRIES = 200    # the same for a piece somebody keeps: how often a try finishes it steers everything there
 USES = (6000, 40000)   # but no more tries once this many uses were played, in a round and in the check: a plan that rolls until it hits takes hundreds each, and nearly every try of it finishes
 EASY = 0.1         # of what it sells for: as much may be lost for a plan with one step for all items that look the same
+APART, SELDOM = 0.75, 0.005   # at a reveal: tiers of one kind that bring this share of the ones above are one row, and so are ones offered less often than this
 SHOWS = 5          # items that ended at a place in the test before one of them stands for it
 FINISHED = 3       # tries of a round that must finish it before their cost is believed
 PLAIN = 8          # examples an old price of a place is worth beside those a round brings
@@ -289,6 +290,30 @@ def by_damage(sold: list[tuple[float | None, float]], most: int = 5) -> list[tup
     for i in range(1, n):   # more damage never sells for less: two groups that say so are chance
         out[i] = (max(out[i][0], out[i - 1][0] + 1), max(out[i][1], out[i - 1][1]))
     return out if out[-1][1] >= 1.25 * out[0][1] else []
+
+
+def in_order(lines: list[tuple[str, float, float, bool]], most: int = 8) -> dict | None:
+    """In what order to take the lines a reveal offers: {"take": [(least roll of the line, divines)], "leave": [kinds whose low rolls are worth less than a worthless line], "else": what
+    any other line brings}. lines: (modifier, divines, how often it is on offer, worth nothing by itself) for every tier. Told by the places a reveal leads to, a list sent a 36% increased
+    Physical Damage for 7 div ahead of a worthless line that brought 15, as the place it leads to held rolls up to 57% (2026-12-31)."""
+    dull = [(b, n) for _, b, n, junk in lines if junk] or [min(((b, n) for _, b, n, _ in lines), default=(0.0, 1))]
+    usual = sum(b * n for b, n in dull) / sum(n for _, n in dull)
+    kinds, take, leave, size = defaultdict(list), [], [], lambda t: sum(sum(x) / 2 for x in market.spans(t.split("\n")[0]))
+    for text, b, n, _ in lines:
+        kinds[market.shape(text)].append((size(text), text, b, n))
+    for of in kinds.values():
+        parts = []
+        for _, text, b, n in sorted(of, reverse=True):
+            if parts and (b > APART * parts[-1]["b"] or parts[-1]["n"] < SELDOM * sum(x[2] for x in lines)):   # about as good, or the ones above are too rare for a row of their own
+                was = parts[-1]
+                parts[-1] = {"text": text, "b": (was["b"] * was["n"] + b * n) / (was["n"] + n), "n": was["n"] + n}
+            else:
+                parts.append({"text": text, "b": b, "n": n})
+        good = [x for x in parts if x["b"] > 1.1 * usual + GAIN]
+        take += [(re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", x["text"]), x["b"]) for x in good]
+        if any(x["b"] < 0.9 * usual - GAIN for x in parts):
+            leave.append(next(iter(of))[1])
+    return {"take": sorted(take, key=lambda x: -x[1])[:most], "leave": leave, "else": usual} if lines else None
 
 
 class Finder:
@@ -697,6 +722,11 @@ class Finder:
                 p["looks"] += f"; then {last['times']} {last['use']}s to {last['quality']}% quality, so that +3 counts as +4 ({last['cost']:.1f} div)"
             p.setdefault("worth", p["sells"])   # met only after the plan was made
             p["role"] = "sell" if self.aim and self.aim.own and not p["do"] and self.aim.met(p["item"]) else "salvage" if self.aim and self.aim.own and not p["do"] else "go on" if p["do"] else "sell" if p["sells"] >= paid else "salvage"
+        shows = {p["key"]: p for p in out if p["do"] and p["do"]["use"] == "Reveal" and p["met"] >= 0.002}
+        for x in self.engine("offered", keys=list(shows), plan=self.plans[i][1]) if shows and not self.aim else []:
+            ends = [e for line in x["lines"] for e in line["ends"]]
+            worth = iter([max(v, e["on"] or 0.0) for v, e in zip(self.value(self.prices, ends), ends)])
+            shows[x["key"]]["order"] = in_order([(line["text"], statistics.fmean(next(worth) for _ in line["ends"]), line["n"], line["junk"]) for line in x["lines"]])
         first = out[0]["key"] if out else ""
         return sorted(out, key=lambda p: (p["key"] != first, -p["met"]))
 

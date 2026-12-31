@@ -158,7 +158,7 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
         rows = [x for x in rows if x[0] not in ("dearer than anything listed", "how fast it sells")]
     if compared := other_ways(r):
         rows.append((OTHER, "worked out", compared, None, None))
-    rows += beside(f, r) + rolled(r)
+    rows += beside(f, r) + rolled(r) + orders(r)
     if f.aim and f.aim.left_out:
         rows.append(("what was left out on purpose", "assumed", f.aim.left_out, None, None))
     if f.aim and f.aim.own:
@@ -219,6 +219,7 @@ def room_left(f: route_finder.Finder, r: dict) -> tuple[str, bool] | None:
 OTHER = "other first steps"
 BESIDE = "the other way at step"   # and the number of the place
 ROLLED = "by its damage at 20% quality, place"   # and the number of the place
+ORDER = "which line to take at a reveal, place"   # and the number of the place
 KINDS = {"bone": "desecrating", "fracture": "fracturing", "exalt": "adding a line", "chaos": "swapping a line", "essence": "an essence", "alloy": "an alloy", "annul": "taking a line off", "reforge": "reforging", "basic": "a basic orb", "other": "anything else"}
 
 
@@ -243,6 +244,13 @@ def beside(f: route_finder.Finder, r: dict) -> list[tuple]:
 def rolled(r: dict) -> list[tuple]:
     """What each finished place sells for by how much damage it rolled, where that matters."""
     return [(f"{ROLLED} {n}", "market", "; ".join(f"{dps} damage per second: {plain(brings)} div" for dps, brings in p["rolled"]), None, None) for n, p in enumerate(r["plan"], 1) if p.get("rolled")]
+
+
+def orders(r: dict) -> list[tuple]:
+    """Which line to take at each reveal: every tier on offer was priced on the items the craft has there."""
+    flat = lambda t: t.replace("\n", " / ")  # noqa: E731
+    return [(f"{ORDER} {n}", "worked out", " | ".join([*(f"take {flat(t)}: {plain(b)} div" for t, b in o["take"]), *(f"leave {flat(t)}" for t in o["leave"]), f"any other line: {plain(o['else'])} div"]), None, None)
+            for n, p in enumerate(r["plan"], 1) if (o := p.get("order"))]
 
 
 def other_ways(r: dict) -> str:
