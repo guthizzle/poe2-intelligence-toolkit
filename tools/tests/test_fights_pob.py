@@ -2,6 +2,7 @@
 """Tests what the fight simulation takes from Path of Building (Pob.parts, Pob.watch) and that a search can judge by it. Needs PoB set up."""
 import contextlib
 import io
+import os
 import re
 import sys
 import tempfile
@@ -41,6 +42,24 @@ class Parts(unittest.TestCase):
         self.pob.watch()
         self.assertEqual([(x["name"], round(x["plain"], 6)) for x in got], [(r["name"], round(r["plain"], 6))])
         self.assertNotIn("parts", self.pob.eval())
+
+    def test_the_main_skill_beside_others_has_its_own_numbers(self):
+        """Its pass is used twice. Full DPS goes on in the same place, so what is taken afterwards would be another skill's (2026-12-31)."""
+        main, name = next(r for r in self.pob.parts() if r["main"]), self.info["context"]["main_skill"]
+        self.pob.watch([name], [(main["group"], main["nth"])])
+        try:
+            quick, passive = self.pob.eval(), next(n["id"] for n in self.pob.view()["nodes"] if not n.get("granted"))
+            without = self.pob.eval(remove=[passive])
+            os.environ["POE2_POB_PLAIN"] = "1"   # PoB's own way, which makes every pass anew
+            self.addCleanup(os.environ.pop, "POE2_POB_PLAIN", None)
+            with Pob() as plain:
+                plain.load(BUILD)
+                plain.loadout(NAME)
+                plain.watch([name], [(main["group"], main["nth"])])
+                for a, b in ((quick, plain.eval()), (without, plain.eval(remove=[passive]))):
+                    self.assertEqual((a["skills"], a["parts"]), (b["skills"], b["parts"]))
+        finally:
+            self.pob.watch()
 
     def test_a_build_is_simulated_the_same_twice(self):
         a, b = (fights.against(self.pob, self.info, seconds=10) for _ in range(2))

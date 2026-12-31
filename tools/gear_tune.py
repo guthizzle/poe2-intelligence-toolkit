@@ -209,6 +209,7 @@ class Tune:
         self.picks = [self._pick(p) for text in a.pick for p in text.split("|") if p.strip()]
         self.uncounted = {(u["where"].partition(":")[0], u["line"]) for u in self.pob.unread() if u["kind"] == "item"}   # PoB sees no loss in these, so none is traded away unasked
         self.faults = {s: set(gear_search.cannot_exist(self.items[s], self.gear.turned)) for s in self.items}
+        self.known: dict[tuple, dict] = {}         # {gear: {change: PoB's numbers}}: see ask
         self.done: list[str] = []
         self.barred: set[str] = set()
         self.held: set[tuple[str, str]] = set()    # modifiers that stay for now: see shake
@@ -400,8 +401,17 @@ class Tune:
         """Measure what each modifier or support gives and what each worn one is worth, alone. A swap is about the two together,
         so N new ones for each of six worn ones take N + 6 tries and not 6 N."""
         new = {p.said: p for m in moves for p in (m.parts or (m,)) if p.said not in self.steps}
-        for p, r in zip(new.values(), self.w.map([p.change() for p in new.values()])):
+        for p, r in zip(new.values(), self.ask(list(new.values()))):
             self.steps[p.said] = step(self.now, r) if r else None
+
+    def ask(self, moves: list[Move]) -> list[dict | None]:
+        """PoB's numbers for each change to the gear as it is now. The same gear comes back often in a search, so an answer is kept with the gear it was asked of."""
+        worn = tuple(sorted(self.items.items())), tuple((g, *gems) for g, gems in sorted(self.groups.items()))
+        known = self.known.setdefault(worn, {})
+        keys = [(tuple(sorted(m.items.items())), tuple(sorted(m.gems.items()))) for m in moves]
+        new = dict((k, m) for k, m in zip(keys, moves) if k not in known)
+        known.update(zip(new, self.w.map([m.change() for m in new.values()])))
+        return [known[k] for k in keys]
 
     def looks(self, m: Move) -> dict | None:
         """The numbers this change should give, from the probes."""
@@ -409,7 +419,7 @@ class Tune:
         return after(self.now, *steps) if all(steps) else None
 
     def tried(self, moves: list[Move]) -> list[tuple[float, Move, dict]]:
-        got = self.w.map([m.change() for m in moves])
+        got = self.ask(moves)
         return sorted(((self.judge.score(r), m, r) for m, r in zip(moves, got) if r), key=lambda x: -x[0])
 
     def take(self, got: list[tuple[float, Move, dict]]) -> bool:
@@ -425,7 +435,7 @@ class Tune:
         rows = [good[0]]
         for m in good[1:]:
             rows.append(rows[-1].beside(m))
-        ends = [self.judge.score(r) for r in (self.w.map([x.change() for x in rows]) if len(rows) > 1 else [])] or [0]
+        ends = [self.judge.score(r) for r in (self.ask(rows) if len(rows) > 1 else [])] or [0]
         n = max(range(len(ends)), key=lambda i: ends[i])
         self.now = self.w.apply(rows[n].change())
         before, self.best = self.best, self.judge.score(self.now)
