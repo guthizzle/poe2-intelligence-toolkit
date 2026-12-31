@@ -18,11 +18,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 READS = {"read_text", "read_bytes", "open", "read_all", "texts", "jsonl"}
 STORAGE = re.compile(r"^data/|^data$|^research/raw")
-FOLDERS = {"private", "data_dir", "ledger", "paths.raw", "pob_sync.folder"}   # what reaches the private folder, or Path of Building's files
+FOLDERS = {"private", "data_dir", "ledger", "paths.raw", "pob_sync.folder", "sold.folder", "prices.PRICES"}   # what reaches the private folder, or Path of Building's files
 ENGINE = {"POB", "DEFAULT_SRC"}                     # Path of Building's own source files
 # The storage itself, and what fills it: these read files because that is their job.
 FILLS = {"db", "records", "record_keys", "datasets", "setup_toolkit", "get", "client_tables", "monsters", "gem_catalogue", "wombgift_tables", "atlas_trees", "browsed",
-         "check", "layers", "land", "review_page", "trade_store", "removed", "poe2db_uniques", "runlog", "paths", "receipt", "pob_sync", "private_check"}
+         "exchange_store", "check", "layers", "land", "review_page", "trade_store", "removed", "poe2db_uniques", "runlog", "paths", "receipt", "pob_sync", "private_check"}
 
 ANSWERS = {"make_build", "quick_build", "ingame_build"}   # these make a build, not a table
 
@@ -42,6 +42,11 @@ def names_storage(node: ast.AST, constants: set[str]) -> bool:
     return False
 
 
+def adds(call: ast.Call) -> bool:
+    """A file opened to write or add to it, which is no read."""
+    return any(isinstance(a, ast.Constant) and a.value in ("a", "w", "x", "ab", "wb", "xb") for a in [*call.args[:2], *(k.value for k in call.keywords if k.arg == "mode")])
+
+
 def around(trees: dict[str, ast.Module]) -> set[str]:
     """"<file>:<function>" for each function outside the storage that opens a data file itself."""
     out = set()
@@ -53,13 +58,15 @@ def around(trees: dict[str, ast.Module]) -> set[str]:
         for node in tree.body:
             if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value and names_storage(node.value, constants):
                 constants |= {n.id for t in (node.targets if isinstance(node, ast.Assign) else [node.target]) for n in ast.walk(t) if isinstance(n, ast.Name)}
+        ways = {f.name for f in tree.body if isinstance(f, ast.FunctionDef) and any(isinstance(n, ast.Return) and n.value and names_storage(n.value, constants) for n in ast.walk(f))}
+        constants |= {w for w in ways if re.search("folder|file|path|place", w)}   # a function that only gives the place of a file
         holders = [(f"{c.name}.", c.body) for c in tree.body if isinstance(c, ast.ClassDef)] + [("", tree.body)]
         for prefix, body in holders:
             for f in body:
                 if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
                 calls = {n.func.attr if isinstance(n.func, ast.Attribute) else n.func.id for n in ast.walk(f)
-                         if isinstance(n, ast.Call) and isinstance(n.func, (ast.Attribute, ast.Name))}
+                         if isinstance(n, ast.Call) and isinstance(n.func, (ast.Attribute, ast.Name)) and not adds(n)}
                 if calls & READS and names_storage(f, constants):
                     out.add(f"{file}:{prefix}{f.name}")
     return out
@@ -117,6 +124,10 @@ def main() -> int:
 # May only shrink: a tool that is changed to read a table comes off.
 AROUND: set[str] = {f"{file}:{name}" for file, functions in {
     "harness/components/builds.py": "gallery",
+    "tools/blind_pick.py": "pack read",
+    "tools/characters.py": "account_of_profile of_class",
+    "tools/item_value.py": "recorded",
+    "tools/money.py": "on_sale",
     "tools/affix_check.py": "unique_jewel_sockets",
     "tools/craft.py": "base_lines cmd_by_hand cmd_vaal holds saved_counts",
     "tools/craft_links.py": "picks",
@@ -124,8 +135,6 @@ AROUND: set[str] = {f"{file}:{name}" for file, functions in {
     "tools/craft_rules.py": "adds clears essences essences_known opened",
     "tools/craft_sim.py": "hits pool_file",
     "tools/craft_targets.py": "best",
-    "tools/exchange_feed.py": "sold_in",
-    "tools/flips.py": "fees load",
     "tools/gear_search.py": "sockets",
     "tools/make_build.py": "minion_id skill_id stat_sets",
     "tools/mana_fight.py": "flask_of runs_itself",
@@ -133,7 +142,6 @@ AROUND: set[str] = {f"{file}:{name}" for file, functions in {
     "tools/obtainable.py": "ascendancies gem_ids limited_runes pool tree",
     "tools/owned.py": "marks worn",
     "tools/quick_build.py": "flask_life",
-    "tools/rerun_builds.py": "main",
     "tools/route_finder.py": "Finder.__init__",
     "tools/shopping_list.py": "timeline",
     "tools/skill_brief.py": "in_pob uncounted",
@@ -142,33 +150,47 @@ AROUND: set[str] = {f"{file}:{name}" for file, functions in {
     "tools/top_gear.py": "searches targets",
     "tools/tree_path.py": "load_all",
     "tools/wearers.py": "load",
-    "tools/wombgifts.py": "page_data",
+    "tools/wombgifts.py": "page_data saved",
 }.items() for name in functions.split()}
 FINE: dict[str, str] = {
     "harness/components/fights.py:file_of": "the build itself is a file",
     "tools/accounts.py:second": "takes in a file of an older version once",
+    "tools/app_menu.py:by_hand": "a file that people change by hand, taken in as rows",
+    "tools/app_menu.py:take": "a file that people change by hand, taken in as rows",
     "tools/build_data.py:refresh": "writes a page's file and compares it with the one there",
     "tools/build_view.py:read_file": "a result it worked out itself, with a fingerprint of what it was made from",
     "tools/builds.py:keep": "Path of Building as the calculator: the pin and its settings",
+    "tools/campaign_kit.py:write_art": "pictures",
+    "tools/characters.py:account": "takes in a file of an older version once",
+    "tools/characters.py:save": "reads a file somebody hands to it",
     "tools/craft_market.py:once": "a result it worked out itself, with a fingerprint of what it was made from",
+    "tools/database_page.py:before": "writes a page's file and compares it with the one there",
+    "tools/database_page.py:put": "writes a page's file and compares it with the one there",
     "tools/item_value.py:learned": "a result it worked out itself, with a fingerprint of what it was made from",
     "tools/item_value.py:line_worth": "a result it worked out itself, with a fingerprint of what it was made from",
+    "tools/jobs.py:current": "settings and locks of this computer",
     "tools/last_read.py:cmd_pack": "reads a file somebody hands to it",
+    "tools/map_times.py:read": "settings and locks of this computer",
+    "tools/map_times.py:saved": "runs in the background, which leaves the database alone",
     "tools/modifier_diff.py:main": "compares or carries over raw game files, before the tables are built",
+    "tools/my_listings.py:cmd_save": "reads a file somebody hands to it",
+    "tools/my_listings.py:newest": "takes in a file of an older version once",
     "tools/owned.py:add": "reads a file somebody hands to it",
     "tools/patch_effects.py:kept": "a method page, which is text",
     "tools/patch_effects.py:main": "reads a file somebody hands to it",
     "tools/pob_headless.py:setup": "Path of Building as the calculator: the pin and its settings",
     "tools/poe2db_gems.py:wanted": "compares or carries over raw game files, before the tables are built",
     "tools/price_page.py:engine": "writes a page's file and compares it with the one there",
+    "tools/price_page.py:main": "reads a file somebody hands to it",
+    "tools/price_page.py:opened": "the pack for the page, which is made from the tables",
     "tools/price_page.py:write": "writes a page's file and compares it with the one there",
     "tools/prices_refresh.py:refresh": "compares or carries over raw game files, before the tables are built",
     "tools/screen_reader.py:Reader.__init__": "settings and locks of this computer",
     "tools/screen_reader.py:only_one": "settings and locks of this computer",
+    "tools/sold.py:cmd_add": "reads a file somebody hands to it",
     "tools/top_gear.py:cmd_add": "reads a file somebody hands to it",
     "tools/trade_paths.py:scan": "reads code, not data",
     "tools/tree_diff.py:load": "compares or carries over raw game files, before the tables are built",
-    "tools/tree_diff.py:main": "compares or carries over raw game files, before the tables are built",
     "tools/try_out.py:buff_lines": "Path of Building as the calculator: the pin and its settings",
     "tools/weights_carry.py:main": "compares or carries over raw game files, before the tables are built",
 }

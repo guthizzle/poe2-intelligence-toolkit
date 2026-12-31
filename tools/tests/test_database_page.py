@@ -80,7 +80,7 @@ class Written(unittest.TestCase):
         self.assertEqual((saved["beside"], saved["rows"][1]), (["save", "line"], [{"name": "Cap"}, "p.tsv", 1]))
         self.assertEqual({c["id"]: c["kind"] for c in self.entry("price")["columns"]} | {"x": 1}, self.kinds | {"x": 1})
 
-    kinds = {"taken_at": "time", "league": "text", "page": "text", "name": "text", "base": "text", "variant": "text", "corrupted": "text", "divine": "number",
+    kinds = {"taken_at": "time", "league": "text", "game_version": "text", "page": "text", "name": "text", "base": "text", "variant": "text", "corrupted": "text", "divine": "number",
              "listings": "text", "volume_divine": "text", "change_7d": "text",
              "base_id": "text", "item_name": "text"}
 

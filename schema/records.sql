@@ -211,6 +211,7 @@ CREATE TABLE "price" (
   "line" INTEGER NOT NULL,
   "taken_at" TEXT,
   "league" TEXT,
+  "game_version" TEXT,
   "page" TEXT,
   "name" TEXT,
   "base" TEXT,
@@ -288,6 +289,19 @@ CREATE TABLE "own_listing" (
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );
 CREATE INDEX "own_listing_listing_id" ON "own_listing" ("listing_id");
+
+-- What the currency exchange takes in gold for one of an item that is bought there (poe2db's list, S-0575), each time it was read.
+CREATE TABLE "exchange_fee" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "at" TEXT,
+  "item" TEXT,
+  "gold" INTEGER,
+  "item_name" TEXT REFERENCES known_item(id),
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+CREATE INDEX "exchange_fee_item_name" ON "exchange_fee" ("item_name");
 
 -- What a craft's price table said about an item of the owner's before anyone knew what it would bring (tools/craft_search.py).
 CREATE TABLE "craft_said" (
@@ -787,6 +801,26 @@ CREATE TABLE "own_sale" (
 CREATE INDEX "own_sale_item_id" ON "own_sale" ("item_id");
 CREATE INDEX "own_sale_name" ON "own_sale" ("name" COLLATE NOCASE);
 CREATE INDEX "own_sale_base_id" ON "own_sale" ("base_id", "sold_at");
+
+-- The owner's rares that sold, as a booked visit or the notes of that day had them (tools/sold.py add). Most stand in own_sale too, by the same item_id: tools/sold.py counts each once.
+CREATE TABLE "sale_seen" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "item_id" TEXT REFERENCES known_trade_item(id) DEFERRABLE INITIALLY DEFERRED,   -- none: from notes
+  "sold_at" TEXT,
+  "name" TEXT,
+  "base" TEXT,
+  "corrupted" INTEGER,
+  "price_amount" REAL,
+  "price_unit" TEXT,
+  "asked" TEXT,
+  "source" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+CREATE INDEX "sale_seen_item_id" ON "sale_seen" ("item_id");
+CREATE INDEX "sale_seen_base_id" ON "sale_seen" ("base_id");
 
 -- Each line of an item the owner sold, as listing_mod has them for listings.
 -- kind: own, fractured, desecrated, crafted, implicit, enchant or rune. side and tier are the trade site's (tier 1 is the best). stat: the words with # for numbers, value and

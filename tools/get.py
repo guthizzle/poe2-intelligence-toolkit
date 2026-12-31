@@ -175,7 +175,7 @@ POB, OLD, DAT, REPOE = "pob-poe2", "pob-poe2-old", "dat-export", "repoe-poe2"
 KINDS: dict[str, Kind] = {   # in the order setup runs them
     "items": Kind("item bases, every modifier they can roll, essences, runes and other socketables", build_items,
                   ("item-bases", "item-mods"), "item-mods/mods.jsonl", (REPOE, DAT, POB)),
-    "uniques": Kind("unique items", build_uniques, ("uniques",), "uniques/uniques.jsonl", (POB, OLD), pages=("../tools/pob_uniques_capture.py",)),
+    "uniques": Kind("unique items", build_uniques, ("uniques",), "uniques/uniques.jsonl", (POB, OLD)),
     "affinities": Kind("what each Affinity grants per equipped item with a modifier of its tag", build_affinities, ("affinities",), "affinities/affinities.jsonl", (POB,)),
     "ascendancies": Kind("ascendancies and their passives", lambda tmp: tool("ascendancy_build.py"), ("ascendancies",),
                          "ascendancies/README.md", (POB, OLD)),
@@ -218,6 +218,8 @@ def state(name: str) -> str:
         if was.get("fingerprint") != datasets.fingerprint(path):
             return "damaged"
         if {m[1]: m[2] for m in built} != {s: now[s] for s in kind.sources if s in {m[1] for m in built}} or DAT in kind.sources and DAT not in {m[1] for m in built}:
+            return "behind"
+        if datasets.other_code(path):
             return "behind"
         if any((ROOT / "research" / p).stat().st_mtime > (path / datasets.STAMP).stat().st_mtime for p in kind.pages):
             return "behind"

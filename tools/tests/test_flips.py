@@ -60,7 +60,7 @@ class Flips(unittest.TestCase):
         names = {"d": "Divine Orb", "c": "Chaos Orb", "o": "Thing"}
         def market(a, b, league="L"):
             return {"league": league, "market_pair": [a[0], b[0]], "volume_traded": dict([a, b]), "highest_stock": {a[0]: 7, b[0]: 9}}
-        got = flips.shrink([market(("d", 5), ("c", 100)), market(("o", 10), ("c", 200)), market(("d", 11), ("o", 10)), market(("o", 1), ("d", 99), "other")], names, "L")
+        got = flips.by_orb(flips.exchange_store.trades([market(("d", 5), ("c", 100)), market(("o", 10), ("c", 200)), market(("d", 11), ("o", 10)), market(("o", 1), ("d", 99), "other")], names, "L"))
         self.assertEqual(got, {"": 0.05, "Thing": {"c": [20, 10, 7, 9], "d": [1.1, 10, 9, 7]}})
 
     def test_fees_are_read_from_the_page(self):

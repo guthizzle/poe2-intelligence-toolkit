@@ -4,7 +4,6 @@ Wraps tools/find.py (names, texts, the unique filter), tools/obtainable.py (what
 """
 from __future__ import annotations
 
-import csv
 import datetime as dt
 import difflib
 import re
@@ -151,26 +150,23 @@ def obtainable_state(thing: dict) -> tuple[dict, list[dict]]:
 
 def price_of(thing: dict, book) -> tuple[dict | None, list[dict], list[dict]]:
     """(price, sources, warnings). The number is Book's; the same snapshot's rows show what Book folds into it."""
-    import find
     import prices
+    import records
     unique = thing["kind"] == "unique"
     row = next((r for r in book.rows.values() if "divine" in r and r["key"].startswith("unique-") == unique
                 and words(r["key"].split("/", 1)[-1]) == thing["words"]), None)
     if row is None:
         return None, [], [warn("partial_data", "No price is saved for this.")] if unique or thing["kind"] == "rune" else []
     page, name = row["key"].split("/", 1)
-    folder = prices.PRICES / Path(row["source"]).name
-    with open(folder / "prices.tsv", encoding="utf-8", newline="") as f:
-        versions = [{k: v for k, v in (("base", r["base"]), ("variant", r["variant"]), ("corrupted", r["corrupted"] == "1"),
-                                       ("divine", float(r["divine"])), ("listed", int(r["listings"] or 0))) if v not in ("", False)}
-                    for r in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)
-                    if r["divine"] and (r["page"], r["name"]) == (page, name)]
-    note = (folder / "INDEX.md").read_text(encoding="utf-8")
+    save = f"prices/{Path(row['source']).name}/prices.tsv"
+    found = [r for r in records.by_save("prices", "save = ? and page = ? and name = ?", (save, page, name)).get(save, []) if r["divine"] and (r["page"], r["name"]) == (page, name)]
+    versions = [{k: v for k, v in (("base", r["base"]), ("variant", r["variant"]), ("corrupted", r["corrupted"] == "1"),
+                                   ("divine", float(r["divine"])), ("listed", int(r["listings"] or 0))) if v not in ("", False)} for r in found]
     gap = book.as_of - row["time"]
     fresh = "too-old" if gap > prices.STALE else "old" if gap > prices.OLD else "fresh"
     price = {"key": row["key"], "covers": prices.covers(row["key"]), "divine": book.price(row["key"]), "status": row["status"], "at": utc(row["time"]),
              "age_h": round(gap / dt.timedelta(hours=1), 1), "freshness": fresh, "listed": int(row["listed"] or 0) or None,
-             "league": prices.LEAGUE if prices.LEAGUE in note else "unknown"}
+             "league": found[0]["league"] if found and found[0]["league"] else "unknown"}
     warnings = []
     if row["note"]:
         price["base"] = row["note"]
@@ -189,8 +185,8 @@ def price_of(thing: dict, book) -> tuple[dict | None, list[dict], list[dict]]:
     usual = book.usual(row["key"])
     if usual and usual["unusual"]:
         warnings.append(warn("price_unusual", f"This price is {usual['gap']:+.0%} against its recent average of {usual['average']:.3g} div."))
-    version = find.front_matter(note)[0].get("game_version")
-    return price, [source(f"D-prices/{folder.name}", "price", rel(folder / "prices.tsv"), version, "observed", at=price["at"])], warnings
+    folder = prices.PRICES / Path(row["source"]).name
+    return price, [source(f"D-prices/{folder.name}", "price", rel(folder / "prices.tsv"), found[0]["game_version"] if found else None, "observed", at=price["at"])], warnings
 
 
 def details(thing: dict, index) -> tuple[dict, list[dict], dict | None]:

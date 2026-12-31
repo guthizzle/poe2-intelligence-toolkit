@@ -34,7 +34,7 @@ GAME = {   # key table -> the ids of the game database it holds
 SAVED = {   # key table -> the columns whose ids it holds: the first is the table that is about such a thing
     "known_build": ("build.id",), "known_rule": ("owner_rule.id",), "known_note": ("verdict.id", "combo.id", "prediction.id", "pob_delta.id", "upgrade_price.id"), "known_job": ("job.id", "run.job_id"),
     "known_receipt": ("receipt.id", "build_receipt.id"), "known_craft": ("craft_run.craft",), "known_craft_run": ("craft_run.id",), "known_roll": ("craft_roll.id",), "known_reveal": ("bone_reveal.id",), "known_try": ("craft_try.id",),
-    "known_fight": ("boss_fight.id",), "known_trade_item": ("listing_seen.listing_id", "own_sale.item_id", "own_mark.listing_id", "own_listing.listing_id", "craft_said.id", "price_told.item_id"),
+    "known_fight": ("boss_fight.id",), "known_trade_item": ("listing_seen.listing_id", "own_sale.item_id", "sale_seen.item_id", "own_mark.listing_id", "own_listing.listing_id", "craft_said.id", "price_told.item_id"),
     "known_owned": ("owned_item.id",), "known_page": ("app_menu.id",), "known_file": ("build_file.path", "build_receipt.path", "fight_plan.build", "fight_run.build")}
 
 UNIQUE = "case when rarity = 'unique' collate nocase then name end"   # a rare's name is made up by the game
@@ -45,7 +45,7 @@ BUILD = f"coalesce((select id from build where id = {SAID} limit 1), (select id 
 GEMS = "kind in ('skills', 'allskills', 'items', 'spiritgems', 'squireitems') or kind like 'linkedgems-%'"
 # table.column of a key -> the words it stands for, as an expression over the table's columns. base_of and area_of are functions of tools/records.py.
 LINKS = {
-    "price.base_id": "base_of(base)", "price.item_name": "name", "old_price.item_name": PAGED, "sale.item_name": PAGED, "craft_said.base_id": "base_of(base)", "price_told.base_id": "base_of(base)", "craft_said.craft_id": "craft",
+    "price.base_id": "base_of(base)", "price.item_name": "name", "old_price.item_name": PAGED, "sale.item_name": PAGED, "exchange_fee.item_name": "item", "craft_said.base_id": "base_of(base)", "price_told.base_id": "base_of(base)", "craft_said.craft_id": "craft",
     "map_run.area_id": "area_of(code)", "map_run.ascendancy_id": "ascendancy", "map_side_area.area_id": "area_of(area)", "boss_fight.area_id": "area_of(area)", "boss_fight.monster_name": "boss",
     "boss_prediction.build_id": BUILD.format("boss_prediction.build"), "boss_prediction.skill_name": "skill", "craft_roll.currency_name": "currency", "craft_roll_omen.item_name": "omen",
     "hideout_piece.area_id": "area_of(hideout)", "owned_item.unique_name": UNIQUE, "owned_item.ascendancy_id": "ascendancy", "my_item.unique_name": UNIQUE, "my_item.craft_id": "made_by_craft",
