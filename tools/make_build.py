@@ -75,6 +75,7 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import job_guide  # noqa: E402
 import affix_check  # noqa: E402
 import build_xml  # noqa: E402
 import lua_table  # noqa: E402
@@ -1058,6 +1059,7 @@ def main() -> int:
         return 0
     if not a.plan or not a.out:
         ap.error("give a plan and -o <file.xml>")
+    job_guide.say("build", "make")
     if a.out.exists() and Path(tempfile.gettempdir()).resolve() in a.out.resolve().parents:
         a.out.unlink()   # a try-out: made again and again while planning
     if a.out.exists():

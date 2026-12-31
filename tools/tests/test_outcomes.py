@@ -98,6 +98,11 @@ class Fights(Folder):
             oc.main()
         (stage,) = oc.by_stage(self.fights()[0])
         self.assertEqual((stage["stage"], stage["n"], stage["share"], stage["off"]), ("levels 41-60", 5, 0.5, True))
+        oc._real.cache_clear()
+        self.addCleanup(oc._real.cache_clear)
+        with mock.patch.object(oc.monsters, "trusted", return_value=True):
+            self.assertIn("50% of the damage", oc.at_level(45))
+            self.assertEqual(oc.at_level(20), "")
         with mock.patch.object(sys, "argv", ["outcomes.py", "plays", "slam", "nothing", "--why", "x"]), self.assertRaises(SystemExit):
             oc.main()
 

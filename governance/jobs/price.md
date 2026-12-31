@@ -1,5 +1,17 @@
 # Price jobs: what something costs, is worth or did cost; trade links
 
+## How to think about a price
+
+A price is what **one buyer pays for one item on one day**. Everything saved is a hint at that: a sale is worth more than an ask, the same lines more than the same base,
+today more than last week.
+
+- **Who buys it, and for what?** To wear it, to craft on, or to resell. Each pays for other lines. The price is what the keenest of them would pay, not the sum of its lines.
+- **What would they buy instead?** Look at the next better and the next worse one listed. A price above a better item is wrong, whatever a tool says.
+- **What does the seller of a cheap one know?** A cheap look-alike has a worse roll, a dead line, or waits because nobody wants it. Name the difference before you use it.
+- **What does it cost to make?** Nobody pays much more than a sure way to craft it. No sure way, all best tiers? Then what is listed is only a floor.
+- **An old sale is a price of its day**, and one that sold in a minute was too cheap.
+- Say one price, what it hangs on, and what you would see within hours if it is wrong.
+
 ## Tools, and what each can't do
 
 | Tool | For | Can't |

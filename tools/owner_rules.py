@@ -80,6 +80,13 @@ def bars(about: set[str] | None = None) -> list[str]:
             for (what, gear, build), r in builds.bars().items() if not build or about is None or build in about]
 
 
+def wanted(job: str) -> list[str]:
+    """The minimums a build job is held against, a line each: the general ones, and those of a build these words name in place of the general."""
+    mine = {b for (_, _, b) in builds.bars() if b and about(b, job)}
+    rows = {k[:2]: r for k, r in sorted(builds.bars().items(), key=lambda x: bool(x[0][2])) if not k[2] or k[2] in mine}
+    return [f"{what}{' on ' + gear if gear else ''}: {builds.short(r['least'])} {r['unit'] or ''}".rstrip() + (f", the goal is {builds.short(r['goal'])}" if r["goal"] else "") for (what, gear), r in rows.items()]
+
+
 def save(**new) -> None:
     now = f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%fZ}"
     records.save("owner-rules", {k: v for k, v in {**new, "at": now}.items() if v not in (None, "")})

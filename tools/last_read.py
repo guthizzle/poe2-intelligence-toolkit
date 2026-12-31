@@ -32,6 +32,7 @@ import owner_rules  # noqa: E402
 import paths  # noqa: E402
 import receipt  # noqa: E402
 import records  # noqa: E402
+import shared_records  # noqa: E402
 
 KINDS = ("build", "craft")
 NUMBERS = {"dps": "Full DPS", "ehp": "effective life", "life": "life", "es": "Energy Shield", "armour": "armour", "evasion": "evasion", "fire_res": "fire resistance", "cold_res": "cold resistance",
@@ -146,7 +147,7 @@ def fits(text: str) -> bool:
 
 
 def cmd_pack(a) -> int:
-    import task
+    import jobs
 
     message = Path(a.message).read_text(encoding="utf-8")
     asked = Path(a.asked).read_text(encoding="utf-8") if fits(a.asked) else a.asked
@@ -169,7 +170,7 @@ def cmd_pack(a) -> int:
     about = {builds.find(a.build)["id"]} if a.build else {b for f in shown if (b := builds.of(f))} or owner_rules.named(f"{a.subject} {asked}")
     rules = [r for r in owner_rules.applying(a.kind, about) if r["id"] not in a.without]
     if not rules:
-        print("note: no rules of the owner are saved here (tools/owner_rules.py), so the reader has only the request", file=sys.stderr)
+        print(shared_records.warning() or "note: none of the owner's rules are for this, so the reader has only the request", file=sys.stderr)
     number = f"LR-{datetime.now(timezone.utc):%y%m%d%H%M%S%f}"
     folder = paths.private("last-reads", number)
     folder.mkdir(parents=True)
@@ -182,7 +183,7 @@ def cmd_pack(a) -> int:
             names.append(f"{f.stem}, as Path of Building shows it.md")
     (folder / FIRST).write_text(first_page(asked, message, names), encoding="utf-8")
     (folder / SECOND).write_text(second_page(rules, owner_rules.bars(about) if about else []), encoding="utf-8")
-    job = task.current() or {}
+    job = jobs.current() or {}
     records.save("last-reads", {"id": number, "at": now(), "job_id": job.get("id"), "kind": a.kind, "subject": Path(a.subject).name if a.kind == "build" else a.subject, "asked": asked, "message": message,
                                 "shown": [{"name": f.name, "then": receipt.fingerprint(f)} for f in shown]})
     print(f"{number}: {len(rules)} rules, {len(names)} files. Start ONE fresh agent, in the background, with exactly this and nothing else:\n\n{PROMPT.format(folder=folder, first=FIRST, second=SECOND)}\n\n"

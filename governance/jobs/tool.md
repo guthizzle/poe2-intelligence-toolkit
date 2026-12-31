@@ -1,5 +1,15 @@
 # Tool jobs: a change to the toolkit, a page or the owner's app
 
+## How to think about a change
+
+- **Which layer?** A fact goes in a table or the library. What can be worked out, checked, refused or defaulted goes in the function that is called at that step. Only judgement that no function
+  can make goes in a prompt: CLAUDE.md when it holds for every job, else that job's (decision 0071). A rule that is only words is one that somebody will miss.
+- **Every process has four parts:** short steps anyone can repeat, one function for each step, a check that stops what is wrong, invalid or can't be had, and a result that says what it rests on.
+  Which one is missing here?
+- **Mend the cause, for everybody.** One wrong result means a kind of wrong result: which check would have caught it, and what else did it let through?
+- **A check says what is missing and how to get it.** It never forbids a judgement.
+- What will the next agent see, who knows nothing of today? Read the output as they would, and cut what they wouldn't act on.
+
 ## Tools, and what each can't do
 
 | Tool | For | Can't |
@@ -21,11 +31,22 @@
 - A new tool: a line in `COMMANDS.md` (plain words), a row in `tools/INDEX.md`, its limits in the page of its kind of job, a suite in
   `tools/tests/run.py`, last lines as `tools/toolkit.py` shows. Its steps are then measured: name parts, work and quality with `tools/metrics.py`.
 - Changing a tool: `python tools/metrics.py tool <name>` first, `changes <name>` after. It recommends other builds now? `tools/blind_pick.py`, old against new.
-- A rule that a test or tool can check becomes that check, not a line agents read. Text for agents: one place per rule, no history.
+- Text for agents: one place per rule, no history.
 - Every changed behaviour gets a test that fails without the change.
 - Before the push: newest main merged, `check.py` and all quick tests passed (`CLAUDE.md`, "Changing this repository").
 - A large change to a page or the app is shown to the owner as a wireframe first.
 - A page is reviewed from pictures of its screens, at desktop and phone size: the reviewer names every piece of text that nobody would act on or miss, and it goes before the page is published.
+
+## Keeping the repository in order
+
+- **Research** goes raw, sorted, curated (`governance/pipeline.md`). Raw is append only. A new page is `reviewed: pending` until a separate review (`governance/review.md`).
+- **Indexes** are part of the change: a file added, renamed, removed or re-summarised updates its folder's `INDEX.md`.
+- **Structural or policy choices** get a record in `decisions/`: `accepted` only when the owner confirmed it, `working` when in force without that, `proposed` when not in force.
+- **Sub-projects** live in `projects/<slug>/`, start from `projects/_template/`, name library ids in `refs.md` and never copy library content; what they find out goes back
+  through the pipeline.
+- **Path of Building** is pinned in `vendor/pob-poe2.lock` (`python tools/pob_sync.py`). Its files are huge: search the name, read that block. Facts from it land raw as `pob-data`
+  with the commit. Datasets in `data/` are built by tools, not by hand. A new patch follows `governance/new-patch.md`.
+- `status.md` holds only work waiting on someone. Templates: `governance/templates/`.
 
 ## Save what you learned
 

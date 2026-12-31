@@ -620,6 +620,14 @@ class SocketedSkills(unittest.TestCase):
         got = self.found(bc.banner_sets, [row("War Banner"), row("Liberator's Chariot")], self.ticks((2,), (1,)))
         self.assertEqual(got["banner-set:war-banner"]["level"], "fail")
 
+    def test_one_skill_in_each_weapon_set_needs_the_swap_key(self):
+        twice = [row("Cyclone"), row("Cyclone")]
+        got = lambda groups, *sets: {k: f["level"] for k, f in self.found(bc.swap_key, groups, self.ticks(*sets)).items()}  # noqa: E731
+        self.assertEqual(got(twice, (1,), (2,)), {"swap-key:cyclone": "fail"})
+        for groups, sets in ((twice, ((1, 2), (2,))), (twice, ((1,), (1,))), ([row("Cyclone"), row("Spark")], ((1,), (2,))),
+                             ([row("Cyclone"), row("Cyclone", source="Item:3:Something")], ((1,), (2,)))):
+            self.assertEqual(got(groups, *sets), {}, (groups, sets))
+
     def test_room_for_supports(self):
         full = ["+Heft", "+Momentum", "+Pierce I", "+Fork", "+Chain I"]
         got = self.found(bc.empty_supports, [row("Cyclone", *full), row("Blink", "+Heft"), row("Comet", label="no more sockets on it"), row("Mace Strike", source="Default Attack")])
@@ -657,6 +665,56 @@ class SocketedSkills(unittest.TestCase):
         self.assertEqual(skill["part"], "Wave")
         self.assertIn("Shockwave", skill["parts"])
         self.assertEqual(use["groups"][skill["group"] - 1], {"set1": True, "set2": False})
+
+
+class WhatToQuote(unittest.TestCase):
+    """The number beside PoB's: over a whole fight, without what nobody has proven."""
+
+    def told(self, *rests, fight=None, bar=None) -> tuple[dict, bc.Findings]:
+        out = bc.Findings()
+        for n, x in enumerate(rests):
+            out.add("line", "warn", "Late", "made up", "made up", str(n), rests={"dps": x})
+        row = {"loadout": "Late", "stage": "endgame", "dps": 1_000_000, "boss_time_s": 10.0, "fight": fight}
+        with mock.patch.object(bc.sources, "leans_on", lambda found: list(found)), mock.patch.object(bc.builds, "least", lambda *_: bar):
+            bc.to_quote([row], out, None)
+        return row, out
+
+    def test_nothing_unproven_and_no_longer_fight_adds_nothing(self):
+        self.assertNotIn("dps_to_quote", self.told()[0])
+        self.assertNotIn("dps_to_quote", self.told(fight={"clear": {"killed": True, "time_s": 10.2}})[0])
+
+    def test_both_come_off_and_a_minimum_is_judged_on_what_is_left(self):
+        row, out = self.told(-0.5, fight={"clear": {"killed": True, "time_s": 20.0}}, bar=900_000)
+        self.assertEqual(row["dps_to_quote"], 250_000)
+        self.assertIn("1 thing nobody has proven", row["to_quote_why"])
+        self.assertEqual([f["level"] for f in out if f["id"] == "owner-bar:to-quote@late"], ["warn"])
+        self.assertFalse([f for f in self.told(-0.5, bar=2_000_000)[1] if f["id"].startswith("owner-bar")], "PoB's own number misses it already")
+
+
+class Clear(unittest.TestCase):
+    INFO = {"context": {"main_skill": "Spark"}}
+
+    def judged(self, **by_skill) -> tuple[dict, dict]:
+        def measure(_, __, skill):
+            if skill not in by_skill:
+                raise bc.PobError("not a hit")
+            first, seconds, left = by_skill[skill]
+            return {"skill": skill or "Spark", "first": first, "seconds": seconds, "left": left, "uses": 3}
+        out, row = bc.Findings(), {"buttons": [{"skill": "Spark"}, {"skill": "Comet"}]}
+        with mock.patch.object(bc.pack_clear, "measure", measure), mock.patch.object(bc.pack_clear, "covers", lambda _: "a made-up area"):
+            bc.clear_checks(None, "Late", self.INFO, row, out)
+        return row, out[0]
+
+    def test_the_best_pressed_skill_counts(self):
+        row, f = self.judged(**{"": (0.1, 9, 0), "Comet": (0.6, 2, 0)})
+        self.assertEqual((f["level"], row["clear"]["skill"]), ("info", "Comet"))
+
+    def test_slow_or_never_all_dead_warns_and_unmeasured_is_said(self):
+        for got in ((0.1, 2, 0), (0.6, 9, 0), (0.6, 2, 3)):
+            self.assertEqual(self.judged(**{"": got})[1]["level"], "warn")
+        f = self.judged()[1]
+        self.assertEqual(f["level"], "warn")
+        self.assertIn("unknown: not a hit", f["what"])
 
 
 class NewWarnings(unittest.TestCase):

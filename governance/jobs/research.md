@@ -1,5 +1,16 @@
 # Research jobs: mechanics, items, patches, library pages, in-game tests
 
+## How to think about a question
+
+- **What would change?** Name the build, craft, price or play that turns out differently for each answer. None? Answer shortly and stop.
+- **Write down your answer first**, with what would prove it wrong. Then look for that, not for support.
+- **Read the exact words.** A rule is in its text: which skill, whose hit, "recently", "up to", "cannot". Then what PoB does with it, then what players saw. Text beats a guide, a
+  file beats a memory, a measurement beats both. Older than the last patch counts as a lead.
+- **Ten pages that repeat one source are one source.** Find where it began.
+- **Two answers fit?** Find the case where they differ, and look there: that is also the test.
+- Players' words are evidence that something works, never of how much.
+- Stop when another source wouldn't change the answer. Say how sure you are and what it hangs on.
+
 ## Tools, and what each can't do
 
 | Tool | For | Can't |
@@ -28,9 +39,7 @@
 - **Pipeline:** land the source raw, sort its claims, then curate (`governance/pipeline.md`, `review.md`). New pages go in as
   `reviewed: pending`. A gap that passes the library's test: fill a small one now; a big
   one gets a `status.md` line and a "Library gap" report to whoever started you.
-- **Proof, not guesses:** a lead isn't an answer until it is shown.
-- **Close every question** with the best-evidenced answer and how sure you are: library, game text, PoB source, client files,
-  dev posts, community tests. Else the exact in-game test (`governance/testing.md`).
+- Sources for closing a question, best first: library, game text, PoB source, client files, dev posts, community tests.
 - Ladder data: weigh notable creators above raw popularity (decision 0013).
 
 ## Save what you learned

@@ -397,8 +397,9 @@ def cmd_entry(a) -> int:
 def cmd_save(a) -> int:
     e = json.loads(sys.stdin.read() if a.file == "-" else Path(a.file).read_text(encoding="utf-8"))
     save_entry(e)
-    import build_data
-    print(f"{e['id']} saved. On the builds page: {', '.join(build_data.refresh(only=e['id'])) or 'nothing changed'}")
+    import subprocess
+    page = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "build_data.py")], stdout=subprocess.PIPE, text=True, encoding="utf-8")   # a command of its own: it needs this file
+    print(f"{e['id']} saved. On the builds page: {page.stdout.strip() or 'not written, see above'}")
     return 0
 
 

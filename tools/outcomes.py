@@ -18,6 +18,7 @@ import statistics
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -212,6 +213,19 @@ def at_start(kind: str) -> list[str]:
         return damage_lines(fights()[0]) if kind == "build" else price_lines(sales())[:4] if kind == "price" else craft_lines(crafts())[:4] if kind == "craft" else []
     except (Exception, SystemExit) as e:  # noqa: BLE001  a job never waits for this
         return [f"couldn't be read ({type(e).__name__}: {e}): python tools/outcomes.py"]
+
+
+@lru_cache(1)
+def _real() -> list[dict]:
+    return fights()[0]
+
+
+def at_level(level: int) -> str:
+    """For build_check.py: how the real fights at this stage went against what we promised, whichever build it was. "" when too few say it, or they can't be read."""
+    try:
+        return next((damage_lines([r for r in _real() if stage(r["level"]) == s["stage"]])[0] for s in by_stage(_real()) if s["stage"] == stage(level) and s["n"] >= FIGHTS), "")
+    except (Exception, SystemExit):  # noqa: BLE001  a check never fails for this
+        return ""
 
 
 def of_build(paths_: list[str]) -> list[str]:

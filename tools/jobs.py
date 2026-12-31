@@ -22,3 +22,9 @@ def current(subject: str | None = None) -> dict | None:
     if job.get("outcome") == "stopped":
         return None
     return None if job.get("finished") and (subject is None or job.get("subject") != subject) else job
+
+
+def save_job(job: dict) -> None:
+    path = job_file(job["id"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(job, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

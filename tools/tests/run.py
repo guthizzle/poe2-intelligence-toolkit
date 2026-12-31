@@ -56,6 +56,7 @@ SUITES = [
     ("memory notes", "quick", "unittest", "tools/tests/test_notes_check.py"),
     ("tool gaps", "quick", "unittest", "tools/tests/test_gaps.py"),
     ("deep dives", "quick", "unittest", "tools/tests/test_deep_dive.py"),
+    ("prompts and rules by step", "quick", "unittest", "tools/tests/test_job_guide.py"),
     ("skill facts", "quick", "unittest", "tools/tests/test_skill_brief.py"),
     ("step timer", "quick", "unittest", "tools/tests/test_metrics.py"),
     ("private log", "quick", "unittest", "tools/tests/test_runlog.py"),
