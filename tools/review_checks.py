@@ -258,6 +258,14 @@ def idle_supports(pob: Pob, name: str, groups: list[dict], base: dict, out) -> N
 PURSE = {"mana", "mana_regen", "mana_unreserved", "mana_leech"}    # worth nothing to a main skill that costs no mana
 
 
+def free_places(raw: str, slot: str, mods: list[dict]) -> int:
+    """How many more modifiers a planned rare can hold. 0 for a real one: copied from the game, a saved listing, or corrupted."""
+    if re.search(r"^(Unique ID:|Corrupted$|Listed )", raw, re.M):
+        return 0
+    more = sum(int(n) for n in re.findall(r"^(?:\{[^}]*\})*([+-]\d+) (?:Prefix|Suffix) Modifiers? allowed", raw, re.M))
+    return max(0, (4 if slot.startswith("Jewel") else 6) + more - len(mods))
+
+
 def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> None:
     """Takes each modifier off each worn rare: one that moves no number, or only mana where the main skill costs none, wastes its place. items: pob.describe()'s."""
     import gear_search   # it loads much that only this needs
@@ -265,9 +273,12 @@ def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> N
     free = base.get("mana_cost", 0) <= 0 and base.get("mana_cost_ps", 0) <= 0
     dead: dict[str, list[str]] = {}
     blind = []      # PoB reads these but has no number for what they do
+    empty = []
     for slot, raw in sorted(items.items()):
         got = gear_search.worn_mods(raw) if slot in gear_search.RARE or slot.startswith("Jewel ") else None
         lines, _, mods = got or ([], "", [])
+        if got and (n := free_places(raw, slot, mods)):
+            empty.append(f"{slot} ({n})")
         for mod in mods:
             said = [re.sub(r"\{[^}]*\}", "", lines[i]) for i in mod["lines"]]
             if any((slot, x) in unread for x in said):
@@ -287,6 +298,9 @@ def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> N
     if dead:
         out.add("idle-line", "warn", name, "modifiers that change no number this build uses: " + "; ".join(f"{slot}: {', '.join(x)}" for slot, x in dead.items())
                 + ". Another line in their place costs nothing. If one's worth is one PoB can't see, say which", "PoB result without each line", "gear")
+    if empty:
+        out.add("free-affix", "warn", name, f"rares with room for more modifiers, and how many: {', '.join(empty)}. An open place on an item still to be bought or made costs little to fill: "
+                "tools/gear_tune.py says with what", "modifiers counted on each item", "gear")
     if blind:
         out.add("idle-line", "info", name, "PoB has no number for Impales, so judge these by tools/fight_average.py: " + "; ".join(blind), "PoB result without each line", "impales")
 

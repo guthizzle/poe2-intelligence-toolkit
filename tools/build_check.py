@@ -94,7 +94,7 @@ What each check looks at:
   uptime                     each condition, stack, charge and buff the damage counts all the time, its share of the boss fight, and the damage with that counted (tools/uptimes.py)
   planner-stale              the .build file beside it shows other passives, skills or supports than any finished loadout: a warning
   set-defence                defensive passives only one weapon set has, so the other set's skills are used without them
-  empty-slot, no-recovery, rests-on, owner-bar, gear-changes, stages, slow-support, fed-support, idle-support, idle-line, not-crit-recently, no-catalyst, holds-itself, first-hit, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
+  empty-slot, no-recovery, rests-on, owner-bar, gear-changes, stages, slow-support, fed-support, idle-support, idle-line, not-crit-recently, no-catalyst, free-affix, holds-itself, first-hit, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).

@@ -156,6 +156,10 @@ class Judging(unittest.TestCase):
         s.worn["Weapon 1"] = first
         self.assertEqual(s.start("Weapon 2").runes[0], "Fenumus' Rune of Agony")
 
+    def test_an_amulet_whose_base_gives_one_of_several_skills_is_told_apart(self):
+        """The search swapped an Absent Amulet with Archmage for a new one, and then said Archmage lacked Spirit."""
+        self.assertEqual([gs.one_of_many(f"Rarity: RARE\nX\n{base}\nImplicits: 0") for base in ("Absent Amulet", "Gold Amulet", "Greatsword")], [True, False, False])
+
     def test_a_rare_typed_without_sockets_gets_them(self):
         s = gs.Search.__new__(gs.Search)
         s.gear, s.illegal, s.a, s.aims, s.w, s.cheap = gs.Rares(82), set(), mock.Mock(no_corrupted=False), aims.Aims(), SimpleNamespace(level=90), lambda *_: True

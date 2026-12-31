@@ -185,6 +185,13 @@ def ascend(pob: Pob, ways: dict[int, list[int]], base: dict, rate, drop: list[in
         have, now = [*have, *new], m
 
 
+def taken(nodes: dict, was: list[int], now: list[int]) -> str:
+    """The ascendancy's new notables, and those given up for them."""
+    called = lambda ids: ", ".join(tree_path.view(nodes[i])["name"] for i in ids if nodes[i].get("isNotable"))  # noqa: E731
+    left = called(i for i in was if i not in now)
+    return "now " + called(now) + (f". It gave up {left}: PoB may not count all of what that does, so look at it (--keep \"passive: <name>\" holds it)" if left else "")
+
+
 def with_rewards(plan: dict) -> dict:
     """The plan with what the campaign gives every character."""
     x, nodes = plan["loadouts"][0], make_build.tree_data()["nodes"]
@@ -458,7 +465,7 @@ class Work:
         plan, m, _ = self.decided(plan)
         if not self.take(plan, m or self.measure([plan])[0]):
             return "as it was"
-        return "now " + ", ".join(tree_path.view(nodes[i])["name"] for i in have if nodes[i].get("isNotable"))
+        return taken(nodes, drop, have)
 
     def honest(self, plan: dict) -> dict:
         """The plan without the enemy ailments in its settings that nothing in it causes."""

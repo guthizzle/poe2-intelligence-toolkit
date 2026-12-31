@@ -163,9 +163,10 @@ class Order(unittest.TestCase):
         base = {"dps": 100.0, "ehp": 900.0, "mana": 500.0, "mana_cost": 0.0, "mana_cost_ps": 0.0}
         pob = mock.Mock(unread=lambda: [], swap=lambda items: {**base, **({} if "maximum Mana" in items[0]["raw"] else {"mana": 350.0}), **({} if "maximum Life" in items[0]["raw"] else {"ehp": 800.0})})
         rc.idle_lines(pob, "x", {"Ring 1": ring}, base, out)
-        self.assertEqual(len(found), 1)
+        self.assertEqual([x[0] for x in found], ["idle-line", "free-affix"])
         self.assertIn("Ring 1: +150 to maximum Mana.", found[0][1])
-        rc.idle_lines(pob, "x", {"Ring 1": ring}, {**base, "mana_cost": 20.0}, out)
+        self.assertIn("Ring 1 (4)", found.pop()[1])
+        rc.idle_lines(pob, "x", {"Ring 1": ring + "\nCorrupted"}, {**base, "mana_cost": 20.0}, out)
         self.assertEqual(len(found), 1, "a skill that costs mana can use it")
         group = lambda source, **more: {"enabled": True, "source": source, "gems": [{"name": "Exsanguinate", "enabled": True}], **more}
         rc.granted_twice("x", {"groups": [group("Tree:5"), group("Item:2:Bone Wand", slot="Weapon 1")], "nodes": [{"id": 5, "name": "Blood Barbs"}]}, out)
