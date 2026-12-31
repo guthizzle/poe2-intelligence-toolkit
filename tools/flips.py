@@ -12,7 +12,7 @@ Why it works: people dump single items for chaos, and pay more for the same item
 the average price of completed trades (tools/exchange_feed.py's feed), never on an hour's best single trade.
 It counts at most a twentieth of the traded amount as yours. The feed is one finished hour old and shows no live offers, so
 look at the live ratio before every order. Gold fees: poe2db's list, per unit received (S-0575).
-Hours are kept in the private folder, raw/exchange-hours/. Stdlib only.
+tools/exchange_store.py keeps the hours. Stdlib only.
 """
 from __future__ import annotations
 
@@ -24,15 +24,16 @@ import re
 import statistics
 import sys
 import time
-from pathlib import Path
 
-import exchange_feed as feed
+import exchange_store
 import metrics
 import paths
 import prices
+import records
+from exchange_store import CHAOS, DIVINE, HOUR, Trade
 
 FEES = "https://poe2db.tw/us/Currency_Exchange"
-HOUR, SHARE, SPLIT = 3600, 0.05, 4
+SHARE, SPLIT = 0.05, 4
 GOLD_DIVINE, GOLD_CHAOS = 800, 160
 MIN_VOLUME, MIN_MARGIN, FLOOR, TREND = 300, 0.04, 0.02, -0.06
 PRICE = (0.4, 12)    # divines each: below it a sale needs big lots, above it 10 div buys nothing
@@ -45,42 +46,24 @@ def quotes(price: float, below: float = 0.015, above: float = 0.015) -> list[tup
     return [(c, k) for c, k in got if c and math.gcd(c, k) == 1 and -below <= c / k / price - 1 <= above]
 
 
-def shrink(markets: list[dict], names: dict[str, str], league: str) -> dict:
+def by_orb(trades: list[Trade]) -> dict:
     """One hour as {item: {"c"|"d": [average, items traded, items on offer, orbs on offer]}, "": chaos in divines}."""
     out: dict = {}
-    for m in markets:
-        v = m["volume_traded"]
-        if m["league"] != league or not all(v.values()):
+    for t in trades:
+        if t.paid_in not in (DIVINE, CHAOS) or t.item == DIVINE:
             continue
-        for i, orb in (tuple(m["market_pair"]), tuple(m["market_pair"])[::-1]):
-            if names.get(orb) not in ("Divine Orb", "Chaos Orb") or not names.get(i) or names[i] == "Divine Orb":
-                continue
-            if names[i] == "Chaos Orb":
-                out[""] = v[orb] / v[i]
-            else:
-                stock = m.get("highest_stock", {})
-                out.setdefault(names[i], {})["d" if names[orb] == "Divine Orb" else "c"] = [v[orb] / v[i], v[i], stock.get(i, 0), stock.get(orb, 0)]
+        if t.item == CHAOS:
+            out[""] = t.paid / t.units
+        else:
+            out.setdefault(t.item, {})["d" if t.paid_in == DIVINE else "c"] = [t.paid / t.units, t.units, t.on_offer, t.orbs_on_offer]
     return out
 
 
 def load(hours: int, league: str) -> list[tuple[int, dict]]:
-    """The last finished hours, oldest first. Only hours not kept yet are fetched."""
-    folder = paths.private("raw", "exchange-hours")
-    folder.mkdir(parents=True, exist_ok=True)
-    slug, end, names, out = re.sub(r"\W+", "-", league.lower()), int(time.time()) // HOUR * HOUR, None, []
-    for back in range(hours, 0, -1):
-        hour = end - HOUR * back
-        file = folder / f"{slug}-{hour}.json"
-        try:
-            got = json.loads(file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            names = names or {k: x.get("name", "") for k, x in feed.base_items().items()}
-            got = shrink(json.loads(feed.get(feed.FEED + str(hour)))["markets"], names, league)
-            if "" not in got:    # not published yet
-                continue
-            file.write_text(json.dumps(got, separators=(",", ":")), encoding="utf-8")
-            time.sleep(0.4)
-        out.append((hour, got))
+    """The last finished hours with a chaos to divine rate, oldest first. Only hours not kept yet are fetched."""
+    end = int(time.time()) // HOUR * HOUR
+    read = exchange_store.hours(range(end - HOUR * hours, end, HOUR), league)
+    out = [(hour, got) for hour, trades in sorted(read.items()) if "" in (got := by_orb(trades))]
     if not out:
         raise SystemExit("The exchange feed gave no hour with a chaos to divine rate: no flips can be worked out.")
     return out
@@ -97,14 +80,16 @@ def read_fees(page: str) -> dict[str, int]:
 
 
 def fees() -> dict[str, int]:
-    """Gold per unit received, read again when the saved copy is a week old."""
-    file = paths.private("raw", "exchange-gold-fees.json")
-    if file.exists() and time.time() - file.stat().st_mtime < 7 * 24 * HOUR:
-        return json.loads(file.read_text(encoding="utf-8"))
-    got = read_fees(feed.get(FEES).decode("utf-8", "replace"))
+    """Gold per unit received, read again when the saved list is a week old."""
+    saved = records.rows("exchange-fees")
+    newest = max((r["at"] for r in saved), default="")
+    if newest and time.time() - prices.when(newest).timestamp() < 7 * 24 * HOUR:
+        return {r["item"]: r["gold"] for r in saved if r["at"] == newest}
+    got = read_fees(exchange_store.get(FEES).decode("utf-8", "replace"))
     if got.get("Divine Orb") != GOLD_DIVINE or got.get("Chaos Orb") != GOLD_CHAOS:
         raise SystemExit(f"The gold fees at {FEES} changed or can't be read (Divine {got.get('Divine Orb')}, Chaos {got.get('Chaos Orb')}): check them before trusting a flip.")
-    file.write_text(json.dumps(got, ensure_ascii=False), encoding="utf-8")
+    at = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime())
+    records.save("exchange-fees", *({"at": at, "item": item, "gold": gold} for item, gold in got.items()))
     return got
 
 

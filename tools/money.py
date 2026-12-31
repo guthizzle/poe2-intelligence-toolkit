@@ -31,13 +31,12 @@ from pathlib import Path
 import accounts
 import browsed
 import exchange_feed as feed
-import paths
 import prices
 import sold
 
 MIRROR, HOUR = "Mirror of Kalandra", 3600
-FIRST, STEP = 10 * 24, 6      # hours of mirror prices to fetch the first time, one in STEP
-KEEP = 60 * 24 * HOUR         # seconds a mirror price is kept
+STEP = 6                      # one mirror price in this many hours
+KEEP = 60 * 24 * HOUR         # seconds of mirror prices to show
 DAYS = 14                     # listings newer than this count for "what sells fast"
 BLOCK = 4                     # hours in one row of the time of day
 SURE = 15.09                  # chi-square of six rows that chance alone passes once in a hundred
@@ -53,17 +52,13 @@ def stamp(t: datetime) -> str:
     return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 
 
-def rows(path: Path) -> list[dict]:
-    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()] if path.exists() else []
-
-
 def sales(book: prices.Book) -> list[dict]:
     """Every saved sale once, of any kind of item, oldest first: id, at, div at that day's rate, account."""
     out: dict[tuple, dict] = {}
     for x in sold.every(visits=True):
         if x.get("league", prices.LEAGUE) == prices.LEAGUE:
             out[x["item_id"], x["time"][:16]] = {"id": x["item_id"], "time": x["time"][:16] + "Z", "account": x["account"], "price": f"{x['price']['amount']:g} {x['price']['currency']}"}
-    for x in (r for f in sorted(folder().glob("sold.*jsonl")) for r in rows(f) if r["id"]):  # rares that only a visit read
+    for x in (r for r in sold.seen() if r["id"]):  # rares that only a visit read
         out.setdefault((x["id"], x["time"][:16]), x)
     done = [{"id": x["id"], "at": (at := prices.when(x["time"])), "div": sold.in_divines(x["price"], at, book), "account": accounts.of(x)} for x in out.values()]
     return sorted((x for x in done if x["div"] is not None), key=lambda x: x["at"])
@@ -71,18 +66,8 @@ def sales(book: prices.Book) -> list[dict]:
 
 def looks() -> dict[str, dict]:
     """{listing id: base, first time listed, last time seen} of the owner's own listings, from every search for them."""
-    file = folder() / "own-looks.json"
-    out = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
-    for clone in browsed.clones_near():
-        for f in sorted((clone / "trade" / "searches").glob("*own-listings*.tsv")):
-            for ln in f.read_text(encoding="utf-8").splitlines():
-                c = ln.split("\t")
-                if c[0] == "listed" and len(c) > 6:
-                    was = out.setdefault(c[3], {"base": c[6], "first": c[5], "seen": c[1]})
-                    was["first"], was["seen"] = min(was["first"], c[5]), max(was["seen"], c[1])
-    if out:
-        file.write_text(json.dumps(out, ensure_ascii=False, indent=0, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-    return out
+    browsed.collect_own()
+    return {r["id"]: {k: r[k] for k in ("base", "first", "seen")} for rows in sold.kept("own-listings").values() for r in rows}
 
 
 @lru_cache
@@ -175,21 +160,13 @@ def by_hour(items: list[dict]) -> dict:
     return {"rows": out, "differ": chi > SURE and min(rate * h for h in up) >= 5, "sales": sum(gone)}
 
 
-def mirror(before: list, offline: bool) -> list[list]:
-    """[[time, divines]] of the mirror, one price in STEP hours and the newest finished hour."""
-    have, end = {int(prices.when(t).timestamp()): p for t, p in before}, int(time.time()) // HOUR * HOUR
-    if not offline:
-        start = max((h for h in have if h % (STEP * HOUR) == 0), default=end - FIRST * HOUR) // (STEP * HOUR) * STEP * HOUR
-        want = [h for h in range(start, end, STEP * HOUR) if h not in have]
-        names = {k: x.get("name", "") for k, x in feed.base_items().items()}
-        for h in dict.fromkeys([*want, end - HOUR]):
-            got = feed.sold(json.loads(feed.get(feed.FEED + str(h)))["markets"], names, prices.LEAGUE).get(MIRROR)
-            if got:
-                have[h] = round(got[0] / got[1], 1)
-            time.sleep(0.4)
-    newest = max(have, default=0)
-    return [[stamp(datetime.fromtimestamp(h, timezone.utc)), p] for h, p in sorted(have.items())
-            if h > end - KEEP and (h % (STEP * HOUR) == 0 or h == newest)]
+def mirror(offline: bool) -> list[list]:
+    """[[time, divines]] of the mirror: one price in STEP hours since the league began, KEEP at most, and the newest finished hour."""
+    end = int(time.time()) // HOUR * HOUR
+    began = int(prices.when(prices.LEAGUE_STARTS.get(prices.LEAGUE) or stamp(datetime.fromtimestamp(end - 10 * 24 * HOUR, timezone.utc))).timestamp())
+    first = -(-max(began, end - KEEP) // (STEP * HOUR)) * STEP * HOUR
+    found = feed.sold_in([*range(first, end, STEP * HOUR), end - HOUR], prices.LEAGUE, not offline, MIRROR)
+    return [[stamp(datetime.fromtimestamp(h, timezone.utc)), round(got[MIRROR][0] / got[MIRROR][1], 1)] for h, got in sorted(found.items()) if MIRROR in got]
 
 
 def on_sale(book: prices.Book) -> dict:
@@ -202,12 +179,11 @@ def on_sale(book: prices.Book) -> dict:
 
 def write(offline: bool = False) -> dict:
     now, book, file = datetime.now(timezone.utc), prices.Book(), folder() / "money.json"
-    before = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
     done, trouble = sales(book), ""
     try:
-        line = mirror(before.get("mirror", []), offline)
+        line = mirror(offline)
     except (OSError, ValueError, KeyError) as e:   # the feed is away: the last prices still stand, with their time
-        line, trouble = before.get("mirror", []), f"mirror price not refreshed ({type(e).__name__})"
+        line, trouble = mirror(True), f"mirror price not refreshed ({type(e).__name__})"
     items = spans(looks(), done, now)
     out = {"made_at": stamp(now), "mirror": line, "sales": [[stamp(x["at"]), round(x["div"], 3), *([x["account"]] if x["account"] != accounts.MAIN else [])] for x in done],
            "on_sale": on_sale(book), "fast": fast(items), "hours": by_hour(items)}
