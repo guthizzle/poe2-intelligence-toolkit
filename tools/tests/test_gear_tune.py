@@ -99,7 +99,7 @@ class Parts(unittest.TestCase):
     def test_out_of_time_isnt_nothing_better(self):
         """A slow computer got through no round in its 15 seconds, and it said that nothing better was found (2026-12-30)."""
         for late, why in ((True, "Out of time"), (False, "Nothing better found")):
-            t = mock.Mock(late=late, done=[], uncounted=set(), open=set())
+            t = mock.Mock(late=late, done=[], uncounted=set(), ending=set(), open=set())
             t.aims.others.return_value, t.w.checks = [], 7
             with self.subTest(why), mock.patch.object(gear_tune, "Tune", return_value=t):
                 code, said = tune(BOW, "--loadout", "x")
@@ -116,6 +116,18 @@ class Parts(unittest.TestCase):
         self.assertEqual(sockets(rare.format("{enchant}{rune}+6% to all Elemental Resistances\n")), [], "a rune without its name is not an empty socket")
         self.assertEqual(sockets("Rarity: UNIQUE\nThrillsteel\nSpired Greathelm\nImplicits: 0"), ["None"])
         self.assertEqual(sockets("Rarity: MAGIC\nX\nCorsair Coat\nImplicits: 0"), [])
+
+
+class Ailments(unittest.TestCase):
+    def test_a_support_that_ends_the_shock_isnt_measured_with_the_shock_on(self):
+        """It took Elemental Focus for 14% more while the enemy stayed shocked in PoB, 36% of the damage (31 Dec 2026)."""
+        t = gear_tune.Tune.__new__(gear_tune.Tune)
+        t.groups, t.asked_for, t.aims = {1: ["Spark", "Controlled Destruction"]}, {(1, 2)}, gear_tune.aims.Aims()
+        t.a = mock.Mock(lineage=False, payoff=False, keep_gems=set())
+        for ailing, tried in (([], True), (["conditionEnemyShocked"], False)):
+            t.ailing = ailing
+            self.assertEqual(any("> Elemental Focus" in m.said for m in t.supports(1)), tried)
+        self.assertIn("Elemental Focus", t.ending)
 
 
 class Whole(unittest.TestCase):

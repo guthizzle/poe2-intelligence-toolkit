@@ -3,6 +3,7 @@
 
   python tools/pob_headless.py setup && python tools/tests/test_tree_search.py
 """
+import argparse
 import contextlib
 import io
 import math
@@ -565,6 +566,25 @@ class OnPob(unittest.TestCase):
             bare, on = pob.with_setting_and({var: True}, [[], [3688]])
             self.assertGreater(on["dps"], bare["dps"])
             self.assertAlmostEqual(pob.eval()["dps"], off, msg="the setting is off again afterwards")
+
+    def test_a_search_that_found_nothing_is_not_made_again(self):
+        """Nine searches of a two-set tree, 56 minutes, brought nothing (the owner's agents, 31 Dec 2026)."""
+        import runlog
+        said: list[str] = []
+        ask = lambda *more, minutes=1.0, build=self.build: tw.known_fruitless(build, argparse.Namespace(build=str(build), minutes=minutes, again="again" in more, keep=[m for m in more if m != "again"], ehp_weight=0.1, write=None))  # noqa: E731
+        with mock.patch.object(runlog, "on", return_value=True), mock.patch.object(runlog, "saw", side_effect=lambda what, x: said.append(x)), \
+                mock.patch.object(runlog, "seen", side_effect=lambda job: {"no gain": said}), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(ask("passive: A"))
+            runlog.no_gain(*tw.search_key(self.build, argparse.Namespace(keep=["passive: A"], ehp_weight=0.1)), 1.0, "+0.0")
+            self.assertTrue(ask("passive: A"))
+            self.assertTrue(ask("passive: A", "passive: B"), "more to keep can only find less")
+            self.assertFalse(ask("passive: B"))
+            self.assertFalse(ask("passive: A", minutes=5))
+            self.assertFalse(ask("passive: A", "again"))
+            other = Path(self.dir.name) / "other gear.xml"
+            other.write_text(MADE_UP.replace('level="19"', 'level="20"', 1), encoding="utf-8")
+            self.assertFalse(ask("passive: A", build=other))
+        self.assertIn("NOT SEARCHED AGAIN, 0 trees measured", out.getvalue())
 
     def test_what_switches_a_setting_on_is_looked_up(self):
         said = ts.what_does_it("Is the enemy Surrounded?") or ts.what_does_it("Are you Surrounded?")
