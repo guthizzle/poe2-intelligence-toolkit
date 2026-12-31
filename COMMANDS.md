@@ -122,6 +122,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `boss_kills.py`: shows the real damage you did to each boss, read off the screen while you play, and how far it is from Path of Building
 - `outcomes.py`: what we told you beside what really happened: damage against your boss fights, prices against your sales, crafts, in-game tests, and what nobody has tested yet
 - `rolls.py`: counts what your own orbs landed and compares it with the community weights; rolls write themselves down while you craft, once `browsed.py at-sign-in on` was given
+- `crafts.py`: shows your real crafts step by step, from buying the base to selling the item, with time, cost, profit and what we had said; it puts them together by itself from what the screen reader saved
 - `situations.py`: damage and life standing still, moving and from 5 metres away
 - `blind_pick.py`: lets somebody pick between versions without knowing who made which, and counts who wins
 - `build_feel.py`: how many buttons it presses while mapping

@@ -138,7 +138,7 @@ CREATE TABLE "known_roll" (
   "id" TEXT PRIMARY KEY
 );
 
--- A real try at a craft, from craft_try.
+-- A real try at a craft, from craft_try and craft_roll.
 CREATE TABLE "known_try" (
   "id" TEXT PRIMARY KEY
 );
@@ -521,10 +521,12 @@ CREATE TABLE "bone_pick" (
 );
 CREATE INDEX "bone_pick_reveal" ON "bone_pick" ("reveal_id");
 
--- One use of an orb on an item, read off the screen while the owner crafts (tools/roll_reader.py); tools/rolls.py counts them.
--- `sure` is yes when the item level, every line before and after, and the orb are known: only those count. `currency_how` is seen, or worked out from
--- the last such orb looked at. `side` is filled when only one side was open. `unread` holds lines no modifier explained.
--- `attempt_id` is for the planned craft a roll belongs to, empty until crafts are planned that way.
+-- One step of a craft, read off the screen while the owner crafts (tools/roll_reader.py). tools/crafts.py puts them together to whole crafts, tools/rolls.py counts the orbs' rolls.
+-- `step`: transmute, augment, regal, alchemy, exalt, chaos (one line for another, also by an essence or alloy), annul, bone, reveal, reforge (a forgemark became a modifier), values, corrupt or lock (Hinekora's Lock).
+-- `before` and `after`: every line of the item. `sure` is yes when the item level, every line, and the orb are known and it was one use: only those count. `uses`: how many of the currency
+-- went into the row, `uses_how`: counted off its stack, or at least so many. `currency_how` is
+-- seen, or worked out from the last material looked at. `side` is filled when only one side was open. `unread` holds lines no modifier explained.
+-- `attempt_id` is the same in every step of one item's craft; the row of craft_try with that id, if there is one, says what it earned.
 CREATE TABLE "craft_roll" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
@@ -535,6 +537,8 @@ CREATE TABLE "craft_roll" (
   "rarity_before" TEXT,
   "currency" TEXT,
   "currency_how" TEXT,
+  "uses" INTEGER,
+  "uses_how" TEXT,
   "side" TEXT,
   "rarity_after" TEXT,
   "sure" TEXT,
@@ -542,6 +546,10 @@ CREATE TABLE "craft_roll" (
   "unread" TEXT,
   "attempt_id" TEXT REFERENCES known_try(id) DEFERRABLE INITIALLY DEFERRED,
   "game_version" TEXT,
+  "step" TEXT,
+  "item_name" TEXT,
+  "before" TEXT,
+  "after" TEXT,
   "base_id" TEXT REFERENCES known_base(id),
   "currency_name" TEXT REFERENCES known_item(id),
   PRIMARY KEY ("save", "line"),
@@ -563,7 +571,7 @@ CREATE TABLE "craft_roll_mod" (
 );
 CREATE INDEX "craft_roll_mod_roll" ON "craft_roll_mod" ("roll_id");
 
--- Omens looked at just before a roll. The screen doesn't show whether one was switched on.
+-- Omens used up by a step, from the game's own log. Before 30 December 2026: omens only looked at just before it.
 CREATE TABLE "craft_roll_omen" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,

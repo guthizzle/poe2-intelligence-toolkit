@@ -3,7 +3,7 @@
 
   python tools/outcomes.py                              how far off we were, by kind and stage
   python tools/outcomes.py builds|prices|crafts|rules   one part, each case with its id
-  python tools/outcomes.py plays <character> <build id> --why "..."    which build a character plays, where the class alone doesn't say it
+  python tools/outcomes.py plays <character> <build id> --why "..."    which build a character plays, where the class alone doesn't say it; `none`: one we made no plan for
   python tools/outcomes.py misses                       files a tool gap for every part that keeps missing (`my_listings.py check` runs it)
 
 Nothing is typed in: fights come from boss_kills.py, prices of a sale's own day from price_error.py, said and sold craft prices from the crafts, tests from
@@ -29,7 +29,9 @@ STEP = 20                           # levels in one stage of a build
 NEAR = 8                            # how many levels a promise may lie from the fight when no two of them lie around it
 FIGHTS, HITS, SALES, CRAFTS = 5, (0.75, 1.33), 8, 5    # fights before a stage counts as missing, and between which shares it doesn't; sales and crafts likewise
 MISS = 2                            # the usual factor a price may be off (the owner, 2026-12-25: about twice off isn't good enough)
+FOLLOWED = 365                      # days back that whole crafts are looked at
 PLAYED = ("playing", "picked")
+NONE = "none"                       # what `plays` takes for a character on a build of the owner's own, which we promised nothing for
 
 
 def asked(query: str, args: tuple = ()) -> list[dict]:
@@ -50,7 +52,7 @@ def folder(path: str) -> str:
 
 
 def players() -> tuple[dict[str, str], list[dict]]:
-    """({character: the build named by hand}, every status a build with a file ever had, oldest first, with its class and folder)."""
+    """({character: the build named by hand, None for one of the owner's own}, every status a build with a file ever had, oldest first, with its class and folder)."""
     named = {r["character"]: r["build"] for r in asked("select character, build from build_player order by at")}
     where = {r["id"]: folder(r["path"]) for r in asked("select b.id, f.path from build b join build_file f on f.save = b.save and f.line = b.line order by b.at")}
     return named, [{**r, "folder": where[r["build"]], "class": where[r["build"]].split("/")[1]} for r in asked("select build, status, at from build_status order by at") if r["build"] in where]
@@ -112,7 +114,9 @@ def fights() -> tuple[list[dict], Counter]:
             why["character unknown"] += 1
         else:
             build, sure = plays(f, named, states, classes)
-            if not build:
+            if f["character"] in named and not named[f["character"]]:
+                why["a build of the owner's own, which we promised nothing for"] += 1
+            elif not build:
                 why[f"no build known for {f['character']}: outcomes.py plays"] += 1
             elif not (said := promised(checks[build], f["at"], level)):
                 why[f"no final check of {build.rpartition('/')[2]} from before the fight covers its level"] += 1
@@ -142,7 +146,7 @@ def sales() -> list[dict]:
     import price_error
     import price_told
     import prices
-    rows = price_error.told(price_error.cases(prices.Book())[0], price_told.rows(), Counter())
+    rows = price_error.told(price_error.cases(prices.Book(), lines=False)[0], price_told.rows(), Counter())
     return [{"id": r["id"], "at": f"{r['at']:%Y-%m-%dT%H:%MZ}", "kind": r["kind"], "base": r["item"].get("base", ""), "said": r["sells"], "sold": r["sold"], "least": r["how"] == "least", "share": r["sold"] / r["sells"]}
             for r in rows if r["sold"] and r["sells"] and not r["past"]]
 
@@ -156,8 +160,9 @@ def by_kind(rows: list[dict]) -> list[dict]:
 
 
 def crafts() -> list[dict]:
-    """Each craft: what we said its results sell for against the sale, and whole tries saved with craft.py tried."""
+    """Each craft: what we said its results sell for against the sale, and whole crafts: those the screen reader followed to the sale (crafts.py), and those saved with craft.py tried."""
     import craft
+    import crafts as real
     import money
     import prices
     sold = {x["id"]: x for x in money.sales(prices.Book())}
@@ -165,9 +170,11 @@ def crafts() -> list[dict]:
     for r in {r["id"]: r for r in asked("select id, craft, at, list_div from craft_said order by at")}.values():
         if r["id"] in sold and (r["list_div"] or 0) >= 1:
             out[r["craft"]].append({"id": r["id"], "at": f"{sold[r['id']]['at']:%Y-%m-%dT%H:%MZ}", "said": r["list_div"], "got": sold[r["id"]]["div"], "what": "an end's price"})
-    for t in craft.tries():
+    tries = {t["id"]: t for t in craft.tries()} | {c["craft"]: {"id": c["craft"], "craft": c["plan"]["craft"], "at": f"{real.when(c['sold']['at']):%Y-%m-%dT%H:%MZ}", "brought": c["sold"]["div"], "said_brings": c["plan"]["brings"],
+                                                              "spent": c["cost"], "said_spent": c["plan"]["spent"]} for c in real.crafts(FOLLOWED) if c["plan"] and not c["lacks"]}
+    for t in tries.values():
         if t["brought"] and t["said_brings"]:
-            out[t["craft"]].append({"id": t["id"], "at": t["at"], "said": t["said_brings"], "got": t["brought"], "what": "a whole try"})
+            out[t["craft"]].append({"id": t["id"], "at": t["at"], "said": t["said_brings"], "got": t["brought"], "what": "a whole craft", "said_spent": t["said_spent"], "spent": t["spent"]})
     return by_craft(out)
 
 
@@ -201,6 +208,10 @@ def damage_lines(rows: list[dict]) -> list[str]:
 def price_lines(rows: list[dict]) -> list[str]:
     return [f"{k['kind']}: sold for {share(k['share'])} what we said that day in the middle, usually {k['miss']:.2f} times off ({k['n']} sales, {k['least']} of them gone within two hours)"
             + ("" if k["n"] >= SALES else ", too few to go by") for k in by_kind(rows)]
+
+
+def costs(case: dict) -> str:
+    return f"; cost {case['spent']:.1f}, said {case['said_spent']:.1f}" if case.get("spent") and case.get("said_spent") else ""
 
 
 def craft_lines(rows: list[dict]) -> list[str]:
@@ -296,7 +307,7 @@ def cmd_show(a) -> int:
         print("CRAFTS, what we said the result sells for against the sale")
         print("\n".join(f"  {ln}" for ln in craft_lines(rows)) or "  none sold yet")
         for c in rows if part else []:
-            print("\n".join(f"    {c['craft']}, {x['what']}: said {x['said']:.1f}, got {x['got']:.1f} div" for x in c["cases"]))
+            print("\n".join(f"    {c['craft']}, {x['what']}: said {x['said']:.1f}, got {x['got']:.1f} div{costs(x)}" for x in c["cases"]))
     if part in ("", "rules"):
         done, open_ = tested(), untested()
         print(f"IN-GAME TESTS: {len(done)} results saved; {len(open_)} things the builds still in the running rest on are untested")
@@ -310,11 +321,11 @@ def cmd_show(a) -> int:
 
 
 def cmd_plays(a) -> int:
-    now, known = datetime.now(timezone.utc), asked("select b.name from build b join build_file f on f.save = b.save and f.line = b.line where b.id = ? order by b.at desc", (a.build,))
+    now, known = datetime.now(timezone.utc), [{"name": "a build we made no plan for"}] if a.build == NONE else asked("select b.name from build b join build_file f on f.save = b.save and f.line = b.line where b.id = ? order by b.at desc", (a.build,))
     if not known:
         raise SystemExit(f"no build with a file has the id {a.build!r}: python tools/builds.py list --status all")
-    records.add("build-players", {"id": f"PL-{now:%Y%m%dT%H%M%S}", "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "character": a.character, "build": a.build, "why": a.why})
-    print(f"{a.character} plays {known[0]['name']}: all its boss fights count for that build")
+    records.add("build-players", {"id": f"PL-{now:%Y%m%dT%H%M%S}", "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "character": a.character, "build": "" if a.build == NONE else a.build, "why": a.why})
+    print(f"{a.character} plays {known[0]['name']}: " + ("its boss fights are left out" if a.build == NONE else "all its boss fights count for that build"))
     return 0
 
 
