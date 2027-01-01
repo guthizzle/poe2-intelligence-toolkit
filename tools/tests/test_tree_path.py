@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests what tree_path.py reads from the pinned tree: an alternate ascendancy's passives, and what a radius jewel reaches. Needs no PoB process."""
+import copy
 import sys
 import unittest
 from pathlib import Path
@@ -34,6 +35,40 @@ class JewelReach(unittest.TestCase):
 
     def test_the_radius_is_the_one_the_jewel_says(self):
         self.assertEqual([len(tp.in_radius(SQUARE, 1, r)) for r in tp.RADIUS], [2, 3, 3, 4])
+
+
+class SocketCounts(unittest.TestCase):
+    def setUp(self):
+        self.tree = copy.deepcopy(SQUARE)
+        n = self.tree["nodes"]
+        self.tree["groups"] |= {8: {"x": 700, "y": 0}, 9: {"x": 800, "y": 0}, 10: {"x": 500, "y": 0}, 11: {"x": 600 + 1300, "y": 0}}
+        n[8] = {"name": "Lonely Gift", "group": 8, "isNotable": True, "connections": []}                      # only an anoint gives it
+        n[9] = {"name": "Unseen", "group": 9, "isNotable": True, "connections": [{"id": 4}], "unlockConstraint": {"nodes": [tp.UNSEEN_PATH]}}
+        n[10] = {"name": "Attribute", "group": 10, "isAttribute": True, "connections": [{"id": 3}]}
+        n[11] = {"name": "Linked from afar", "group": 11, "isNotable": True, "connections": []}               # the link stands under the other end
+        n[5]["connections"].append({"id": 11})
+
+    def counted(self, **how):
+        row, = tp.socket_counts(self.tree, **how)
+        return row["notables"], row["small"]
+
+    def test_both_counts_and_whom_they_are_for(self):
+        self.assertEqual(self.counted(), (["Far Thought"], 2), "no attribute passive, no anoint, nothing of the Oracle's")
+        self.assertEqual(self.counted(oracle=True), (["Far Thought", "Unseen"], 2))
+        self.assertEqual(tp.socket_counts(self.tree)[0]["anoint"], ["Lonely Gift"])
+
+    def test_a_passive_whose_link_stands_under_the_other_end_counts(self):
+        """A fifth of the notables around the sockets were left out for that until 2027-01-01."""
+        self.assertEqual(self.counted(radius="small", wider=True)[0], ["Far Thought"])
+        self.assertEqual(self.counted(radius="large", wider=True)[0], ["Far Thought", "Linked from afar"])
+
+    def test_an_anointed_passive_is_in_the_radius(self):
+        self.assertNotIn(8, tp.in_radius(self.tree, 3))
+        self.assertIn(8, tp.in_radius(self.tree, 3, at=tp.field(self.tree, {8})))
+
+    def test_around_a_keystone(self):
+        row, = tp.socket_counts(self.tree, "very large", keystones=True)
+        self.assertEqual((row["name"], row["notables"]), ("Vaal Pact", ["Lone Thought"]))
 
 
 class WholeClusters(unittest.TestCase):

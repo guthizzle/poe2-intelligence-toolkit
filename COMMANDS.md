@@ -105,8 +105,9 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `owned_better.py`: gear you own that clearly beats what a loadout wears
 - `stonefist.py`: what gloves turn into on a Martial Artist, and what the build does with them
 - `unique_jewels.py`: every unique jewel on a build, with the lines that do most, in a jewel's place or a new socket, and whether such a copy is for sale
+- `time_lost.py`: Time-Lost jewels on a build: the best sockets, sizes and modifiers, or one real jewel tried in every socket
 - `small_passives.py`: what small passives give on their own per point, beside the best whole clusters
-- `tree_path.py`: how many points a tree change costs, and what a radius jewel reaches in every socket
+- `tree_path.py`: how many points a tree change costs, and what a radius jewel reaches in every socket; without a build also the notables and small passives around every socket or keystone, for anybody or an Oracle
 - `tree_picture.py`: draws a tree, or all stages of a build in one picture, each in its own colour
 - `try_out.py`: compares your own ideas side by side, or makes one change (another base, a support) in every loadout
 - `mana_fix.py`: fixes a build that runs out of mana

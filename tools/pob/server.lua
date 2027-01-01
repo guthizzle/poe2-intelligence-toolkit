@@ -9,6 +9,7 @@
 --   {"cmd":"item_text","unique":"<name>"} or {...,"base":"<name>","mods":[..],"runes":[..]} -> the item's text (no build needed)
 --   {"cmd":"text"}                             -> the loaded build as the text PoB would save
 --   {"cmd":"loadouts"}                         -> names of the file's loadouts
+--   {"cmd":"radius_mods"}                      -> every modifier a Time-Lost jewel can have by id, with "Small/Notable Passive Skills in Radius also grant" before it
 --   {"cmd":"weapon_damage","raw":...}         -> a weapon's damage by type and attacks a second, as the item shows them
 --   {"cmd":"view"}                             -> the loadout as PoB shows it: item tooltips, gems, passives, damage sources
 --   {"cmd":"skill_use"}                        -> weapon sets each group is ticked for, damage part each skill counts, who can't break Armour
@@ -2143,6 +2144,20 @@ local function item_text(c)
 	return { ok = true, raw = item:BuildRaw(), unread = unread }
 end
 
+local function radius_mods()
+	local found = {}
+	for _, key in ipairs({ "Jewel", "Desecrated" }) do
+		for id, mod in pairs(data.itemMods[key]) do
+			if id:find("JewelRadius") or id:find("RadiusJewel") then
+				local lines = {}
+				for i, line in ipairs(mod) do lines[i] = line end
+				found[id] = table.concat(lines, "\n")
+			end
+		end
+	end
+	return { ok = true, mods = found }
+end
+
 -- The item text c.raw with these runes in its sockets instead, uniques too: what each gives is worked out as PoB does it for that item.
 local function socket_item(c)
 	local item = new("Item"):Item(c.raw)
@@ -2398,6 +2413,8 @@ for line in io.lines() do
 			out({ ok = true })
 		elseif c.cmd == "item_text" then
 			out(item_text(c))
+		elseif c.cmd == "radius_mods" then
+			out(radius_mods())
 		elseif c.cmd == "read_item" then
 			out(read_item(c.raw))
 		elseif c.cmd == "weapon_damage" then

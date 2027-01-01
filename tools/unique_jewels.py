@@ -209,9 +209,10 @@ def rooms(pob, view: dict, was: dict, need: dict, run: Callable, level: int) -> 
 
 def around(name: str, raw: str, places: list[list[str]], r: Room, view: dict, was: dict, need: dict, run: Callable) -> list[Copy]:
     """The best copies of a jewel that gives the passives around it more, in this socket. PoB can't swap one, so what those passives get together stands on a jewel without a radius."""
-    nodes, size = tree_path.load_tree(), re.search(r"^Radius: (.+)$", raw, re.M)[1]
+    tree, size = tree_path.load_all(), re.search(r"^Radius: (.+)$", raw, re.M)[1]
+    nodes = tree["nodes"]
     taken = ({n["id"] for n in view["nodes"]} | set(r.add)) - set(r.remove)
-    near = [tree_path.kind(nodes[i]) for i in tree_path.in_radius(tree_path.load_all(), int(r.slot[6:]), size) if i in taken]
+    near = [tree_path.kind(nodes[i]) for i in tree_path.in_radius(tree, int(r.slot[6:]), size, at=tree_path.field(tree, taken)) if i in taken]
     of, sums = {"Notable": near.count("notable"), "Small": near.count("small")}, {}
 
     def summed(x: str) -> str | None:
