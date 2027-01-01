@@ -5,14 +5,17 @@
   python tools/review_causes.py failed <kind> "<what was reviewed>" --review <round or file> --found "<bug|source> | <same: id, or new: id> | <the cause>" ...
       for a review that no other tool saves (the recorder's rounds, a page, a library page). last_read.py save and craft.py review do this by themselves
   python tools/review_causes.py ready <kind> ["<what is to be reviewed>"]      whether the next review may start. Exit code 1 when a cause holds it up
-  python tools/review_causes.py mend <id> --what "<what was changed at the source>" --proof "<tool and words, {} where the failed one goes>" --gone|--caught "<words>" [--without "<review>=<why>"]
+  python tools/review_causes.py mend <id> [--kind <kind>] --what "<what was changed at the source>" --proof "<tool and words, {} where the failed one goes>" --gone|--caught "<words>" [--without "<review>=<why>"]
   python tools/review_causes.py mend <id> --what "..." --reader <fresh agent> --saw "<review>=<what they saw there now>" ...
+
+An answer on the way (something to add, choose, buy) and a draft's idea are kinds of their own beside the build: a fail on one never holds up the others, whose checks it says nothing about. A cause keeps one name in
+all three, and a mend counts only for the kinds it was shown on: a check that runs on builds alone has mended no answer.
 
 Two sorts. A `bug` has no deeper cause and takes a couple of lines: fix it with its test, and it holds up nothing. `source` is how the thing is made: a rule, a plan, a design, a missing check. It is fixed
 where it comes from, and holds up the next review of that work until `mend` shows it. A bug that a later review names again counts as `source`. Whatever came back holds up EVERY review of its kind, as
 the next one would only name it again.
 mend runs the proof on every earlier failure, not only the newest one: --gone "<words>": made anew, none of them prints these words; --caught "<words>|<or these>": a check prints them for each, so that no reader is needed for it
-again. {} is the failed build as its reader had it, the craft's name, whose newest run is taken, or the round's name; {reply} the reply's text, {asked} what was asked. No command can see it? Then a fresh agent looks at each of them as they are now.
+again, and last_read.py has to run that check for that kind of work. {} is the failed build as its reader had it, the craft's name, whose newest run is taken, or the round's name; {reply} the reply's text, {asked} what was asked. No command can see it? Then a fresh agent looks at each of them as they are now.
 The reader names the cause, not the maker: they get the known ones after their verdict. Rows of the table review_cause, in the private folder. Stdlib only.
 """
 from __future__ import annotations
@@ -33,7 +36,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
 import records  # noqa: E402
 
-KINDS = ("build", "craft", "craft-page", "craft-use", "page", "recorder", "library")
+KINDS = ("build", "answer", "concept", "craft", "craft-page", "craft-use", "page", "recorder", "library")
+OF = {"answer": "build", "concept": "build"}         # they share their causes' names with builds, for a reader to recognise, but not what holds them up: each goes through other checks
+READ_AS = {"interim": "answer", "concept": "concept"}    # a last read's kind, by the kind of work its causes belong to
 SHARED = ("craft-page", "craft-use", "recorder")     # one thing serves every review of these, so a cause at the source is in the next one too, whatever it is about
 SORTS = ("bug", "source")
 NAME = re.compile(r"[a-z][a-z0-9-]{3,39}$")
@@ -86,9 +91,21 @@ def now() -> str:
     return f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%fZ}"
 
 
-def causes(kind: str | None = None) -> dict[str, Cause]:
+def rows_of(kind: str | None) -> list[dict]:
+    """What was named in this kind of work, and the mends shown on it. None: in every kind."""
     with records.ONE_AT_A_TIME:
-        rows = sorted((r for r in records.rows("review-causes") if kind in (None, r["kind"])), key=lambda r: r["at"])
+        rows = sorted(records.rows("review-causes"), key=lambda r: r["at"])
+        reads = {r["id"]: READ_AS.get(r["kind"], "build") for r in records.kept("last-reads")} if any(r["kind"] in OF or r["kind"] == "build" for r in rows) else {}
+    mine = [(r, reads.get(r.get("review") or "", r["kind"]) if r["kind"] == "build" else r["kind"]) for r in rows]
+    if kind is None:
+        return rows
+    here = {(r["cause"], thing(r["review"])) for r, k in mine if k == kind and r["event"] != "mended"}
+    return [r for r, k in mine if (k == kind if r["event"] != "mended" else r["kind"] == kind and kind not in {"build", *OF}
+                                   or OF.get(r["kind"], r["kind"]) == OF.get(kind, kind) and any(c == r["cause"] and seen in (r.get("proof") or "") for c, seen in here))]
+
+
+def causes(kind: str | None = None) -> dict[str, Cause]:
+    rows = rows_of(kind)
     by: dict[str, list[dict]] = {}
     for r in rows:
         by.setdefault(r["cause"], []).append(r)
@@ -96,13 +113,13 @@ def causes(kind: str | None = None) -> dict[str, Cause]:
     for name, mine in by.items():
         kept = {r["review"] for r in mine if r["event"] == "kept"} if len({r["review"] for r in mine if r["event"] == "seen"}) == 1 else set()    # left as it is with a reason the owner reads: once, not when it came back
         seen, mends = [r for r in mine if r["event"] == "seen" and r["review"] not in kept], [r for r in mine if r["event"] == "mended"]
-        out[name] = Cause(name, mine[0]["kind"], mine[0]["said"], seen, [r for r in seen if not mends or r["at"] > mends[-1]["at"]], mends[-1] if mends else None)
+        out[name] = Cause(name, kind or mine[0]["kind"], mine[0]["said"], seen, [r for r in seen if not mends or r["at"] > mends[-1]["at"]], mends[-1] if mends else None)
     return out
 
 
 def known_text(kind: str) -> str:
     """What a reader gets after the verdict, to say which of their causes was named before."""
-    rows = [f"- {c.id}: {c.said}" for c in causes(kind).values()]
+    rows = [f"- {c.id}: {c.said}" for c in causes().values() if OF.get(c.kind, c.kind) == OF.get(kind, kind)]
     return "\n".join(["# Causes that earlier reviews named", "They are no hint: what you don't see here yourself is not a finding. Say for each of your own causes which one it is, or give a new one a name.", "", *(rows or ["None yet."])]) + "\n"
 
 
@@ -125,8 +142,9 @@ def sorted_found(kind: str, text: str) -> tuple[str, str, str]:
     if not sort or not how:
         raise SystemExit(f"each cause ends with | {FORM}: {text!r}. Ask the reader who found it; what is known: python tools/review_causes.py list {kind} --all")
     known = causes()
-    if how == "same" and (name not in known or known[name].kind != kind):
-        raise SystemExit(f"no cause of a {kind} is called {name!r}: {', '.join(c.id for c in known.values() if c.kind == kind) or 'none yet, so it is new: <id>'}")
+    alike = [c.id for c in known.values() if OF.get(c.kind, c.kind) == OF.get(kind, kind)]
+    if how == "same" and name not in alike:
+        raise SystemExit(f"no cause of a {kind} is called {name!r}: {', '.join(alike) or 'none yet, so it is new: <id>'}")
     if how == "new" and (name in known or not NAME.match(name)):
         raise SystemExit(f"{name!r} is known already: say same: {name}" if name in known else f"{name!r} isn't an id: two to four words in small letters with - between them")
     said = " | ".join(x for x in parts if x.lower() != sort and not re.match(r"(same|new):", x, re.I))
@@ -139,11 +157,12 @@ def saw(kind: str, subject: str, review: str, found: list[tuple[str, str, str]],
     """Saves what one failed review named. Returns what to do about it."""
     for sort, name, said in found:
         records.save("review-causes", {"id": secrets.token_hex(5), "at": now(), "job_id": job, "kind": kind, "cause": name, "event": "seen", "sort": sort, "said": said, "subject": subject, "review": review, "reader": reader})
-    have = causes(kind)
+    have, all_ = causes(kind), causes()
     mine = [have[n] for n in dict.fromkeys(n for _, n, _ in found)]
     out = [f"CAME BACK, {c.id}: also in {', '.join(dict.fromkeys(r['review'] for r in c.seen if r['review'] != review))}" + (f". Mended on {c.mended['at'][:10]}, and it didn't hold: {c.mended['said']}" if c.mended else "")
-           + f". No {kind} is reviewed until it is mended at its source" for c in mine if c.back]
+           + (f". No {kind} is reviewed until it is mended at its source" if kind not in OF else ". This work is read again when it is mended at its source; builds aren't held up by it") for c in mine if c.back]
     out += [f"AT THE SOURCE, {c.id}: fix what made it, not this example. This work is reviewed again when review_causes.py mend shows it" for c in mine if c.open and not c.back]
+    out += [f"MENDED ELSEWHERE ONLY, {c.id}: {all_[c.id].mended['said']}. That was never shown on a kind {c.kind}: make the same check run here" for c in mine if c.open and not c.mended and all_[c.id].mended]
     out += [f"a bug, {c.id}: fix it with its test" for c in mine if not c.open]
     return "\n".join(out)
 
@@ -245,18 +264,22 @@ def proved(c: Cause, a) -> str:
         texts = {r: run_on(a.proof, r, Path(d)) for r in todo}
     if wrong := [r for r, t in texts.items() if any(w in t for w in words.split("|")) == bool(a.gone)]:
         raise SystemExit(f"Not mended. {'It is still there' if a.gone else 'The check misses it'} in {', '.join(wrong)}")
+    if a.caught and "last_read.py again" not in a.proof:     # a check that no gate runs for that kind of work catches nothing there: two causes came back that way on 2027-01-01
+        with tempfile.TemporaryDirectory() as d:
+            if loose := [r for r in todo if r.startswith("LR-") and not any(w in run_on(f"last_read.py again {r}", r, Path(d)) for w in words.split("|"))]:
+                raise SystemExit(f"Not mended. The check finds it, but nobody runs it before such a thing goes to a reader: last_read.py again {loose[0]} doesn't say so. Put the check in last_read.py (in_words, in_file) for that kind: {', '.join(loose)}")
     return f"{a.proof} {'no longer prints' if a.gone else 'prints'} \"{words}\" for {', '.join(todo)}" + "".join(f"; not looked at: {k} ({v})" for k, v in without.items())
 
 
 # --- commands ------------------------------------------------------------------------
 def cmd_mend(a) -> int:
-    c = causes().get(a.id)
+    c = causes(a.kind).get(a.id)
     if not c:
         raise SystemExit(f"no cause is called {a.id!r}: python tools/review_causes.py list --all")
     if len(a.what.split()) < 6:
         raise SystemExit("--what: say in a sentence what was changed where it comes from")
     how = proved(c, a)
-    records.save("review-causes", {"id": secrets.token_hex(5), "at": now(), "job_id": job_id(), "kind": c.kind, "cause": c.id, "event": "mended", "said": a.what, "proof": how, "reader": a.reader})
+    records.save("review-causes", {"id": secrets.token_hex(5), "at": now(), "job_id": job_id(), "kind": OF.get(c.kind, c.kind), "cause": c.id, "event": "mended", "said": a.what, "proof": how, "reader": a.reader})
     print(f"{c.id} is mended: {how}")
     return 0
 
@@ -283,6 +306,7 @@ def main() -> int:
     x.add_argument("subject", nargs="?", default="")
     x = sub.add_parser("mend")
     x.add_argument("id")
+    x.add_argument("--kind", choices=KINDS, help="only the failures of this kind of work; the others stay as they are")
     x.add_argument("--what", required=True)
     x.add_argument("--proof", default="")
     x.add_argument("--gone", default="")
@@ -300,7 +324,7 @@ def main() -> int:
         why = gate(a.kind, a.subject, job_id())
         print(why or "Nothing holds it up.")
         return bool(why)
-    rows = [c for c in causes(a.kind).values() if a.all or c.open]
+    rows = [c for k in ([a.kind] if a.kind else KINDS) for c in causes(k).values() if c.seen and (a.all or c.open)]
     print("\n".join(f"{c.kind}:{told(c)[1:]}" for c in rows) or ("Nothing was named yet." if a.all else "No cause holds up a review."))
     return 0
 

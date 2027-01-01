@@ -16,6 +16,7 @@
   python tools/last_read.py answer <id> <objection's number> --why "..."        keeps something the reader objected to. The receipt says so to the owner
   python tools/last_read.py brief <build|craft|page|library>     what EVERY reviewer of such a thing gets first, whoever asks them: the big things before the small ones
   python tools/last_read.py show [<id>]
+  python tools/last_read.py again <id>                          what pack would refuse that earlier one for today; a cause counts as caught only when it stands here
 
 pack waits until the standing rules are met: every open fault and every open warning of a standing rule (review_checks.STANDING) is mended or has its reason, the in-game file beside the build is shown, and the reply
 or the notes answer everything the request names. Two minutes of a tool, not a reader's round.
@@ -49,6 +50,7 @@ import shared_records  # noqa: E402
 
 KINDS = ("build", "craft", "interim", "concept")
 OF = {"interim": "build", "concept": "build"}      # whose rules hold for it
+CAUSES = {**{k: k for k in KINDS}, **review_causes.READ_AS}      # where its causes are kept: a fail on an answer holds up no build
 NUMBERS = {"dps": "Full DPS", "ehp": "effective life", "life": "life", "es": "Energy Shield", "armour": "armour", "evasion": "evasion", "fire_res": "fire resistance", "cold_res": "cold resistance",
            "lightning_res": "lightning resistance", "chaos_res": "chaos resistance", "rarity": "item rarity", "move": "movement speed (times normal)", "mana": "mana", "spirit": "Spirit"}
 COLOUR = re.compile(r"\^(?:x[0-9A-Fa-f]{6}|\d)")
@@ -230,6 +232,35 @@ def cmd_brief(a) -> int:
     return 0
 
 
+def in_words(kind: str, asked: str, message: str, names: list[str], notes: str) -> list[tuple[str, str]]:
+    """What the reply of such a thing may not go to a reader with: (the check, what to do)."""
+    out = message_check.judge(message, OF.get(kind, kind), names)
+    if silent := message_check.unanswered(asked, message, notes):
+        out.append(("unanswered", f"the request names {', '.join(silent)}, and neither the reply nor the notes say a word about it. Say for each whether it is in, what it would replace, and what it changes in damage and effective life"))
+    if kind == "interim":
+        out += message_check.answer(asked, message, notes)
+    if kind == "build":
+        out += [("left-out", x) for x in message_check.left_out(message, notes)] + [("best-case", message_check.BEST_CASE)] * message_check.best_case(message)
+    return out
+
+
+def in_file(file: Path) -> str:
+    """What is open in a finished build's file, or nothing."""
+    import build_check
+    return build_check.told(open_) if (open_ := build_check.unsettled(file)) else ""
+
+
+def cmd_again(a) -> int:
+    """What pack would refuse this earlier read for today: a mend has to show up here, or it never reaches the next one of its kind."""
+    r, folder = one(a.id), paths.private("last-reads", a.id)
+    had = [folder / x["name"] for x in r["shown"] if x["name"].endswith(".xml") and (folder / x["name"]).is_file()]
+    notes = "\n".join(ET.parse(f).getroot().findtext("Notes") or "" for f in had)
+    said = [f"{name}: {what}" for name, what in in_words(r["kind"], r["asked"], r["message"], [x["name"] for x in r["shown"]], notes)]
+    said += [x for f in had[:1] if r["kind"] == "build" and (x := in_file(f))]
+    print("\n".join(said) or "pack would take it as it was.")
+    return 0
+
+
 def cmd_pack(a) -> int:
     import jobs
 
@@ -250,26 +281,18 @@ def cmd_pack(a) -> int:
     if len({f.name for f in shown}) < len(shown):
         raise SystemExit("two files have the same name: the reader couldn't tell them apart")
     fine = reasoned(a.fine)
-    if bad := [x for x in message_check.judge(message, OF.get(a.kind, a.kind), [f.name for f in shown]) if x[0] not in fine]:
-        raise SystemExit("Not packed. Change the reply first:\n  " + "\n  ".join(f"{name}: {what}" for name, what in bad) + '\nOr, when it is right as it is: --fine <check>="<why>"')
     notes = "\n".join(ET.parse(f).getroot().findtext("Notes") or "" for f in shown if f.suffix.lower() == ".xml")
-    if "unanswered" not in fine and (silent := message_check.unanswered(asked, message, notes)):
-        raise SystemExit(f"Not packed: the request names {', '.join(silent)}, and neither the reply nor the notes say a word about it. Say for each whether it is in, what it would replace, and what it changes in damage and "
-                         "effective life.\nNot meant as an item? --fine unanswered=\"<why>\"")
-    if a.kind == "build" and "left-out" not in fine and (gone := message_check.left_out(message, notes)):
-        raise SystemExit(f"Not packed: every reader of a finished build asks for {'; '.join(gone)}. Say it, or --fine left-out=\"<why this reply needs none>\"")
-    if a.kind == "build" and "best-case" not in fine and message_check.best_case(message):
-        raise SystemExit(f"Not packed: {message_check.BEST_CASE}. Or --fine best-case=\"<why>\"")
+    if bad := [x for x in in_words(a.kind, asked, message, [f.name for f in shown], notes) if x[0] not in fine]:
+        raise SystemExit("Not packed. Every reader asks for this, so change the reply first:\n  " + "\n  ".join(f"{name}: {what}" for name, what in bad) + '\nOr, when it is right as it is: --fine <check>="<why>"')
     if a.kind == "build" and (beside := [f.name for f in ingame_build.rivals(shown[0].parent, ingame_build.base_name(shown[0])) if f.name not in {x.name for x in shown}]):
         raise SystemExit(f"Not packed: they also get {', '.join(beside)}. --show it, or the reader judges half of what they get")
     job = jobs.current() or {}
     subject = Path(a.subject).name if a.kind == "build" else a.subject
-    if held := review_causes.gate(OF.get(a.kind, a.kind), subject, job.get("id"), a.kind in ("interim", "concept")):     # they act on an answer now, and an idea has no stages yet: only its own causes hold these up
+    if held := review_causes.gate(CAUSES[a.kind], subject, job.get("id"), a.kind in ("interim", "concept")):     # they act on an answer now, and an idea has no stages yet: only its own causes hold these up
         raise SystemExit("Not packed. " + held)
     if a.kind == "build":
-        import build_check
-        if open_ := build_check.unsettled(shown[0]):
-            raise SystemExit(f"Not packed: {len(open_)} things a reader would only name again. Mend each kind at every stage at once, or give its reason in {receipt.reasons_file(shown[0]).name}; then rebuild once:\n{build_check.told(open_)}")
+        if open_ := in_file(shown[0]):
+            raise SystemExit(f"Not packed: things a reader would only name again. Mend each kind at every stage at once, or give its reason in {receipt.reasons_file(shown[0]).name}; then rebuild once:\n{open_}")
         if "played-out" not in fine and (why := of_build(message, shown[0])):
             raise SystemExit(f"Not packed: {why[0][1]}. Or --fine played-out=\"<why>\"")
     import builds
@@ -289,7 +312,7 @@ def cmd_pack(a) -> int:
             names.append(f"{f.stem}, as Path of Building shows it.md")
             drawn += pictures(f, a.loadout, folder)
     (folder / FIRST).write_text(first_page(asked, message, names, drawn), encoding="utf-8")
-    (folder / THIRD).write_text(review_causes.known_text(OF.get(a.kind, a.kind)), encoding="utf-8")
+    (folder / THIRD).write_text(review_causes.known_text(CAUSES[a.kind]), encoding="utf-8")
     (folder / SECOND).write_text(second_page(rules, owner_rules.bars(of) if of else []), encoding="utf-8")
     records.save("last-reads", {"id": number, "at": now(), "job_id": job.get("id"), "kind": a.kind, "subject": subject, "asked": asked, "message": message,
                                 "shown": [{"name": f.name, "then": receipt.fingerprint(f)} for f in shown]})
@@ -311,7 +334,7 @@ def cmd_save(a) -> int:
         raise SystemExit("not worth making this way is a fail with one objection, the approach: its details go when it changes")
     if len(a.missing.split()) < 6:
         raise SystemExit("--missing: what the reader looked for and which of it isn't there. \"nothing\" alone says that nobody looked")
-    found = [review_causes.sorted_found(OF.get(r["kind"], r["kind"]), o) for o in a.objection]
+    found = [review_causes.sorted_found(CAUSES[r["kind"]], o) for o in a.objection]
     rows = [{"name": what.strip() or rule, "then": rule.strip() if what else "request"} for rule, _, what in (o.partition(":") for o in a.objection)]
     records.save("last-reads", {**r, "at": now(), "reader": a.reader, "verdict": a.verdict, "read_at": now(), "objections": rows, "slips": [{"name": a.missing, "then": "missing"}] + ([{"name": a.slips, "then": None}] if a.slips else [])})
     print(f"{a.id}: {a.verdict}." + ("" if a.verdict == "pass" else " Mend all of it, each where it comes from, then ONE rebuild, one check, and pack it again for a new reader. To keep one all the same: last_read.py answer " + a.id + " <n> --why \"...\""))
@@ -320,7 +343,7 @@ def cmd_save(a) -> int:
     if a.worth == "no":
         print("NOT WORTH MAKING THIS WAY: change the approach or drop it. Mend none of its details.")
     if found:
-        print(review_causes.saw(OF.get(r["kind"], r["kind"]), r["subject"], a.id, found, a.reader, r.get("job_id")))
+        print(review_causes.saw(CAUSES[r["kind"]], r["subject"], a.id, found, a.reader, r.get("job_id")))
     return 0
 
 
@@ -414,10 +437,12 @@ def main() -> int:
     x.add_argument("id")
     x.add_argument("n", type=int)
     x.add_argument("--why", required=True)
+    x = sub.add_parser("again")
+    x.add_argument("id")
     x = sub.add_parser("show")
     x.add_argument("id", nargs="?")
     a = p.parse_args()
-    return {"pack": cmd_pack, "save": cmd_save, "answer": cmd_answer, "brief": cmd_brief, "show": cmd_show}[a.cmd](a)
+    return {"pack": cmd_pack, "save": cmd_save, "answer": cmd_answer, "brief": cmd_brief, "again": cmd_again, "show": cmd_show}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -219,8 +219,8 @@ class Reader(Case):
         self.assertEqual(mb.unjudged(plan, self.dir / "Other.xml"), "", "no build job, such as a test")
 
     def mended(self):
-        rows = review_causes.causes("build")["rolls-away"].seen
-        records.save("review-causes", {**rows[-1], "id": "m1", "at": review_causes.now(), "event": "mended", "said": "glued"})
+        rows = review_causes.causes("concept")["rolls-away"].seen
+        records.save("review-causes", {**rows[-1], "id": "m1", "at": review_causes.now(), "event": "mended", "said": "glued", "proof": rows[-1]["review"]})
         return self.call(lr, "pack", "concept", "Mudball", "--show", self.file, "--asked", "x", "--message", self.note)
 
     def test_an_answer_now_waits_for_its_own_causes_only(self):
@@ -228,6 +228,33 @@ class Reader(Case):
             review_causes.saw("build", "another", n, [("bug", "came-again", "it came again")])
         self.assertIn("came-again", self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
         self.assertIn("LR-", self.call(lr, "pack", "interim", "respec", "--show", self.file, "--asked", "x", "--message", self.note))
+
+    def test_a_fail_on_an_answer_holds_up_no_build(self):
+        """On 2027-01-01 a reader's fail on the draft of an answer stopped every build review."""
+        for n, kind in ((1, "interim"), (2, "interim"), (3, "interim")):
+            number = re.search(r"LR-\d+", self.call(lr, "pack", kind, f"wear hat {n}", "--show", self.file, "--asked", "x", "--message", self.note))[0]
+            said = self.save(number, f"r{n}", "fail", f"gear, odd: no head for it | x | y | source | {'new' if n == 1 else 'same'}: no-head")
+        self.assertIn("CAME BACK, no-head", said)
+        self.assertIn("builds aren't held up by it", said)
+        self.assertIn("no-head", self.fails("pack", "interim", "wear hat 3", "--show", self.file, "--asked", "x", "--message", self.note))
+        self.assertTrue(self.pack())
+
+    def test_an_answer_says_what_else_was_tried_what_it_all_costs_and_what_if_not(self):
+        asked = "We also need to find chain clear, something like the old herald"
+        bad = "Add the Herald.\n\n| | Now | With it |\n|---|---|---|\n| A screen | 2.6 s | 2.5 s |\n\n**What it costs:** 30 Spirit. You lose the charm.\n\nThe times come from my own model, and nobody has tried this in game."
+        self.assertEqual([x[0] for x in mc.answer(asked, bad)], ["others-tried", "one-sum", "if-not"])
+        good = ("No, nothing found clears a screen by itself. The Herald helps a little.\n\nTried: Herald of Ice 2.6 s, Explosive Impact 2.5 s.\n\n**What it costs:** 30 Spirit. All in, with the charm gone: 2.5 s and 3% less speed.\n\n"
+                "Nobody has tried this in game. If it doesn't chain, you are back at 2.6 s.")
+        self.assertEqual(mc.answer(asked, good), [])
+        self.assertEqual(mc.answer("how do I level?", "Hold Rapid Shot."), [])
+        self.note.write_text(bad, encoding="utf-8")
+        self.assertIn("others-tried", self.fails("pack", "interim", "add the Herald", "--show", self.file, "--asked", asked, "--message", self.note))
+
+    def test_again_says_what_pack_would_refuse_an_earlier_read_for_today(self):
+        number = re.search(r"LR-\d+", self.call(lr, "pack", "interim", "add a hat", "--show", self.file, "--asked", "x", "--message", self.note))[0]
+        self.assertIn("would take it", self.call(lr, "again", number))
+        with mock.patch.object(mc, "answer", lambda *a: [("if-not", "no hat, no head")]):
+            self.assertIn("if-not: no hat", self.call(lr, "again", number))
 
     def test_a_finished_build_says_what_every_reader_asked_for(self):
         args = ("pack", "build", self.file, "--asked", "x", "--message", self.note)

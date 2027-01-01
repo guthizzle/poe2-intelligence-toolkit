@@ -127,6 +127,33 @@ def best_case(text: str) -> bool:
     return False
 
 
+# An answer on the way (a part to add, a class, a purchase): what a reader of a finished build gets from the build's own checks has to be in its words.
+LOOKS_FOR = re.compile(r"\b(?:find|look(?:ing)? for|(?:need|want) (?:some|any|a way|to find)|something like|any (?:way|idea)s?|what else)\b", re.I)
+TRIED = re.compile(r"(?<!nobody has )(?<!no one has )\b(?:tried|tested|compared|measured|instead of|next best|runner.?up|ruled out|no gain)\b[^\n]*\d|^\W*(?:out|tried|others?|also tried)\b[^\n]*\d|\b(?:is|are|stays?) out\b", re.I | re.M)
+PAID = re.compile(r"\b(?:what it costs|(?:ways?|have|need) to pay|costs?:?\W{0,6}(?:you )?\d+ (?:spirit|(?:passive )?points?|mana)|you(?:'d)? lose|you give up)\b", re.I)
+IN_ONE = re.compile(r"\b(?:all in|after paying|with (?:it|that|both) paid|paid for|net|in one sum|left over|together)\b[^\n]*\d|\|[^|\n]*\b(?:paid|paying|all in|net|with it, without)\b", re.I)
+UNPROVEN = re.compile(r"\b(?:nobody|no one) has (?:yet )?(?:tried|tested|shown|timed|played|seen|checked)|\b(?:untested|unproven|not proven|by its text|as its text reads|my own model)\b|\b(?:not|neither is|isn't|hasn't been|never) (?:been )?(?:tested|tried|proven)\b", re.I)
+WITHOUT = re.compile(r"\bif not\b|\bif (?:only )?half\b[^\n]*\d|\bif\b[^.:\n]*?(?:n't\b|\bnot\b|\bonly\b|\bfails?\b)[^\n]*\d|\bwithout (?:it|that|them|this)\b[^\n]*\d", re.I)
+WHOLE = re.compile(r"\beffective life\b", re.I)
+
+
+def answer(asked: str, text: str, notes: str = "") -> list[tuple[str, str]]:
+    """What an answer on the way leaves out. On 2027-01-01 three faults that were mended for finished builds came back in one: the mends ran on builds only."""
+    out = []
+    if LOOKS_FOR.search(asked) and not TRIED.search(text):
+        out.append(("others-tried", "they asked you to find or choose something, and the reply shows one candidate: say whether it does what they asked, then name what else was tried, each with its own number, in the same table"))
+    if PAID.search(text) and not IN_ONE.search(text):
+        out.append(("one-sum", "the gain stands in one place and its price in another: give the numbers with the price paid (\"all in: ...\"), for each way to pay, also what Path of Building can't see, such as a charm's buff. "
+                               "Measured in one go: python tools/try_out.py <build.xml> \"<the gain>; <what pays for it>\""))
+    if loose := [p for p in re.split(r"\n\s*\n|\n(?=[-*] )", text) if UNPROVEN.search(p) and not WITHOUT.search(p)]:
+        out.append(("if-not", f"something here rests on what nobody has shown: say right there what is left if it doesn't hold, with a number (\"If not, ...\"): {loose[0].strip()[:120]!r}"))
+    if MILLIONS.search(text) and best_case(text):
+        out.append(("best-case", BEST_CASE))
+    if MILLIONS.search(text) and WHOLE.search(text):      # it hands over a whole build, finished or not
+        out += [("left-out", x) for x in left_out(text, notes)]
+    return out
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("message")
@@ -134,11 +161,13 @@ def main() -> int:
     p.add_argument("--show", action="append", default=[])
     p.add_argument("--asked", default="", help="the owner's request, as text or a file")
     p.add_argument("--whole", action="store_true", help="it hands over a finished build")
+    p.add_argument("--answer", action="store_true", help="it is an answer on the way: something to add, choose, buy or respec to")
     a = p.parse_args()
     text = Path(a.message).read_text(encoding="utf-8")
     found = judge(text, a.kind, a.show)
     found += [("left-out", x) for x in left_out(text)] + [("best-case", BEST_CASE)] * best_case(text) if a.whole else []
     asked = Path(a.asked).read_text(encoding="utf-8") if a.asked and len(a.asked) < 200 and Path(a.asked).is_file() else a.asked
+    found += answer(asked, text) if a.answer else []
     if left := unanswered(asked, text) if asked else []:
         found.append(("unanswered", f"they named {', '.join(left)}: say for each whether it is in, and what it would change"))
     print("\n".join(f"{name}: {what}" for name, what in found) or "Nothing against it. Whether it is right, only a reader can say.")
