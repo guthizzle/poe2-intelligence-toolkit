@@ -55,6 +55,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_order_check  # noqa: E402
 import levelling_tree  # noqa: E402
+import obtainable  # noqa: E402
 import receipt  # noqa: E402
 import respec_order  # noqa: E402
 import build_stages  # noqa: E402
@@ -332,7 +333,8 @@ def stage_gems(exported: dict) -> list[dict]:
                 out.append({**entry, "label": label, "from": begins.get(entry["id"], 0),
                             "additional_text": "\n".join(x for x in (f"{by} gives this skill: no gem needed, only the supports", entry.get("additional_text")) if x)})
                 return
-            out.append({**entry, "label": label, **({"levels": known["levels"], "tier": known.get("tier") or 0} if known.get("levels") else {})})
+            spirit = re.match(r"\d+", str((obtainable.gem_index().get(str(known.get("name", "")).lower()) or {}).get("spirit_max") or ""))
+            out.append({**entry, "label": label, **({"spirit": int(spirit[0])} if spirit else {}), **({"levels": known["levels"], "tier": known.get("tier") or 0} if known.get("levels") else {})})
 
     groups = list(exported["groups"])   # in the same order as the plan's skills, with the groups that have nothing to show in between
     for s in exported["plan"]["skills"]:
@@ -382,6 +384,8 @@ def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: in
     for n, (start, gems) in enumerate(stages):
         end = stages[n + 1][0] - 1 if n + 1 < len(stages) else TOP
         carried = same_copies(out, gems, start)
+        dropped = [e for e in out if e.get("spirit") and e["level_interval"][1] == start - 1 and not any(e is x for x in carried.values())]
+        late = []      # the buffs of this stage that can't be used yet when it begins: (Spirit, level, name)
         for place, g in enumerate(gems):
             now, levels = carried.get(place), g.get("levels") or []
             begins = max(start, levels[g["tier"] - 1]) if 0 < g.get("tier", 0) <= len(levels) else start   # no gem of a tier exists below that gem level
@@ -389,11 +393,13 @@ def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: in
             text = grown(g.get("additional_text", ""), levels, begins)
             said = f"level {begins}: {text}" if start > 1 and re.match(r"Level \d", text) else text
             if now is None:
+                if g.get("spirit") and begins > start:
+                    late.append((g["spirit"], begins, gem_name(g["id"]).removeprefix("SkillGem")))
                 new = g["id"] not in known and start > 1
                 lo = max(1, begins - EARLY) if new and "from" not in g else begins
                 if lo > end:
                     continue
-                now = {"id": g["id"], "additional_text": f"Use from level {begins}." if new else "", "support_skills": [], "level_interval": [lo, end]}
+                now = {"id": g["id"], "additional_text": f"Use from level {begins}." if new else "", "support_skills": [], "level_interval": [lo, end], **({"spirit": g["spirit"]} if g.get("spirit") else {})}
                 known.add(g["id"])
                 out.append(now)
             else:
@@ -412,6 +418,13 @@ def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: in
                     opens = max(lo, lineage.get(gem_name(s["id"]).removeprefix("SupportGem"), 1))   # a lineage support can't be used below its own level
                     if opens <= end:
                         line.append({**s, "level_interval": [opens, end]})
+        for spirit, begins, name in sorted(late, reverse=True):    # an older buff that needs no more Spirit holds the place of each until then
+            if old := max((e for e in dropped if e["spirit"] <= spirit), key=lambda e: e["spirit"], default=None):
+                dropped = [e for e in dropped if e is not old]
+                for e in (old, *old.get("support_skills", [])):
+                    if e["level_interval"][1] == start - 1:
+                        e["level_interval"][1] = min(begins - 1, end)
+                old["additional_text"] = "\n".join(x for x in (old.get("additional_text"), f"Keep it until {re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', name)} can be used at level {begins}") if x)
     for e in out:
         if not e.get("support_skills"):
             e.pop("support_skills", None)
@@ -488,6 +501,24 @@ def merge_items(kept: list[dict], stages: list[tuple[int, list[dict]]], first: i
             worn = {k: v for k, v in item.items() if k not in ("needs", "rarity", "item_level", "level_said")} | {"level_interval": [lo, end]}
             out.append(worn)
     return with_slots(out, stages)
+
+
+def short_of_spirit(build: dict, stages: list[tuple[int, int]]) -> list[str]:
+    """Where a stage's buffs are on before its Spirit is: its gems and gear come at levels of their own. Counted from each gem's own Spirit and the lines on gear, beside what the
+    finished stage has left. stages: (first level, Spirit left at its end)."""
+    out = []
+    for n, (start, left) in enumerate(stages):
+        end = stages[n + 1][0] - 1 if n + 1 < len(stages) else TOP
+        on = lambda rows, level: [e for e in rows if window(e)[0] <= level <= window(e)[1]]  # noqa: E731
+        early = lambda e: int(m[1]) if (m := re.match(r"Use from level (\d+)", e.get("additional_text") or "")) else 0  # noqa: E731
+        used = lambda level: sum(e["spirit"] for e in on(build["skills"], level) if e.get("spirit") and early(e) <= level)  # noqa: E731
+        given = lambda level: sum(int(x) for e in on(build["inventory_slots"], level) for x in re.findall(r"\+(\d+) to Spirit", e.get("additional_text") or ""))  # noqa: E731
+        levels = sorted({start} | {x for e in (*build["skills"], *build["inventory_slots"]) for x in (window(e)[0], early(e)) if start <= x <= end})
+        short = [(level, lack) for level in levels if (lack := used(level) - used(end) + given(end) - given(level) - left) > 0]
+        if short:
+            out.append(f"from level {short[0][0]} about {short[0][1]:.0f} Spirit is missing" + (f", until level {after[0]}" if (after := [x for x in levels if x > short[-1][0]]) else "")
+                       + ": a piece that gives Spirit comes later than the buffs. Let the stage begin later, or hold a buff back")
+    return out
 
 
 def with_slots(out: list[dict], stages: list[tuple[int, list[dict]]]) -> list[dict]:
@@ -785,13 +816,14 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
             if late and len(stages) > 1:
                 told.append(f"'{title}' starts at {start}, but {len(late)} of its items need up to level {max(map(needs, late))}: until then they are mixed with the "
                             "older set, which nothing here measures. Start it at that level unless the mix is fine")
-        wrong, why = [], receipt.reasons(dev)
+        wrong, why, left = [], receipt.reasons(dev), {}
         with tempfile.TemporaryDirectory() as tmp:
             on_the_road(dev, {title: tree_of(part) for part in parts for _, title, gear in part if gear}, stages[-1][1], picks or {}, Path(tmp) / dev.name)
             pob.load(Path(tmp) / dev.name)
         for road, starts, (start, title, gear_only) in roads:
             level = level_in(title) or start
             m, bad = measure(pob, road, starts, level, title)
+            left[title] = max(0.0, m.get("spirit_unreserved", 0.0))
             allowed = [b for b in bad if (e := re.match(r"(\w+) resistance", b)) and level < CAMPAIGN_DONE and reason_for(why, f"resistance:{e[1]}", title)]
             told.append(f"level {start} {title}{' (gear only)' if gear_only else ''}, on the planner's tree at {level}: {m['dps']:,.0f} DPS, {m['ehp']:,.0f} effective life, "
                         f"resistances {m['fire_res']:.0f}/{m['cold_res']:.0f}/{m['lightning_res']:.0f}, chaos {m['chaos_res']:.0f}" + (f": {', '.join(bad)}" if bad else ""))
@@ -824,6 +856,9 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
              "passives": [{**p, **words_of(s, p, lo, hi), "level_interval": [lo, hi]} for s, p, lo, hi in sorted(passives, key=lambda x: (x[2], x[0]))],
              "skills": merge_gems(kept.get("skills", []), [(s, stage_gems(got[t])) for s, t, _ in stages], first),
              "inventory_slots": merge_items(kept.get("inventory_slots", []), [(s, got[t]["plan"]["inventory_slots"]) for s, t, _ in stages], first)}
+    told += short_of_spirit(build, [(s, left[t]) for s, t, _ in stages])
+    for e in build["skills"]:
+        e.pop("spirit", None)
     _, loose, _ = build_order_check.check(build, cls)
     if cut := build_order_check.cut_off(build, cls):
         raise BadPlan("passives that nothing joins any more after a respec: " + ", ".join(f"{name} at level {level}" for level, name, _ in cut[:5]))

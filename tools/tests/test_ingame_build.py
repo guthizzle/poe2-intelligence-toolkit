@@ -198,6 +198,24 @@ class Levels(unittest.TestCase):
         self.assertIn("Use from level 52", out["additional_text"])
         self.assertIn("Level 13. Then level 14 at 58", out["additional_text"])
 
+    def test_an_old_buff_stays_until_the_new_one_can_be_used(self):
+        # Wind Dancer ended at 50 and Trinity came at 52: nothing used that Spirit in between (2027-01-01)
+        old, small = {"id": "x/WindDancer", "spirit": 30, "support_skills": [{"id": "x/A"}]}, {"id": "x/Attrition", "spirit": 60}
+        new = {"id": "x/SkillGemTimeOfNeed", "additional_text": "Level 14", "levels": self.NEEDS, "tier": 13, "spirit": 50}
+        dancer, attrition, need = ib.merge_gems([], [(1, [old, small]), (41, [new])], 1)
+        self.assertEqual(dancer["level_interval"], [1, 51])
+        self.assertEqual(dancer["support_skills"][0]["level_interval"], [1, 51])
+        self.assertIn("Keep it until Time Of Need can be used at level 52", dancer["additional_text"])
+        self.assertEqual(attrition["level_interval"], [1, 40], "it takes more Spirit than the new one, so it may not fit")
+        self.assertEqual(need["level_interval"], [52 - ib.EARLY, 100])
+
+    def test_it_says_where_the_buffs_come_before_their_spirit(self):
+        build = {"skills": [{"id": "x/Trinity", "spirit": 100, "level_interval": [41, 100], "additional_text": "Level 14"}],
+                 "inventory_slots": [{"inventory_id": "Helm1", "level_interval": [1, 59], "additional_text": "Hat"}, {"inventory_id": "Helm1", "level_interval": [60, 100], "additional_text": "Crown +50 to Spirit"}]}
+        said, = ib.short_of_spirit(build, [(1, 0.0), (41, 10.0)])
+        self.assertIn("from level 41 about 40 Spirit is missing, until level 60", said)
+        self.assertEqual(ib.short_of_spirit(build, [(1, 0.0), (41, 50.0)]), [])
+
     def test_a_passive_that_changes_its_weapon_set_is_two_entries(self):
         rows, told = ib.moved([("a", {"id": "a", "weapon_set": 0}, 30, 100), ("b", {"id": "b"}, 5, 100)], [(20, {"a": 2, "b": 0}), (41, {"a": 0, "b": 0})], {"a": "Haste"})
         self.assertEqual([(s, p.get("weapon_set"), lo, hi) for s, p, lo, hi in rows], [("b", None, 5, 100), ("a", 2, 30, 40), ("a", None, 41, 100)])
