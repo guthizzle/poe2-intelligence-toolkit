@@ -118,7 +118,7 @@ def other(r: dict) -> str:
     return "With another first step, the profit per craft in div would be: " + says.partition(": ")[2].replace("anything else (", "others (the best of them: ") if says else ""
 
 
-POLISH = re.compile(r"; then (\d+) (.+?)s to (\d+)% quality, so that \+3 counts as \+4 \(([\d.]+) div\)")
+POLISH = re.compile(r"; then (?:about )?(\d+) (.+?)s (?:\(a guess\) )?to (\d+)% quality, so that \+3 counts as \+4 \(([\d.]+) div\)")
 
 
 def polishing(r: dict) -> None:
