@@ -29,7 +29,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `fights.py play <build.xml>` | **What PoB can't count**: triggers, bleed, echoes, hits a cast. | A model |
 | `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
 | `tree_weights.py optimise <build.xml>` | Best tree, also `--from-nothing` | Clusters; lone small ones that beat them (`small_passives.py`). Keeps resistances, Spirit, gear, mana, 90% life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--on`, `--refund 1` |
-| `tree_weights.py stages <build.xml>` | All stages, only adding. `--cut-from "<finished>"`; `--best-at`; `--at "<stage>" "--goal ..."` | Same. `--free-res`: campaign |
+| `tree_weights.py stages <build.xml>` | Every stage. `--cut-from "<finished>"`; `--best-at`; `--at "<stage>" "--goal ..."` | Same. `--free-res`: campaign |
 | `tree_weights.py supports <build.xml>` | Every support, every slot | One swap at a time |
 | `tree_path.py`, `tree_picture.py` | Points; picture | |
 | `build_numbers.py why\|slots\|compare\|table\|trees <build.xml>` | A number's sources; what items add; your numbers; two trees | PoB only |
