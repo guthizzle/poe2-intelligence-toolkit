@@ -298,6 +298,16 @@ class Corrected(unittest.TestCase):
         self.assertGreaterEqual(got[0], 1.25)
         self.assertAlmostEqual(got[1], 1.75, places=3)
 
+    def test_runic_ward_holds_only_what_it_is_beside_prevented_life_loss(self):
+        """PoB cut a hit to what life could take, so the ward lost 1 a hit and a build outlived 50 times more."""
+        coat = {"slot": "Body Armour", "raw": "Rarity: RARE\nTry\nSmuggler Coat\nImplicits: 0\n{}"}
+        ward, lost = "+500 to Runic Ward\n", "25% of Life Loss from Hits is prevented, then that much Life is lost over 4 seconds instead\n"
+        plain, warded, slow, both = (self.pob.swap(items=[{**coat, "raw": coat["raw"].format(x)}])["ehp"] for x in ("", ward, lost, ward + lost))
+        self.assertGreater(warded, plain)
+        self.assertGreater(slow, plain)
+        self.assertGreater(both, max(slow, warded))
+        self.assertLess(both, slow + 1.5 * (warded - plain))
+
     def test_effective_life_is_the_worse_of_before_and_after_the_first_hit(self):
         """Careful Consideration: twice the evasion until something hits, less than nothing afterwards. Escape Strategy is the other way round."""
         coat = {"slot": "Body Armour", "raw": "Rarity: RARE\nTry\nSmuggler Coat\nImplicits: 0\n+3000 to Evasion Rating\n{}"}

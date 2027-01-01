@@ -357,6 +357,18 @@ class Work:
             out.append(name)
         return out
 
+    def drop_lent_supports(self) -> list[str]:
+        """Take the supports off skills that gear grants, where no number moves: they served the lending build, and a search would hold on to that piece
+        for a skill set up so."""
+        names = []
+        for g in [g for g in self.plan["loadouts"][0]["skills"][1:] if g.get("from") and len(g["gems"]) > 1]:
+            plan = with_loadout(self.plan, skills=[{**s, "gems": s["gems"][:1]} if s is g else s for s in self.plan["loadouts"][0]["skills"]])
+            m = self.measure([plan])[0]
+            if m and all(abs((m.get(k) or 0) - (self.now.get(k) or 0)) <= 0.001 * abs(self.now.get(k) or 0) for k in ("dps", "ehp", "mana", "spirit_unreserved", "mana_regen")):
+                self.plan, self.now = plan, m
+                names.append(skill_of(g))
+        return names
+
     def fits_weapon(self, name: str) -> bool:
         """A buff such as Rhoa Mount only works while its own weapon is held."""
         need = re.search(r"while you're wielding an? ([A-Za-z ]+?)(?: or ([A-Za-z ]+?))?[.,]", skill_test.gem_text(obtainable.gem_index()[name.lower()]))
@@ -673,10 +685,14 @@ def loose(graph: dict[int, set[int]], start: int, tree: set[int], idle: set[int]
 
 
 # --- draft -----------------------------------------------------------------------
+LIMB = re.compile(r"(Arm|Leg) \d")
+
+
 def bare(plan: dict) -> dict:
-    """The skill, what gear and passives grant, and buffs that only reserve Spirit."""
+    """The skill, what gear and passives grant, and buffs that only reserve Spirit. Without the lending build's arms and legs: no money buys them,
+    and they are lost at a death [keyword/limb-modification]."""
     x = plan["loadouts"][0]
-    return with_loadout(plan, custom={}, skills=[x["skills"][0], *(g for g in x["skills"][1:] if g.get("from") or is_buff(skill_of(g)))])
+    return with_loadout(plan, custom={}, items={s: i for s, i in x["items"].items() if not LIMB.match(s)}, skills=[x["skills"][0], *(g for g in x["skills"][1:] if g.get("from") or is_buff(skill_of(g)))])
 
 
 def supplied(file: Path, title: str) -> tuple[list[str], dict[str, float]]:
@@ -825,6 +841,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
             elif not plan["loadouts"][0]["items"].get("Weapon 2") and x["items"].get("Weapon 2"):
                 hands = "the other hand is empty: the passive that let the lending build hold something there isn't on the new tree"
         w.choices(0)
+        lent_supports = w.drop_lent_supports()
         found, second, hidden = parts(w), two_weapons(w), skill_brief.unread_lines(w.crew.pobs[0], w.skill)
         make_build.make(w.plan, a.out)
     finally:
@@ -832,6 +849,8 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     nodes = make_build.tree_data()["nodes"]
     print(f"Started from {d.donor[0].stem.removesuffix(' - dev')} ({lent}), one of {len(lend())} saved endgame loadouts.")
     w.say("draft")
+    if lent_supports:
+        print(f"Supports taken off, as no number moved: those on {', '.join(lent_supports)}, which the gear grants. The search may now change that gear")
     if settled != "all supplied":
         print(f"{settled[0].upper()}{settled[1:]}")
     if d.hands or hands:

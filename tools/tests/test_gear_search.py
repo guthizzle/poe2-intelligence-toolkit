@@ -167,6 +167,22 @@ class Judging(unittest.TestCase):
         """The search swapped an Absent Amulet with Archmage for a new one, and then said Archmage lacked Spirit."""
         self.assertEqual([gs.one_of_many(f"Rarity: RARE\nX\n{base}\nImplicits: 0") for base in ("Absent Amulet", "Gold Amulet", "Greatsword")], [True, False, False])
 
+    def test_it_keeps_its_base_and_skill_while_the_modifiers_change(self):
+        """A draft's Absent Amulet with Archmage was left alone as a whole. That base also allows one prefix and one suffix fewer."""
+        s = gs.Search.__new__(gs.Search)
+        s.gear, s.illegal, s.a, s.aims, s.w, s.cheap = gs.Rares(82), set(), mock.Mock(no_corrupted=False, max_mods=6), aims.Aims(), SimpleNamespace(level=90), lambda *_: True
+        s.worn = {"Amulet": gs.Worn("Rarity: RARE\nX\nAbsent Amulet\nImplicits: 1\nGrants Skill: Level 20 Archmage\n+50 to Spirit")}
+        for used, want in (({}, ""), ({"Amulet": "Archmage"}, "Grants Skill: Level 20 Archmage")):
+            s.used = used
+            x = s.start("Amulet")
+            self.assertEqual((x.grants, x.but(mods=()).grants, s.base_stays("Amulet")), (want, want, bool(used)))
+        mod = lambda n, kind="prefix": {"generation_type": kind, "groups": [n], "text": n}  # noqa: E731
+        self.assertTrue(x.but(mods=(mod("a"),)).room(mod("b")))
+        self.assertFalse(x.but(mods=(mod("a"), mod("b"))).room(mod("c")))
+        self.assertTrue(x.but(mods=(mod("a"), mod("b"))).room(mod("c", "suffix")))
+        pob = SimpleNamespace(item_text=lambda **_: {"raw": "Rarity: RARE\nx\nAbsent Amulet\nImplicits: 3\n-1 Prefix Modifier allowed\n{variant:1}Grants Skill: Level (1-20) Trinity\n{variant:2}Grants Skill: Level (1-20) Archmage"})
+        self.assertEqual(gs.shell(mock.Mock(**vars(pob)), "Absent Amulet", (), "", x.grants).split("\n")[3:], ["Implicits: 2", "Grants Skill: Level 20 Archmage", "-1 Prefix Modifier allowed"])
+
     def test_a_rare_typed_without_sockets_gets_them(self):
         s = gs.Search.__new__(gs.Search)
         s.gear, s.illegal, s.a, s.aims, s.w, s.cheap = gs.Rares(82), set(), mock.Mock(no_corrupted=False), aims.Aims(), SimpleNamespace(level=90), lambda *_: True
@@ -352,12 +368,16 @@ class Whole(unittest.TestCase):
         p["loadouts"][0]["skills"].append({"gems": ["Malice", "Clarity I"], "from": "Weapon 1"})
         build = self.folder / "sceptre.xml"
         make_build.make(p, build)
-        args = mock.Mock(rarity=0, chaos=0, minutes=1, ilvl=82, keep=[], ban=[], goal="", hold=[], aims=None, life=0)
+        args = mock.Mock(rarity=0, chaos=0, minutes=1, ilvl=82, keep=[], ban=[], goal="", hold=[], aims=None, life=0, max_divines=5, max_mods=6, no_corrupted=False, best_rolls=False)
         s = gs.Search(build, NAME, args)
         self.addCleanup(s.w.close)
         self.assertEqual(list(s.used), ["Weapon 1"])
-        self.assertNotIn("Weapon 1", s.open)
-        self.assertIn("Boots", s.open)
+        self.assertTrue(s.base_stays("Weapon 1"))
+        self.assertLessEqual({"Weapon 1", "Boots"}, set(s.open), "its modifiers may change")
+        groups = lambda: [[g["name"] for g in x["gems"]] for x in s.pob.describe()["groups"] if x.get("slot") == "Weapon 1" and "Malice" in str(x)]  # noqa: E731
+        had = groups()
+        s.pob.apply(items=[{"slot": "Weapon 1", "raw": s.text(s.start("Weapon 1"))}])
+        self.assertEqual((had, groups()), ([["Malice", "Clarity I"]], [["Malice", "Clarity I"]]), "new modifiers leave the skill and its supports alone")
 
     def test_a_search_gives_legal_better_gear_and_leaves_the_rest(self):
         new = self.folder / "new.xml"
