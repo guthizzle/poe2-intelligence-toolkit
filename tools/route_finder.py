@@ -778,7 +778,7 @@ class Finder:
         for x in self.engine("offered", groups=[[k, *(x for x in p.get("same", ()) if x != k)] for k, p in shows.items()], plan=self.plans[i][1]) if shows and not self.aim else []:
             ends = [e for line in x["lines"] for e in line["ends"]]
             sells = [self.curves[level(e)](market.strength(e)["dps"]) for e in ends] if usually and all(level(e) in self.curves and market.strength(e).get("dps") for e in ends) else [(a + b) / 2 for a, b in zip(self.value(self.judge, ends), self.value(self.prices, ends))]
-            worth = iter([max(v, now.get(e["key"], e["on"]) if e["on"] is not None else 0.0) for v, e in zip(sells, ends)])
+            worth = iter([max(v, now.get(e["key"], now.get(e["like"], e["on"])) if e["on"] is not None else 0.0) for v, e in zip(sells, ends)])
             shows[x["key"]]["order"] = [(line["text"], line["none"], sorted((market.strength(e).get("dps") or 0, next(worth)) for e in line["ends"])) for line in x["lines"]]   # all of them: a list cut to the likely ones sent the rest the wrong way (2027-01-01)
         first = out[0]["key"] if out else ""
         return sorted(out, key=lambda p: (p["key"] != first, -p["met"]))

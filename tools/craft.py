@@ -98,7 +98,8 @@ def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: date
     craft = craft_id(f.base, s, aim)
     run = f"{craft}@{now:%Y%m%dT%H%M%S}"
     mine = max(sum(1 for x in f.known if str(x["id"]) in f.sold and x["base"] == f.base), len(f.sold_like_it()) if f.aim else 0)
-    offered = s["listed"] / 7 if s["listed"] else math.inf   # a week of saved listings
+    looked = {x["time"].date() for x in f.rows if x["base"] == f.base and market.rarity(market.lines(x, f.pairs)) == s["rarity"]}   # days somebody looked for such starts: one look found four swords, and "0.14 a day come up" was told for them
+    offered = s["listed"] / min(max(len(looked), 1), 7) if s["listed"] else math.inf
     number = {p["key"]: n for n, p in enumerate(r["plan"], 1)}
     out = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": named(f.base, s | {"lines": [{"text": x[0], "locked": x[3]} for x in r["plan"][0]["item"]["lines"] if x[4] != "x"]} if r["plan"] else s, aim), "aim": aim, "base": f.base, "pool": f.pool, "item_level": max((m["level"] for m in f.lines if m["src"] == "roll" and m["level"] <= (s.get("ilvl") or f.level)), default=1), "account": account, "bank": bank,
            "start": bought(s), "start_rarity": s["rarity"], "start_cost": s["cost"],
