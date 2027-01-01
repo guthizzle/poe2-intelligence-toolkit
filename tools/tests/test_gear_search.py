@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import craft_rules  # noqa: E402
 import affix_check  # noqa: E402
 import aims  # noqa: E402
 import gear_search as gs  # noqa: E402
@@ -116,19 +117,25 @@ class Judging(unittest.TestCase):
         self.assertFalse(jewel.room(mod("prefix", "c")))
 
     def test_runes_fit_their_slot_and_share_their_limit(self):
-        self.assertIn("Rabbit Idol", gs.rune_names("Body Armour", {"class_name": "Body Armours", "item_class": "Body Armour"}))
-        self.assertNotIn("Rabbit Idol", gs.rune_names("Boots", {"class_name": "Boots", "item_class": "Boots"}))
-        self.assertNotIn("Amanamu's Gaze", gs.rune_names("Boots", {"class_name": "Boots", "item_class": "Boots"}), "PoB doesn't count its drawback")
-        self.assertIn("Amanamu's Gaze", gs.rune_names("Helmet", {"class_name": "Helmets", "item_class": "Helmet"}))
+        self.assertIn("Rabbit Idol", gs.rune_names({"class_name": "Body Armours", "item_class": "Body Armour"}))
+        self.assertNotIn("Rabbit Idol", gs.rune_names({"class_name": "Boots", "item_class": "Boots"}))
+        self.assertNotIn("Amanamu's Gaze", gs.rune_names({"class_name": "Boots", "item_class": "Boots"}), "PoB doesn't count its drawback")
+        self.assertIn("Amanamu's Gaze", gs.rune_names({"class_name": "Helmets", "item_class": "Helmet"}))
         self.assertEqual(gs.limits()["Rabbit Idol"], "Rabbit Idol")
         self.assertEqual(gs.limits()["Kurgal's Gaze"], gs.limits()["Tecrod's Gaze"])
         self.assertNotIn("Perfect Body Rune", gs.limits())
 
     def test_a_rune_needs_its_level_and_an_anoint_its_recipe(self):
         boots = {"class_name": "Boots", "item_class": "Boots"}
-        self.assertIn("Perfect Body Rune", gs.rune_names("Boots", boots, 50))
-        self.assertNotIn("Perfect Body Rune", gs.rune_names("Boots", boots, 49))
-        self.assertNotIn("Aldur's Legacy", gs.rune_names("Boots", boots), "it destroys the item")
+        self.assertIn("Perfect Body Rune", gs.rune_names(boots, 50))
+        self.assertNotIn("Perfect Body Rune", gs.rune_names(boots, 49))
+        fits = lambda target, *kind: craft_rules.socket_fits(target, *kind)  # noqa: E731
+        for target, yes, no in (("Crossbow, Bow or Spear", ("Spear", "Spears"), ("Dagger", "Daggers")), ("Quarterstaff or Spear", ("Warstaff", "Quarterstaves"), ("Staff", "Staves")),
+                                ("Armour", ("Focus", "Foci"), ("Wand", "Wands")), ("Armour", ("TowerShield", "Tower Shields"), ("Bow", "Bows")), ("Sword", ("Two Hand Sword", "Two Hand Swords"), ("Flail", "Flails")),
+                                ("Martial Weapon, Wand or Staff", ("Staff", "Staves"), ("Sceptre", "Sceptres")), ("Caster Weapon", ("Sceptre", "Sceptres"), ("Bow", "Bows")), ("Weapon", ("Sceptre", "Sceptres"), ("Focus", "Foci"))):
+            self.assertTrue(fits(target, *yes), (target, yes))
+            self.assertFalse(fits(target, *no), (target, no))
+        self.assertNotIn("Aldur's Legacy", gs.rune_names(boots), "it destroys the item")
         self.assertNotIn("Pure Energy", gs.anointable())
         self.assertGreater(len(gs.anointable()), 800)
 

@@ -355,7 +355,7 @@ class Tune:
             if old == "None" and "None" in mine[:i - 1]:
                 continue
             once = elsewhere | {gear_search.limits()[r] for k, r in enumerate(mine, 1) if k != i and r in gear_search.limits()}
-            for n in gear_search.rune_names(slot, row, self.w.level or 100):
+            for n in gear_search.rune_names(row, self.w.level or 100):
                 if n != old and not self.aims.no("rune", n) and gear_search.limits().get(n) not in once and (raw := self._runed(slot, self.items[slot], i, n)):
                     out.append(Move(f"{slot}: rune {old} > {n}", {slot: raw}))
         return out

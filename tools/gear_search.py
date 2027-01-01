@@ -57,6 +57,7 @@ import job_guide  # noqa: E402
 import affix_check  # noqa: E402
 import aims  # noqa: E402
 import builds  # noqa: E402
+import craft_rules  # noqa: E402
 import db  # noqa: E402
 import fight_average  # noqa: E402
 import juice_boss  # noqa: E402
@@ -337,15 +338,9 @@ def socketables() -> list[tuple[str, str, str, int]]:
     return rows
 
 
-def rune_names(slot: str, base: dict, level: int = 100) -> list[str]:
+def rune_names(base: dict, level: int = 100) -> list[str]:
     """What fits this item's sockets and can be used at this character level."""
-    kind = {"Helmet": "Helmets", "Body Armour": "Body Armours", "Gloves": "Gloves", "Boots": "Boots"}.get(slot, base["class_name"])
-    fits = {"All Equipment", kind} | ({"Armour"} if slot in ARMOUR else set())
-    if slot.startswith("Weapon") and base["item_class"] in MARTIAL:
-        fits |= {"Weapon", "Martial Weapon"}
-    elif base["item_class"] in ("Wand", "Staff"):
-        fits |= {"Wand or Staff", "Weapon"}
-    return sorted({n for n, target, _, needs in socketables() if target in fits and needs <= level})
+    return sorted({n for n, target, _, needs in socketables() if needs <= level and craft_rules.socket_fits(target, base["item_class"], base["class_name"])})
 
 
 @lru_cache(None)
@@ -542,12 +537,12 @@ class Search:
             self.illegal.add(slot)
         for r in (x[6:] for x in lines if x.startswith("Rune: ") and x != "Rune: None"):
             if limits().get(r) in once:  # a copied item brought a rune the character may wear once
-                r = next(n for n in rune_names(slot, base) if n not in limits())
+                r = next(n for n in rune_names(base) if n not in limits())
                 self.illegal.add(slot)
             once.add(limits().get(r, ""))
             runes.append(r)
         if not self.aims.runes_stay(slot) and (more := sockets().get(base["name"], 0) - len(runes)) > 0:   # typed without them: an orb adds them
-            free = next((n for n in rune_names(slot, base, self.w.level or 100) if n not in limits() and not self.aims.no("rune", n) and self.cheap("runes", n)), None)
+            free = next((n for n in rune_names(base, self.w.level or 100) if n not in limits() and not self.aims.no("rune", n) and self.cheap("runes", n)), None)
             runes += [free] * more if free else []
         return Worn(base=base, anoint=anoint, runes=tuple(runes), most=self.a.max_mods)
 
@@ -615,7 +610,7 @@ class Search:
         for i in range(0 if self.aims.runes_stay(slot) else len(x.runes)):
             once = self.once(slot, i)
             options = []
-            for n in rune_names(slot, x.base, self.w.level or 100):
+            for n in rune_names(x.base, self.w.level or 100):
                 if limits().get(n) in once or n == x.runes[i] or self.aims.no("rune", n) or not self.cheap("runes", n):
                     continue
                 new = x.but(runes=(*x.runes[:i], n, *x.runes[i + 1:]))
@@ -803,7 +798,7 @@ class Search:
             if unknown and i != unknown[0]:
                 continue
             price = self.bill_of_rune(r)
-            new = sorted((n for n in rune_names(slot, x.base, self.w.level or 100) if n not in limits() and self.bill_of_rune(n) < price / 2 and not self.aims.no("rune", n)), key=self.bill_of_rune)[:6]
+            new = sorted((n for n in rune_names(x.base, self.w.level or 100) if n not in limits() and self.bill_of_rune(n) < price / 2 and not self.aims.no("rune", n)), key=self.bill_of_rune)[:6]
             for n in new if price > 0 else ():
                 try:
                     self.text(y := x.but(runes=(*x.runes[:i], n, *x.runes[i + 1:])))

@@ -405,7 +405,7 @@ class Upgrades(gs.Search):
             if old in now[:i]:
                 continue   # the same rune in another socket gives the same tries
             once = {gs.limits()[r] for s, text in self.raw.items() for j, r in enumerate(re.findall(r"^Rune: (.+)$", text, re.M)) if r in gs.limits() and (s, j) != (slot, i)}
-            for n in gs.rune_names(slot, base):
+            for n in gs.rune_names(base):
                 if n == old or gs.limits().get(n) in once or self.aims.no("rune", n) or not self.cheap("runes", n):
                     continue
                 runes = [*now[:i], n, *now[i + 1:]]
