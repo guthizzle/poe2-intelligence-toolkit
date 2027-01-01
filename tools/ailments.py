@@ -163,9 +163,19 @@ def settings_of(boss: dict) -> dict:
 
 
 def gives(rows: list[dict], kind: str, idle=()) -> str | None:
-    """A gem, item or passive whose text puts this ailment on enemies, whatever the hits do. idle: skills nobody uses, such as the weapon's plain attack."""
-    want = re.compile(GIVES.format(w=WORD[kind]), re.I)
-    return next((r["from"] for r in rows if r["from"] not in idle and want.search(r["line"]) and not NOT_GIVEN.search(r["line"])), None)
+    """A gem, item or passive whose text puts this ailment on enemies, whatever the hits do. idle: skills nobody uses, such as the weapon's plain attack.
+
+    A line that waits for the same ailment first ("on Shocking enemies") gives none, and a charm only where the build puts on you what sets it off."""
+    w = WORD[kind]
+    want, first = re.compile(GIVES.format(w=w), re.I), re.compile(rf"\b(?:on|when you|if you|if you've|if you have) (?:recently )?{w}", re.I)
+    return next((r["from"] for r in rows if r["from"] not in idle and want.search(r["line"]) and not NOT_GIVEN.search(r["line"]) and not first.search(r["line"])
+                 and (not r.get("slot", "").startswith("Charm") or puts_on_you(rows, CHARMS.get(r["base"], "")))), None)
+
+
+def puts_on_you(rows: list[dict], kind: str) -> bool:
+    """Whether a line of the build puts this ailment on the character itself."""
+    want = re.compile(rf"{(w := WORD.get(kind, '$^'))} (?:you\b(?! (?:inflict|have|cause|apply))|yourself)|\b(?:you are|you become) (?:always )?{w}|{w}[^.\n]* on (?:you|yourself)\b", re.I)
+    return any(want.search(r["line"]) and not re.search(r"immun|cannot|can't|avoid|reduced|less|while|when|if ", r["line"], re.I) for r in rows if not r.get("slot", "").startswith("Charm"))
 
 
 def feeds(rows: list[dict], enemy: dict[str, dict]) -> list[dict]:

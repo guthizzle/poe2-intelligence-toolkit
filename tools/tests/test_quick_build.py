@@ -162,6 +162,41 @@ class Parts(unittest.TestCase):
         self.assertIn("--extra-life", said)
         self.assertNotIn("--no-corrupted", said)
 
+    def test_a_gear_step_that_ran_out_of_time_ends_nothing(self):
+        """The search stopped there and wrote no build, though the tree step was still to come."""
+        said = "Out of time after 12 tries, before anything better was found: no file written. Give it more --minutes."
+        w = SimpleNamespace(plan={"a": 1}, need={"life": 1, "rarity": 1}, boss="b", best_rolls=False, from_worn=True, gear_words=[], aims=aims.Aims(), minutes=1, life_words=lambda: [],
+                            rest=lambda: None, file=lambda: Path("nowhere.xml"), title="E")
+        w.tool = lambda *a, **k: qb.Work.tool(w, *a, **k)
+        with mock.patch.object(qb.make_build, "make"), mock.patch.object(qb.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=said, stderr="")):
+            self.assertIn("the gear stays", qb.Work.gear(w, 1))
+
+    def test_a_jewel_takes_the_lines_it_is_given(self):
+        raw = ("Rarity: UNIQUE\nPrism of Belief\nDiamond\nLimited to: 1\nVariant: Comet\nVariant: Cometfall\nVariant: Spark\nSelected Variant: 1\nImplicits: 0\n"
+               + "\n".join(f"{{variant:{n}}}{{range:0.5}}+(1-3) to Level of all {s} Skills" for n, s in enumerate(("Comet", "Cometfall", "Spark"), 1)) + "\nCorrupted")
+        put = lambda said: try_out.chosen_lines("Prism of Belief", raw, said)  # noqa: E731
+        self.assertEqual(put("+3 Comet").split("\n")[-2:], ["+3 to Level of all Comet Skills", "Corrupted"])
+        self.assertIn("{range:0.5}+(1-3) to Level of all Spark Skills", put("spark"))
+        self.assertNotIn("Comet", put("spark"))
+        for said, why in (("", "no two copies"), ("Arc", "no line with 'Arc'"), ("Level of all", "3 lines"), ("Comet | Spark", "no line with 'Spark' left")):
+            with self.assertRaisesRegex(try_out.BadChange, why):
+                put(said)
+
+    def test_an_item_comes_from_a_file_or_another_loadout(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "ring.txt"
+            f.write_text("Rarity: RARE\nLoop", encoding="utf-8")
+            pob = mock.Mock(read_item=lambda raw: {"raw": raw + "\nread\n"})
+            other = {"loadouts": [{"name": "Late", "items": {"Ring 2": "its ring"}, "jewels": {"7": "its jewel"}}]}
+            with mock.patch.object(try_out, "one_loadout", return_value=other) as asked, mock.patch.object(try_out.make_build, "item_raw", lambda pob, slot, raw, _: raw):
+                got = [try_out.brought(s, w, pob) for s, w in (("Ring 1", f"text {f}"), ("Ring 1", f"from {f} | Late | Ring 2"), ("Jewel 7", f"from {f}"), ("Belt", "Headhunter"))]
+                with self.assertRaisesRegex(try_out.BadChange, "wears nothing in 'Belt'"):
+                    try_out.brought("Belt", f"from {f}", pob)
+            self.assertEqual(got, ["Rarity: RARE\nLoop\nread", "its ring", "its jewel", None])
+            self.assertEqual([c.args[1] for c in asked.call_args_list[:2]], ["Late", None])
+            with self.assertRaisesRegex(try_out.BadChange, "no file"):
+                try_out.brought("Ring 1", "text nowhere.txt", pob)
+
     def test_forms_and_counts_in_try_out(self):
         x = {"skills": [{"gems": ["Cyclone", "Rage III"]}], "items": {"Weapon 1": "sword"}, "jewels": {}}
         try_out.change_form(x, "Cyclone = 2")

@@ -266,7 +266,10 @@ corrected["Modules/Calcs"] = function(calcs)
 	end
 	calcs.perform = function(env, ...)
 		now_souls(env)
-		return perform(env, ...)
+		perform(env, ...)
+		-- dodge rolling without a pause, before movement speed (CalcTriggers.lua): metres of one roll, and how much faster it is
+		local db, out = env.player.modDB, env.player.output
+		if out then out.RollPace = db:Sum("BASE", nil, "DodgeRollDistance") * math.sqrt(math.max(0, 1 + db:Sum("INC", nil, "DodgeRollSpeed") / 100)) end
 	end
 end
 -- No Sacrificial Flames is a count too: PoB takes an entered 0 for "not said" and fills in 3.
@@ -888,7 +891,7 @@ local function metrics(o, override)
 		fire_res_total = num(o.FireResistTotal), cold_res_total = num(o.ColdResistTotal),
 		lightning_res_total = num(o.LightningResistTotal),
 		stun_threshold = num(o.StunThreshold), ailment_threshold = num(o.AilmentThreshold),
-		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed),
+		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed), roll = num(o.RollPace) * (num(o.EffectiveMovementSpeedMod) or 0),
 		crit = num(o.CritChance), crit_multi = num(o.CritMultiplier), hit = num(o.AccuracyHitChance),
 		accuracy = num(o.Accuracy or o.MainHand and o.MainHand.Accuracy), ignite_s = num(o.GlobalIgniteDuration or o.IgniteDuration),
 		-- one Poison of average roll, for skills whose Poisons PoB can't stack the way the game does: its damage a second on this

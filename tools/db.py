@@ -262,7 +262,7 @@ SETS = {s.file: s for s in (
         Child("pob_gem_skill", lambda r: list(enumerate(r["skills"], 1))), Child("pob_gem_id", lambda r: [(i,) for i in r["game_ids"]])), source="pob-poe2"),
     Set("pob-facts/bases.jsonl", "pob_base", same("id", "name", "sockets", "attacks_per_second"), (Child("pob_base_hit", lambda r: [(h["type"], h["low"], h["high"]) for h in r["hits"]]),),
         source="pob-poe2", more=lambda r: {k: (r["flask"] or {}).get(k) for k in ("gives", "amount", "seconds", "charges_used", "charges")}),
-    Set("pob-facts/uniques.jsonl", "unique_jewels", same("name", "jewels"), source="pob-poe2"),
+    Set("pob-facts/uniques.jsonl", "unique_jewels", same("name", "jewels", "most", "most_of"), source="pob-poe2"),
     Set("pob-facts/spectres.jsonl", "spectre", same("id", "name"), source="pob-poe2"),
     Set("trade/stats.tsv", "trade_stat", same("text", stat="id"), (Child("trade_stat_kind", _words("kinds", ","), ("id", "text")),), source="pob-poe2"),
     Set("trade/items.tsv", "trade_item", same("type", "variant", group="group_name", unique="unique_name"), source="pob-poe2"),

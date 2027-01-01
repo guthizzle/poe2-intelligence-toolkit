@@ -22,7 +22,10 @@ Each quoted text is one variant. Parts of a variant are separated by "; ":
   level: GEM = 21            a gem at another level, as a corruption gives it
   item: SLOT = UNIQUE        put it on, middle rolls;          item: SLOT =  empties the slot
   item: SLOT = BASE          a plain one, such as a Silver Charm (magic) or a base without modifiers
+  item: Jewel 7960 = Prism of Belief with +3 Comet     a jewel whose lines differ from copy to copy, with the lines you name, "|" between two
   item: Weapon 2 = copy of Weapon 1
+  item: SLOT = text FILE     the item text in that file, as the game or Path of Building copies it
+  item: SLOT = from FILE | LOADOUT | SLOT     what another loadout or build wears; without the last one, the same slot
   item: SLOT = listing 8a457fc4        a saved rare by its id, its fractured, desecrated and crafted lines marked; its sockets are empty, so add runes with rune:
   item: SLOT + LINE          add a modifier line;              item: SLOT - TEXT  drops the lines that contain the text
   base: SLOT = BASE          another base under the rare worn there: modifiers, runes and enchantments stay, attributes are mended
@@ -65,6 +68,7 @@ import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import skill_test  # noqa: E402
 import tree_path  # noqa: E402
+import unique_copies  # noqa: E402
 from formula import BadFormula, Formula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
@@ -270,8 +274,11 @@ def item_called(pob: Pob, name: str) -> str:
             return pob.read_item(listings.as_typed(name.split()[1]))["raw"].strip()
         except LookupError as e:
             raise BadChange(str(e)) from None
+    name, _, lines = name.partition(" with ")
     try:
-        return pob.item_text(unique=name)["raw"]
+        raw = pob.item_text(unique=name)["raw"]
+        own = next((n for n in unique_copies.PICKED if n.lower() == name.lower()), None)
+        return chosen_lines(own, raw, lines) if own else raw
     except PobError as e:
         base = next((b for b in obtainable.bases() if b.lower() == name.lower()), None)
         if not base:
@@ -279,6 +286,42 @@ def item_called(pob: Pob, name: str) -> str:
     if base.endswith(("Charm", "Flask")):
         return pob.item_text(base=base, name=base, rarity="MAGIC")["raw"].strip()
     return pob.item_text(base=base, name="Plain")["raw"].strip()
+
+
+def chosen_lines(name: str, raw: str, said: str) -> str:
+    """This jewel with only the lines named: "+3 Comet | ...", the words of one line each, with its roll when a number leads."""
+    places, picks = unique_copies.choices(raw), []
+    for part in filter(None, (p.strip() for p in said.split("|"))):
+        number, words = re.fullmatch(r"(?:\+?(\d+(?:\.\d+)?)%? )?(.+)", part).groups()
+        found = [(k, line) for k, place in enumerate(places) for line in place if words.lower() in line.lower()]
+        whole = [f for f in found if re.search(rf"(?<!\w){re.escape(words)}(?!\w)", f[1], re.I)]
+        named = {line for _, line in whole or found}
+        if len(named) != 1:
+            raise BadChange(f"{name} has " + (f"{len(named)} lines with {words!r}, such as {'; '.join(sorted(gear_search.untagged(x) for x in named)[:4])}" if named else f"no line with {words!r} left to choose"))
+        k, line = (whole or found)[0]
+        places.pop(k)
+        picks.append(re.sub(r"\([\d.]+-[\d.]+\)", number, re.sub(r"\{range:[\d.]+\}", "", line), count=1) if number else line)
+    if not picks:
+        raise BadChange(f"no two copies of {name} are alike: name its lines, \"{name} with <words of a line>\"")
+    return unique_copies.with_lines(raw, picks)
+
+
+def brought(slot: str, rest: str, pob: Pob) -> str | None:
+    """The text of an item from a file, or from what another loadout wears; None when the words ask for neither."""
+    how, _, where = rest.partition(" ")
+    if how not in ("text", "from") or not where:
+        return None
+    parts = [p.strip() for p in where.split("|")]
+    if not Path(parts[0]).is_file():
+        raise BadChange(f"no file {parts[0]}")
+    if how == "text":
+        return pob.read_item(Path(parts[0]).read_text(encoding="utf-8-sig"))["raw"].strip()
+    other = one_loadout(Path(parts[0]), parts[1] if len(parts) > 1 and parts[1] else None)["loadouts"][0]
+    at = parts[2] if len(parts) > 2 else slot
+    worn = (other["jewels"] if at.startswith("Jewel ") else other["items"]).get(at.split()[1] if at.startswith("Jewel ") else at)
+    if worn is None:
+        raise BadChange(f"{other['name']} wears nothing in {at!r}")
+    return make_build.item_raw(pob, slot, worn, [])
 
 
 def change_item(x: dict, what: str, pob: Pob) -> str:
@@ -292,7 +335,8 @@ def change_item(x: dict, what: str, pob: Pob) -> str:
             if rest[8:].strip() not in x["items"]:
                 raise BadChange(f"nothing is worn in {rest[8:].strip()!r}")
             return wear(x, slot, make_build.item_raw(pob, slot, x["items"][rest[8:].strip()], []))
-        empty, said = key not in place, wear(x, slot, item_called(pob, rest) if rest else "")
+        raw = (brought(slot, rest, pob) or item_called(pob, rest)) if rest else ""
+        empty, said = key not in place, wear(x, slot, raw)
         if rest and empty and slot.startswith(("Flask", "Charm")) and slot not in x.get("active", []):
             x["active"] = [*x.get("active", []), slot]
             said = f"{slot} counts as running"

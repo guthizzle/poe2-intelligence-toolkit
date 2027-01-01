@@ -116,6 +116,18 @@ class Fitting(unittest.TestCase):
         got = st.lent_weapons([plan(90, "Hardwood Spear", "Leather Buckler"), plan(95, "Massive Greathammer", "Massive Greathammer")], ["Spear", "Two Hand Mace"])
         self.assertEqual({k: [bool(c["raw"]) for c in v] for k, v in got.items()}, {"Spear": [True, True], "Two Hand Mace": [True, False]})
 
+    def test_a_weapon_in_the_second_set_comes_into_the_first(self):
+        bow, club = self.RAW.format("Crude Bow"), self.RAW.format("Wooden Club")
+        plan = {"loadouts": [{"name": "E (lvl 90)", "items": {"Weapon 1": bow, "Weapon 1 Swap": club, "Boots": "b"}, "weapon_set_1": [1], "weapon_set_2": [2, 3], "active_weapon_set": 2,
+                              "skills": [{"gems": ["Rolling Slam"], "weapon_set": 2}, {"gems": ["Mace Strike"], "from": "Weapon 1 Swap"}, {"gems": ["Bow Shot"], "from": "Weapon 1 attack"}]}]}
+        x = st.turned_round(plan, ["One Hand Mace"])["loadouts"][0]
+        self.assertEqual(x["items"], {"Weapon 1": club, "Weapon 1 Swap": bow, "Boots": "b"})
+        self.assertEqual((x["weapon_set_1"], x["weapon_set_2"], "active_weapon_set" in x), ([2, 3], [1], False))
+        self.assertEqual([(g.get("weapon_set"), g.get("from")) for g in x["skills"]], [(1, None), (None, "Weapon 1"), (None, "Weapon 1 Swap attack")])
+        for kinds in (["Bow"], ["Spear"], []):
+            self.assertIs(st.turned_round(plan, kinds), plan)
+        self.assertEqual(st.lent_weapons([plan], ["One Hand Mace"])["One Hand Mace"][0]["raw"], club)
+
     def test_builds_that_cant_hold_its_weapon_are_not_tried(self):
         """A first draft took over four minutes, most of it in loadouts of the same file and in builds without the weapon the skill needs."""
         worn = lambda **items: {"loadouts": [{"items": {k.replace("_", " "): f"Rarity: RARE\nX\n{v}\nImplicits: 0" for k, v in items.items()}}]}  # noqa: E731

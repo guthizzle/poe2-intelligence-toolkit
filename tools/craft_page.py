@@ -437,6 +437,13 @@ def covers(f: dict, g: dict) -> bool:
     return a.keys() == b.keys() and all(len(a[k]) == len(b[k]) and (a[k] == b[k] if "to level of" in k[2].lower() else all(x >= y * 0.995 for x, y in zip(a[k], b[k]))) for k in b)
 
 
+def chain(n: int, now: dict[int, int]):
+    """The places one leads to by now, one after another. Worth rises at every step, so it ends."""
+    while n in now:
+        n = now[n]
+        yield n
+
+
 def joined(r: dict) -> None:
     """One next step for one item, however it came about. The finder meets a seldom item too few times to look further: a staff with a good line and a dud was "finished" at 12 div
     when the line came first, and worth 25 by one more step when the dud did. Such an end goes on as its twin does, and an end is never priced under a weaker one."""
@@ -459,6 +466,11 @@ def joined(r: dict) -> None:
         fit = [g for g in goes if g["worth"] > f["sells"] * 1.05 and covers(f, g) and not ((used := later(g)) & {"Reveal", "Omen of Light"} and bone(f) != bone(g))]
         if fit:
             now[f["n"]] = max(fit, key=lambda g: g["worth"])["n"]
+    for f in goes[1:] if goes and goes[0] is r["places"][0] else goes:   # a better roll goes the way of the weaker one: 57 Spirit was to be annulled where 47 was kept, as the finder met it in one craft of a hundred (2027-01-01)
+        fit = [g for g in goes if g is not f and g["worth"] > f["worth"] + 0.3 and covers(f, g) and not covers(g, f) and bone(f) == bone(g)]
+        if fit:
+            now[f["n"]] = max(fit, key=lambda g: g["worth"])["n"]
+    now = {n: next(m for m in chain(n, now) if m not in now) for n in now}
     if not now:
         return
     for p in r["places"]:
@@ -588,10 +600,15 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
             for x in (x for p in r["places"] for x in p["lines"] if not x["good"]):
                 x["locked"] = 0
         listed = {int(b["what"].rsplit(" ", 1)[1]): b["says"].split(" | ") for b in r["basis"] if b["what"].startswith(craft.ORDER)}
-        brought = statistics.median([top[p["n"]] / hits[p["n"]][-1][1] for p in r["places"] if p.get("rolled")] or [1.0])   # what every price of the page was brought down by
+        # The list of a reveal was saved at the finder's own prices, and every price of the page is brought down from those. A line you go on with is worth what its place is worth here: left
+        # as it was saved, worthless lines stood above Spirit on a robe (2027-01-01).
+        saved, now = {x["n"]: x for x in craft.asked("select n, use, worth, sells from craft_place where run = ?", (r["id"],))}, {p["n"]: p for p in r["places"]}
+        ends = [now[n]["sells"] / x["sells"] for n, x in saved.items() if n in now and not x["use"] and not now[n].get("use") and x["sells"] > 0]
+        brought = statistics.median([top[p["n"]] / hits[p["n"]][-1][1] for p in r["places"] if p.get("rolled")] or ends or [1.0])
         for p in r["places"]:
             if p["n"] in listed:
-                p["order"] = [[m[2], [[int(d), round(float(v) * brought, 1)] for d, v in re.findall(r"(\d+)=([\d.e+]+)", m[3])], bool(m[1])] for x in listed[p["n"]] if (m := re.match(r"(~?)(.*): ((?:\d+=[\d.e+]+ ?)+)$", x))]
+                onward = {} if r.get("weapon") or hits else {craft.plain(saved[n]["worth"]): now[n]["worth"] for n, _ in p["to"] if n in saved and saved[n]["use"] and now[n].get("use")}   # only where this reveal leads
+                p["order"] = [[m[2], [[int(d), round(onward.get(v, float(v) * brought), 1)] for d, v in re.findall(r"(\d+)=([\d.e+]+)", m[3])], bool(m[1])] for x in listed[p["n"]] if (m := re.match(r"(~?)(.*): ((?:\d+=[\d.e+]+ ?)+)$", x))]
         r["basis"] = [b for b in r["basis"] if not b["what"].startswith((craft.BESIDE, craft.ROLLED, craft.ORDER))]
         r["basis"] = [b | ({"what": "sanctifying at the end, not part of the plan"} if b["what"] == "a last step" else {}) for b in r["basis"]]
         for b in r["basis"]:   # a note to whoever searches, and on the page it named a step the plan doesn't have
