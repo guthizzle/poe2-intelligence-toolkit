@@ -104,11 +104,25 @@ class Lines(unittest.TestCase):
         self.assertIsNone(gear_search.fixed(ITEMS["Belt"], "Belt", Aims(["base: Belt"])), "a unique's base is the unique")
 
 
+class Travel(unittest.TestCase):
+    def test_metres_a_second_are_written_out_for_the_loadout(self):
+        a = mock.Mock(keep=[], ban=[], goal="", hold=["travel >= 10"], aims=None, build="b.xml", loadout="Late")
+        with mock.patch.object(aims, "travelling", return_value="(max(3.7 * move, roll))") as asked:
+            got = aims.of(a)
+            self.assertEqual(got.short({"move": 2.0, "roll": 9.0}), {"(max(3.7 * move, roll)) >= 10": 0.1})
+            self.assertEqual(got.short({"move": 2.0, "roll": 10.1}), {})
+            a.hold = ["move >= 1"]
+            aims.of(a)
+        asked.assert_called_once_with("b.xml", "Late")
+        with self.assertRaises(aims.BadAim):
+            aims.travelling(None, None)
+
+
 class Saved(unittest.TestCase):
     def test_a_set_is_saved_replaced_and_dropped(self):
         kept = []
         with mock.patch.object(records, "save", lambda kind, row: kept.append(row)), mock.patch.object(records, "kept", lambda kind: list({r["id"].lower(): r for r in kept}.values())):
-            aims.save("Maps", ["item: Belt"], hold=["move >= 1"])
+            aims.save("Maps", ["item: Belt"], hold=["move >= 1", "travel >= 10"])
             aims.save("maps", goal="dps * area")
             self.assertEqual(aims.saved("MAPS")["goal"], "dps * area")
             aims.save("Tries", ["item: Belt"], check_only=True)

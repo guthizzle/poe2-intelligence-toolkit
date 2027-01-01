@@ -70,8 +70,13 @@ class OnTheEnemy(unittest.TestCase):
 
     def test_what_a_text_gives(self):
         for line, there in (("20% chance to Shock", True), ("Drops Shocked Ground while moving", True), ("Immune to Shock", False), ("30% increased Magnitude of Shock you inflict", False),
-                            ("Creates a Shockwave", False)):
+                            ("Creates a Shockwave", False), ("25% chance on Shocking Enemies to created Shocked Ground", False)):
             self.assertEqual(bool(a.gives([row("Boots", line)], "shock")), there, line)
+
+    def test_a_charm_gives_it_only_when_the_build_sets_it_off(self):
+        charm = row("Ember", "Creates Ignited Ground for 4 seconds when used, Igniting enemies as though dealing Fire damage", slot="Charm 1", base="Dousing Charm")
+        self.assertIsNone(a.gives([charm, row("Ember", "Used when you become Ignited", slot="Charm 1", base="Dousing Charm"), row("Belt", "30% reduced Duration of Ignite on you")], "ignite"))
+        self.assertEqual(a.gives([charm, row("Helmet", "You are always Ignited")], "ignite"), "Ember")
 
 
 class WhatWaits(unittest.TestCase):

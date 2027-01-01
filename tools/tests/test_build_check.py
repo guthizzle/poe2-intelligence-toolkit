@@ -282,7 +282,15 @@ class MadeUpBuild(unittest.TestCase):
             self.assertEqual(again["reused"], names)
             new = bc.check(path)
             self.assertEqual((again["findings"], again["loadouts"], new["reused"]), (new["findings"], new["loadouts"], []))
-            bc.receipt.reasons_file(path).write_text(json.dumps({f"no-such-thing@{bc.slug(names[0])}": str(time.time_ns())}), encoding="utf-8")
+            why = {f"no-such-thing@{bc.slug(names[0])}": str(time.time_ns())}      # only weighed afterwards, so nothing is measured again
+            bc.receipt.reasons_file(path).write_text(json.dumps(why), encoding="utf-8")
+            weighed = bc.check(path, reuse=True)
+            self.assertEqual((weighed["reused"], weighed["unused_reasons"]), (names, list(why)))
+            moved = Path(d) / "elsewhere" / "other name.xml"
+            moved.parent.mkdir()
+            moved.write_bytes(self.before)
+            self.assertEqual(bc.check(moved, reuse=True)["reused"], names)
+            bc.receipt.reasons_file(path).write_text(json.dumps({f"uptime:shocked@{bc.slug(names[0])}": f"40%: {time.time_ns()}"}), encoding="utf-8")
             self.assertEqual(bc.check(path, reuse=True)["reused"], names[1:])
 
     def test_recorded_reasons_pass_it(self):

@@ -466,7 +466,7 @@ def check_build(file: Path) -> dict:
         import build_check
     except ImportError:
         return basic_check(file)
-    return build_check.check(file)
+    return build_check.check(file, reuse=True)     # only loadouts that changed since their last check are measured again
 
 
 def basic_check(file: Path) -> dict:

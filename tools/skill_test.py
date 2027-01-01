@@ -186,11 +186,32 @@ def can_hold(plan: dict, kinds: list[str]) -> bool:
     return not kinds or not items.get("Weapon 1") or any(k in kinds for k in held_now)
 
 
+def turned_round(plan: dict, kinds: list[str]) -> dict:
+    """The plan with its two weapon sets changed about, when only the second holds a weapon the skill can use: the draft puts the skill in the first."""
+    x = plan["loadouts"][0]
+    if weapon_kind(x["items"].get("Weapon 1")) in kinds or weapon_kind(x["items"].get("Weapon 1 Swap")) not in kinds:
+        return plan
+    plan = copy.deepcopy(plan)
+    x = plan["loadouts"][0]
+    for a, b in (("Weapon 1", "Weapon 1 Swap"), ("Weapon 2", "Weapon 2 Swap")):
+        first, second = x["items"].pop(a, None), x["items"].pop(b, None)
+        x["items"] |= {k: raw for k, raw in ((a, second), (b, first)) if raw}
+    one, two = make_build.SETS.values()
+    x[one], x[two] = x.get(two, []), x.get(one, [])
+    for g in x["skills"]:
+        if g.get("weapon_set"):
+            g["weapon_set"] = 3 - g["weapon_set"]
+        if re.match(r"Weapon [12]", g.get("from") or ""):
+            g["from"] = g["from"].replace(" Swap", "") if " Swap" in g["from"] else re.sub(r"^(Weapon [12])", r"\1 Swap", g["from"])
+    x.pop("active_weapon_set", None)
+    return plan
+
+
 def lent_weapons(plans: list[dict], kinds: list[str]) -> dict[str, list[dict]]:
     """{kind: the change that puts on what a saved build holds of it}, from the builds of the highest level first."""
     out: dict[str, list[dict]] = {}
     for plan in sorted(plans, key=lambda p: -(level_in(p["loadouts"][0]["name"]) or 0)):
-        items = plan["loadouts"][0]["items"]
+        items = turned_round(plan, kinds)["loadouts"][0]["items"]
         kind, other = weapon_kind(items.get("Weapon 1")), items.get("Weapon 2", "")
         if kind in kinds and kind not in out:
             pair = other if not (kind in TWO_HANDS and weapon_kind(other) in TWO_HANDS) else ""   # two big ones need Giant's Blood, which the taker may lack
@@ -699,7 +720,7 @@ def ready(crew: Crew, a: argparse.Namespace, lend: list[tuple[Path, str]], folde
     giver, kinds, plans = giver_of(a.skill), weapons_for(a.skill), {}
     for d in lend:
         try:
-            plan = make_build.plan_of(d[0], d[1])
+            plan = turned_round(make_build.plan_of(d[0], d[1]), kinds)
             plans[d] = with_giver(plan, giver) if giver else plan
         except (make_build.BadPlan, KeyError, ValueError, StopIteration, AttributeError):
             continue

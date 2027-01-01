@@ -39,6 +39,7 @@ import base64
 import gzip
 import hashlib
 import json
+import os
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -410,21 +411,37 @@ def read_file(entry: dict, folder: Path) -> list[tuple]:
 
 
 def ask_pob(entry: dict, path: Path) -> list[tuple]:
-    """read_file() from PoB itself, in its own process."""
-    out, seen = [], set()
-    with Pob() as pob:
-        first = pob.load(path)
-        names = pob.loadouts()
-        wanted = entry.get("loadouts") or names
-        if set(wanted) - set(names):
-            sys.exit(f"{path.name} has no loadout {sorted(set(wanted) - set(names))}; it has {names}")
-        for title in wanted or [""]:
+    """read_file() from PoB itself, in its own process. Many loadouts are shared out over a few of them."""
+    def read(pob: Pob, first: dict, titles: list[str]) -> list[tuple]:
+        out, seen = [], set()
+        for title in titles:
             base = pob.loadout(title)["base"] if title else first["base"]
             view = pob.view()
             view["said"], view["casts"] = pob.gem_text()["groups"], pob.costs()
             tree = None if view["tree_version"] in seen else pob.tree()
             seen.add(view["tree_version"])
             out.append((title, base, view, tree))
+        return out
+
+    def helper(titles: list[str]) -> list[tuple]:
+        with Pob() as pob:
+            return read(pob, pob.load(path), titles)
+
+    with Pob() as pob:
+        first = pob.load(path)
+        names = pob.loadouts()
+        wanted = entry.get("loadouts") or names or [""]
+        if names and set(wanted) - set(names):
+            sys.exit(f"{path.name} has no loadout {sorted(set(wanted) - set(names))}; it has {names}")
+        workers = min(1 + len(wanted) // 4, os.cpu_count() or 1, 4)     # starting one more costs as much as about two loadouts
+        with ThreadPoolExecutor(workers) as pool:
+            others = [pool.submit(helper, wanted[k::workers]) for k in range(1, workers)]
+            parts = [read(pob, first, wanted[::workers])] + [o.result() for o in others]
+    out, seen = [], set()
+    for k in range(len(wanted)):
+        title, base, view, tree = parts[k % workers][k // workers]
+        out.append((title, base, view, None if view["tree_version"] in seen else tree))
+        seen.add(view["tree_version"])
     return out
 
 

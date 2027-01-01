@@ -253,6 +253,7 @@ class Tune:
         if not row:
             return []
         most = 2 if row["item_class"] == "Jewel" else 3
+        full = len(mods) >= 2 * most     # a side with one too many leaves no room on the other
         count = {s: sum(m["side"] == s for m in mods) for s in ("prefix", "suffix")}
         sure = all(m["side"] in count for m in mods) and not affix_check.upgraded_corruption(lines, [row["mod_pool"]]) and "Corrupted" not in lines
         made = [m for m in mods if m["kind"] == "essence" or any("{crafted}" in lines[i] for i in m["lines"])]
@@ -268,7 +269,7 @@ class Tune:
                     gone = Move(f"{slot}: -{m['text']}", {slot: replaced(lines, m["lines"], ())})
                     out.append(self._line(slot, lines, m["lines"], m["text"], new))
                     out[-1].parts = (gone, added)
-            if sure and count[side] < most and not dark:
+            if sure and not full and count[side] < most and not dark:
                 out.append(self._line(slot, lines, [], "", new))
         return out
 

@@ -20,7 +20,7 @@ Banned can be: passive, item (a unique), modifier, rune, support. Words without 
 
 --goal   what to raise, a formula over PoB's numbers (tools/formula.py): "[Spark].dps", "dps * area ** 0.5 * move". Without it, Full DPS
 --hold   a line that must be true at the end: "move >= 1.3", "str >= 400", "life_leech - life_cost_ps >= 500". May repeat.
-         For metres a second, tools/map_speed.py prints the line
+         "travel >= 10" holds metres a second the fastest way this loadout has: Blink, dash, dodge roll or running (tools/map_speed.py)
 """
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ SLOT = re.compile(r"(?:Weapon [123](?: Swap)?|Helmet|Body Armour|Gloves|Boots|Am
 RARITIES = {"uniques": "UNIQUE", "rares": "RARE"}
 SHORT, FELL = 3.0, 0.05   # what falling short of a line costs, in shares of the goal: for all of it, and for falling short at all
 KIND = "search-aims"
+TRAVEL = re.compile(r"\btravel\b")     # metres a second, in a goal or a line: written out for the loadout at hand (travelling)
 
 
 class BadAim(BadFormula):
@@ -259,14 +260,30 @@ def option(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--keep", action="append", default=[], metavar="WHAT", help='what stays, such as "item: Ring 1, Belt", "modifier: Boots = movement speed", "passive: Resonance", "support: Rage", tree (tools/aims.py lists all); may repeat')
     ap.add_argument("--ban", action="append", default=[], metavar="WHAT", help='what it never takes: "passive: Culling", "item: Mageblood", "modifier: ...", "support: ..."; may repeat')
     ap.add_argument("--goal", default="", metavar="FORMULA", help='what to raise, over PoB\'s numbers: "[Spark].dps", "dps * area ** 0.5" (tools/formula.py). Default: Full DPS')
-    ap.add_argument("--hold", action="append", default=[], metavar='"A >= B"', help='a line that must hold, such as "move >= 1.3" or "str >= 400"; may repeat')
+    ap.add_argument("--hold", action="append", default=[], metavar='"A >= B"', help='a line that must hold, such as "travel >= 10" (metres a second) or "str >= 400"; may repeat')
     ap.add_argument("--aims", metavar="NAME", help="a set saved with tools/aims.py set or save_search_aims; what stands beside it is added")
 
 
 def of(a: argparse.Namespace) -> Aims:
     """The aims of a command: the saved set it names, with its own words added. Its own goal counts before the set's."""
     s = saved(a.aims) if a.aims else {}
-    return Aims([*s.get("keep", ()), *a.keep], [*s.get("ban", ()), *a.ban], a.goal or s.get("goal", ""), [*s.get("hold", ()), *a.hold], a.aims or "")
+    goal, hold = a.goal or s.get("goal", ""), [*s.get("hold", ()), *a.hold]
+    if any(TRAVEL.search(x) for x in (goal, *hold)):
+        way = travelling(getattr(a, "build", None), getattr(a, "loadout", None))
+        goal, hold = TRAVEL.sub(way, goal), [TRAVEL.sub(way, x) for x in hold]
+    return Aims([*s.get("keep", ()), *a.keep], [*s.get("ban", ()), *a.ban], goal, hold, a.aims or "")
+
+
+def travelling(build, loadout) -> str:
+    """"travel" for this loadout: its fastest way in metres a second, over PoB's numbers (map_speed.as_formula)."""
+    if not build or not isinstance(loadout, (str, type(None))):
+        raise BadAim("\"travel\" is worked out from one build and its loadout, and this search has none: write the line python tools/map_speed.py prints")
+    import map_speed
+    from pob_headless import Pob
+    with Pob() as pob:
+        info = pob.load(build)
+        info = pob.loadout(loadout) if loadout else info
+        return f"({map_speed.as_formula(map_speed.travel(info['base'], pob.costs(), pob.gem_text()['groups']))})"
 
 
 # --- saved sets ----------------------------------------------------------------------
@@ -289,7 +306,7 @@ def save(name: str, keep=(), ban=(), goal: str = "", hold=(), note: str = "", dr
     import records
     if not name.strip():
         raise BadAim("give the set a name")
-    Aims(keep, ban, goal, hold)
+    Aims(keep, ban, TRAVEL.sub("move", goal), [TRAVEL.sub("move", x) for x in hold])
     row = {"id": name.strip(), "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "keep": list(keep), "ban": list(ban), "goal": goal, "hold": list(hold), "note": note}
     if drop:
         row["dropped"] = row["at"]

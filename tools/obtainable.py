@@ -11,6 +11,7 @@ open. This tool compares a build with the harness's own 1.0 data instead:
              Runemastered base but one are made at the Verisium Anvil from one named unique, and the client still holds
              bases that no longer drop (never_rare)
   runes      the ones PoB's own data marks "Limited to: 1", worn twice in one item set
+  jewels     more of a unique jewel in the tree than its "Limited to" allows
   modifiers  data/item-mods/pools: every line on a rare or magic item must be able
              to roll on that base, at that size
   passives   the 1.0 tree: every allocated node, and every anointed notable
@@ -106,6 +107,39 @@ def too_many_runes(root):
                 kinds.setdefault(shared_runes()[rune], []).append(rune)
         out += [(item_set.get("title") or "Default", " and ".join(sorted(names)), f"worn together, limited to one {kind} in all")
                 for kind, names in kinds.items() if len(names) > 1]
+    return out
+
+
+@lru_cache(None)
+def limited_jewels():
+    """{unique jewel: (how many one character may have in, the kind that shares the limit, such as Historic, or "")}, from PoB's own texts."""
+    files = [POB / "Data" / "Uniques" / "jewel.lua", POB / "Data" / "Uniques" / "Special" / "Generated.lua"]
+    text, out = "\n".join(f.read_text(encoding="utf-8") for f in files if f.exists()), {}
+    for block in re.split(r"\[\[\n|\{\n(?=\s*\"[A-Z])", text)[1:]:
+        lines = [x.strip().rstrip(",").strip('"') for x in block.split("\n")]
+        end = next((i for i, x in enumerate(lines) if x.startswith(("]]", "}"))), len(lines))
+        if m := next((m for x in lines[:end] if (m := re.fullmatch(r"Limited to: (\d+) ?(\w*)", x))), None):
+            out[lines[0]] = int(m[1]), m[2]
+    return out
+
+
+def too_many_jewels(root):
+    """[(tree, unique jewel, reason)]: more of it in the sockets that tree has than one character may have in."""
+    texts, out = {i.get("id"): [x.strip() for x in (i.text or "").strip().split("\n")] for i in root.iter("Item")}, []
+    for spec in root.iter("Spec"):
+        on, worn, kinds = set((spec.get("nodes") or "").split(",")), Counter(), {}
+        for s in spec.iter("Socket"):
+            lines = texts.get(s.get("itemId"), ())
+            if s.get("nodeId") in on and len(lines) > 1 and lines[0] == "Rarity: UNIQUE" and lines[1] in limited_jewels():
+                worn[lines[1]] += 1
+        for name, n in worn.items():
+            most, kind = limited_jewels()[name]
+            if kind:
+                kinds.setdefault((most, kind), Counter())[name] += n
+            elif n > most:
+                out.append((spec.get("title") or "Default", name, f"{n} in the tree, limited to {most}"))
+        out += [(spec.get("title") or "Default", " and ".join(sorted(names)), f"{sum(names.values())} in the tree, limited to {most} {kind} in all")
+                for (most, kind), names in kinds.items() if sum(names.values()) > most]
     return out
 
 
@@ -394,6 +428,8 @@ def check_xml(path, gems_only=False):
                 add("item", title, found)
     for title, rune, why in too_many_runes(root):
         add("rune", title, ("FAIL", rune, why))
+    for title, jewel, why in too_many_jewels(root):
+        add("jewel", title, ("FAIL", jewel, why))
     return hits
 
 

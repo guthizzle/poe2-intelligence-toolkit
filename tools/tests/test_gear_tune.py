@@ -59,6 +59,18 @@ class Parts(unittest.TestCase):
         t.items["Boots"] = "old"
         self.assertEqual((t.ask([a]), len(asked)), (first[:1], 2))
 
+    def test_a_jewel_with_four_modifiers_gets_no_fifth(self):
+        """Three suffixes and a prefix left "room" for a second prefix."""
+        t = gear_tune.Tune.__new__(gear_tune.Tune)
+        new = {"text": "9% increased X", "generation_type": "prefix", "groups": ["X"], "ilvl": 1, "domain": "item"}
+        t.gear = mock.Mock(bases={"Ruby": {"item_class": "Jewel", "mod_pool": "j"}}, families={"j": [new]})
+        t.aims, t.items, t.held, t.uncounted, t.a = mock.Mock(**{"no.return_value": False, "line_stays.return_value": False}), {"Jewel 1": ""}, set(), set(), mock.Mock(best_rolls=False)
+        mod = lambda n, side: {"lines": [n], "kind": "normal", "side": side, "text": f"m{n}", "groups": {f"g{n}"}}  # noqa: E731
+        for sides, added in ((("prefix", "suffix", "suffix", "suffix"), False), (("prefix", "suffix", "suffix"), True)):
+            lines = ["Rarity: RARE", "A", "Ruby", "Implicits: 0", *(f"m{n}" for n in range(4, 4 + len(sides)))]
+            with mock.patch.object(gear_tune, "worn_mods", lambda raw, lines=lines, sides=sides: (lines, "Ruby", [mod(n, s) for n, s in enumerate(sides, 4)])):
+                self.assertEqual(any("+9%" in m.said for m in t.modifiers("Jewel 1")), added, sides)
+
     def test_the_second_weapon_set_is_tuned_and_one_weapon_in_both_sets_changes_in_both(self):
         """A build that fights with set 2 had its greatswords left alone, and an open prefix on each: 24% damage."""
         self.assertLessEqual({"Weapon 1 Swap", "Weapon 2 Swap"}, set(gear_tune.TUNED))
