@@ -768,6 +768,16 @@ class WhatToQuote(unittest.TestCase):
         self.assertEqual([f["level"] for f in out if f["id"] == "owner-bar:to-quote@late"], ["warn"])
         self.assertFalse([f for f in self.told(-0.5, bar=2_000_000)[1] if f["id"].startswith("owner-bar")], "PoB's own number misses it already")
 
+    def test_a_reason_for_it_counts(self):
+        out = bc.Findings()
+        out.add("line", "warn", "Late", "made up", "made up", "0", rests={"dps": -0.5})
+        row = {"loadout": "Late", "stage": "endgame", "dps": 1_000_000, "boss_time_s": 10.0, "fight": None}
+        with mock.patch.object(bc.sources, "leans_on", lambda found: list(found)), mock.patch.object(bc.builds, "least", lambda *_: 900_000), \
+                mock.patch.object(bc.builds, "of", lambda _: None), mock.patch.object(bc.receipt, "reasons", lambda _: {"owner-bar:to-quote": "said with the result", "nothing-like-it": "x"}):
+            done = bc.finish(Path("x.xml"), [row], out, [])
+        self.assertEqual([f["reason"] for f in done["findings"] if f["id"] == "owner-bar:to-quote@late"], ["said with the result"])
+        self.assertEqual(done["unused_reasons"], ["nothing-like-it"])
+
 
 class Clear(unittest.TestCase):
     INFO = {"context": {"main_skill": "Spark"}}
