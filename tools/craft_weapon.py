@@ -345,7 +345,7 @@ def scan(hours: float, kinds: list[str]) -> list[dict]:
     bases = {b["name"]: b for b in craft_sim.bases().values() if b.get("rate")}
     for x in listings.saved(None):
         b = bases.get(x["base"])
-        if not b or x["gone"] or "to Level of all" not in x["mods"] or (now - x["time"]).total_seconds() > hours * 3600 or kinds and b["pool"] not in kinds or listings.stats_of(x).get("corrupted"):
+        if not b or x["gone"] or not x["div"] or "to Level of all" not in x["mods"] or (now - x["time"]).total_seconds() > hours * 3600 or kinds and b["pool"] not in kinds or listings.stats_of(x).get("corrupted"):
             continue
         if "{P" not in x["mods"] and "{S" not in x["mods"]:
             continue

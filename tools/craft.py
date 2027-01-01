@@ -756,6 +756,21 @@ def by_kind(rows: list[dict]) -> list[dict]:
     return list(first.values())
 
 
+def method(r: dict) -> tuple:
+    """What is done in a craft, whatever it is done to: the start's rarity and its usual materials. A weapon finished for its damage is one method on every base: the page chooses among the same steps each time."""
+    import craft_weapon
+    return (r["start_rarity"], "a weapon with +levels finished for its damage") if craft_weapon.can(r) else (r["start_rarity"], *sorted({p["use"] for p in r["places"] if p["use"] and p["met"] >= 0.25 and p["use"] != "Reveal"}))
+
+
+def by_method(rows: list[dict]) -> str:
+    """Which of these are one method on several bases: a list that counted them as several crafts failed two readers (2027-01-01)."""
+    same: dict[tuple, list[str]] = {}
+    for r in rows:
+        same.setdefault(method(r if r.get("places") else route(r["craft"])), []).append(r["base"])
+    many = [f"ONE METHOD, {len(l)} bases: {', '.join(l)}. Tell the owner it is one craft in {len(l)} places, never {len(l)} crafts" for l in same.values() if len(l) > 1]
+    return "\n".join([f"{len(same)} different methods in this list." * bool(rows), *many])
+
+
 def cmd_best(a) -> int:
     if a.kinds:
         rows = by_kind(best(a.bank, a.slot, 10_000, "any"))
@@ -763,6 +778,8 @@ def cmd_best(a) -> int:
         return 0
     rows, wait = best(a.bank, a.slot), best(a.bank, a.slot, state="waiting")
     print("\n".join(map(headline, rows)) or "no craft that fits was passed by its readers. python tools/craft.py find \"<base>\" looks for more")
+    if rows:
+        print(by_method(rows) + "\nA weapon's figures here are the finder's own, which look at no cheaper rival on sale and run high. What counts: python tools/craft.py batch <id>")
     if wait:
         print(f"NOT OFFERED YET, as {PASSED['craft']} separate readers of the craft and {PASSED['page']} of its page have to pass it (governance/jobs/craft.md): " + ", ".join(r["craft"] for r in wait))
     if top := sorted((r for r in asked(CURRENT + " and finish is null and spent <= ? and instr(faults, ?)", (a.bank, craft_buyers.UNKNOWN.split(",")[0])) if not a.slot or a.slot.lower() in r["base"].lower()), key=lambda r: -r["brings"])[:TOP]:

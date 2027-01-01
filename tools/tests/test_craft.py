@@ -242,6 +242,14 @@ class Market(unittest.TestCase):
         self.assertIn("9 made together usually 4.0", self.unready(good, r, {"sure": 15, "middle": 2, "batch": batch | {"each": 4.0}})[0])
         self.assertIn("a third less", self.unready(good, r, {"sure": 15, "middle": 2, "batch": batch | {"third": -1.0}})[0])
 
+    def test_one_method_on_several_bases_is_one_craft(self):
+        row = lambda base, use, dps=None, start="rare": {"base": base, "start_rarity": start, "places": [{"use": use, "met": 1.0, "dps": dps}, {"use": "Orb of Annulment", "met": 0.1}]}  # noqa: E731
+        swords = [row("Messer", "Greater Essence of Haste", 300, "magic"), row("Molten Hammer", "Greater Essence of Haste", 200, "magic")]
+        said = craft.by_method([*swords, row("Gold Ring", "Exalted Orb")])
+        self.assertIn("2 different methods", said)
+        self.assertIn("ONE METHOD, 2 bases: Messer, Molten Hammer", said)
+        self.assertNotIn("ONE METHOD", craft.by_method([row("Gold Ring", "Exalted Orb"), row("Gold Ring", "Chaos Orb")]))
+
     def test_a_batch_is_as_many_as_sell_and_every_base_counts_at_the_dearest_price(self):
         import craft_weapon
         on_sale = [(120.0, 2.0, "", "a"), (120.0, 3.0, "", "a"), (110.0, 3.0, "", "b"), (60.0, 1.0, "", "c"), (130.0, 90.0, "", "d")]

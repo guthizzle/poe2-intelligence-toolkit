@@ -261,7 +261,13 @@ def proved(c: Cause, a) -> str:
     if a.gone and not all(any(w in f.read_text(encoding="utf-8") for f in TOOLS.glob("*.py")) for w in a.gone.split("|")):
         raise SystemExit(f"no tool can print {a.gone!r}, so its absence shows nothing. Name words a check prints when it finds the fault")
     with tempfile.TemporaryDirectory() as d:     # one after the other: a check of a build starts several copies of PoB by itself
-        texts = {r: run_on(a.proof, r, Path(d)) for r in todo}
+        ran: dict[str, str] = {}   # ten reviews of one craft are one run, as a craft goes by its name
+        texts = {}
+        for r in todo:
+            key = a.proof.replace("{}", handle(r, Path(d))[0]) + (r if "{reply}" in a.proof or "{asked}" in a.proof else "")
+            if key not in ran:
+                ran[key] = run_on(a.proof, r, Path(d))
+            texts[r] = ran[key]
     if wrong := [r for r, t in texts.items() if any(w in t for w in words.split("|")) == bool(a.gone)]:
         raise SystemExit(f"Not mended. {'It is still there' if a.gone else 'The check misses it'} in {', '.join(wrong)}")
     if a.caught and "last_read.py again" not in a.proof:     # a check that no gate runs for that kind of work catches nothing there: two causes came back that way on 2027-01-01
