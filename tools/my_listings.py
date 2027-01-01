@@ -362,6 +362,30 @@ def big_change(page: dict, item_id: str, price: dict, base: str, search: str | N
     return f". Changed from {last['text']}: {changed}"
 
 
+DEAR_RUNE = 5.0   # divines: below this any buyer adds the rune
+
+
+def dear_runes(base: str, mods: list[str], book: Book) -> list[dict]:
+    """The runes, soul cores and other augments in an item that cost DEAR_RUNE divines or more: [{"name", "line", "div"}]. They can't be taken out again, so a price made
+    without them compares the item with lesser ones. On 2027-01-01 a wand with one of 220 divines was told to drop to what the same wand asks without it.
+    One of Aldur's Legacies has no price of its own on the exchange: it costs at least the Aldur's Legacy that made it."""
+    import craft_rules
+    import db
+    data, hits = Path(__file__).resolve().parent.parent / "data", []
+    shape = lambda t: re.sub(r"\d+(\.\d+)?", "#", t).strip().lower()   # noqa: E731
+    worn = [m[2:] for m in mods if m.startswith("R:") and not m.startswith("R:Bonded")]
+    row = next((b for b in db.rows(data / "item-bases" / "bases.jsonl") if b["name"] == base), None) if worn else None
+    fits = [] if not row else [r for r in db.rows(data / "item-mods" / "socketables.md") if craft_rules.socket_fits(r["Target"], row["item_class"], row["class_name"])]
+    for line in worn:
+        same = [r for r in fits if line.lower() in r["Grants"].lower()] or [r for r in fits if shape(line) in shape(r["Grants"])]
+        for r in same:
+            name = "Aldur's Legacy" if "Aldur's Legacy" in r["Limit"] else r["Socketable"]
+            div = next((book.rows[k]["divine"] for k in (f"{kind}/{name}".lower() for kind in ("runes", "soul-cores", "idols", "abyssal-bones")) if k in book.rows), None)
+            if div and div >= DEAR_RUNE:
+                hits.append({"name": r["Socketable"], "line": line, "div": div})
+    return hits
+
+
 def cmd_advise(a) -> None:
     if money(a.price)["amount"] % 1:
         raise SystemExit(f"{a.price!r}: the game takes only whole numbers, so give it in chaos or exalted (`exchange_feed.py now \"Chaos Orb\"`)")
@@ -373,7 +397,11 @@ def cmd_advise(a) -> None:
         hits = [a.which]  # an item only the page knows
     if len(hits) != 1:
         raise SystemExit(f"{len(hits)} items match {a.which!r}: use an id from `my_listings.py now`, or from the page's `items` collection")
-    base = next((i["base"] for i in page["items"] if i["id"] == hits[0]), "")
+    item = next((i for i in page["items"] if i["id"] == hits[0]), {})
+    base = item.get("base", "")
+    left_out = [f"{d['name']} (\"{d['line']}\", about {d['div']:.0f} div alone)" for d in dear_runes(base, item.get("mods", []), Book()) if d["name"].lower() not in f"{a.why} {a.changed}".lower()]
+    if left_out:
+        raise SystemExit(f"{base} holds {', '.join(left_out)}, which can't be taken out, and the reason doesn't name it. Search for the same item with that line, and say in --why what those ask, or that none is listed")
     why = a.why + big_change(page, hits[0], money(a.price), base, a.search, a.changed)
     page["advice"][hits[0]] = {"price": money(a.price), "why": why, "at": stamp(datetime.now(timezone.utc)), **({"after": stamp(when(a.after))} if a.after else {})}
     keep_page(page)
@@ -442,10 +470,11 @@ def cmd_values(a) -> None:
 
 
 def cmd_now(a) -> None:
-    page = on_page()
+    page, book = on_page(), Book()
     for i in page.get("items", []):
         said = page["advice"].get(i["id"])
-        print(f"{i['id']}  {i['price']['text']:12} {i.get('name', '')} {i['base']}, item level {i['ilvl']}, since {i['prices'][-1]['at']}" + (f"  ADVICE {said['price']['text']}: {said['why']}" if said else ""))
+        holds = "".join(f"  HOLDS {d['name']}, {d['div']:.0f} div alone" for d in dear_runes(i["base"], i.get("mods", []), book))
+        print(f"{i['id']}  {i['price']['text']:12} {i.get('name', '')} {i['base']}, item level {i['ilvl']}, since {i['prices'][-1]['at']}{holds}" + (f"  ADVICE {said['price']['text']}: {said['why']}" if said else ""))
     for k in page.get("advice", {}):
         if not k.startswith("live-"):
             print(f"{k}  waiting for a price  ADVICE {page['advice'][k]['price']['text']}")

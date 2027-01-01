@@ -21,7 +21,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `owned_set.py <build.xml> -o <new.xml>` | **Before anything is bought: the best set of what they own**, rares too. `owned.py list`: all of it | Flasks, charms, jewels. Sync: P-gear-page |
 | `characters.py list` | **Their character** | |
 | `upgrades.py <build.xml>` | Next upgrades; `--budget 20`; `--target`: a build; `--corruptions Belt` | No keystones, radius jewels |
-| `packages.py rank <build.xml>`; `list "surrounded"`; `tried` | **Uniques, passives, modifiers, runes and skills that pay only together**: a state, what brings it about, what it switches on. `search` tries the best two (`--packages N`); one that rests on a guess lies beside the build, "unproven" | Corruptions, warcries. A skill it adds is one more button: say so |
+| `packages.py rank <build.xml>`; `list "surrounded"`; `tried` | **Pieces that pay only together**: a state, what brings it about, what it switches on. `search` tries the best two (`--packages N`); one that rests on a guess lies beside the build, "unproven" | Corruptions, warcries |
 | `spirit_setups.py <build.xml> --want "<aura>"` | What the Spirit fits, paid how | PoB only |
 | `try_out.py <build.xml> "gem: A > B" ...` | Ideas side by side; `--apply` keeps one | Whether supports work |
 | `fair_compare.py "<a.xml>::<loadout>" "<b.xml>::<loadout>"` | **Which class or build is better**; refuses an unfair pair | Clear, travel |
@@ -30,7 +30,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
 | `tree_weights.py optimise <build.xml>` | Best tree, also `--from-nothing` | Clusters; lone small ones that beat them (`small_passives.py`). Keeps resistances, Spirit, gear, mana, 90% life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--on`, `--refund 1` |
 | `tree_weights.py stages <build.xml>` | Every stage. `--cut-from "<finished>"`; `--best-at`; `--at "<stage>" "--goal ..."` | Same. `--free-res`: campaign |
-| `unique_jewels.py <build.xml>` | Unique jewels, their lines, a new socket, copies for sale | Not what a line does beside numbers |
+| `unique_jewels.py <build.xml>` | Unique jewels, copies for sale | |
 | `tree_weights.py supports <build.xml>` | Every support, every slot | One swap at a time |
 | `tree_path.py`, `tree_picture.py` | Points; picture | |
 | `build_numbers.py why\|slots\|compare\|table\|trees <build.xml>` | A number's sources; what items add; your numbers; two trees | PoB only |

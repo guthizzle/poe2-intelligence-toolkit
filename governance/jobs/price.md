@@ -59,16 +59,16 @@ today more than last week.
 - It is what similar ones ask. "To sell quickly" rests on the owner's sales and what stood unsold for a day (`price_error.py`):
   list there to sell within hours. It leans low.
 - **A sale counts for its own day only** (owner, decision 0072): `outcomes.py prices` holds each against our price of that day. Never quote an old sale as today's price.
-- After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Never add one because its listing vanished.
+- After a read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. A vanished listing is no sale.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
-  second), gear by the lines people search for. Leave out runes: any buyer adds them.
-- Compare damage and defences at 20% quality, as the trade site's filters and `listings.py find` count them, not as
-  a listing shows them. Never advise adding quality to sell for more.
+  second), gear by the lines people search for. Leave out cheap runes, any buyer adds them; an item with a dear one
+  (`my_listings.py now` says HOLDS) is compared with items that have it.
+- Compare damage and defences at 20% quality, as the site's filters and `listings.py find` count them. Never advise adding quality.
 - **A page shows only the cheapest 50** (owner, 2026-12-28). Of a search that finds more, they price the weakest and rule
   out no craft: narrow it (exact base, own strongest lines) or split it (`trade_link.py --min-price`). Marked `CHEAPEST SLICE ONLY`.
 - An item that can still be crafted doesn't match a finished one, and a sanctified or corrupted one can't be improved.
 - **Whole numbers only** (owner, 2026-12-28): the game takes no "2.5 divine". Give what lies between two divine prices in chaos or exalted.
-- Under three true matches: start near the top of the range, with steps down. Never cut hard on a guess.
+- Under three true matches: start near the range's top, with steps down. Never cut hard on a guess.
 
 ## After every read of the owner's own listings
 

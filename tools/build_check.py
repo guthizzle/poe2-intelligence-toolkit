@@ -167,6 +167,7 @@ import shared_records  # noqa: E402
 import support_check  # noqa: E402
 import tree_path  # noqa: E402
 import uptimes  # noqa: E402
+from receipt import slug  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
 RESISTANCE_CAP = 75
@@ -286,10 +287,6 @@ def other_weapon(lines: list[str], view: dict) -> bool:
     held = [i["type"] for i in view["items"] if i["slot"].startswith("Weapon")]
     asks = [[types for words, types in IN_HAND if words.search(line)] for line in lines]
     return bool(asks) and all(types and not any(t.search(h) for t in types for h in held) for types in asks)
-
-
-def slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "unnamed"
 
 
 def two_rings(name: str, level: int, items: list[dict]) -> bool:
