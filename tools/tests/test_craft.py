@@ -4,6 +4,7 @@
   python tools/tests/test_craft.py
 """
 import json
+import math
 from collections import Counter
 import os
 import re
@@ -310,6 +311,21 @@ class Market(unittest.TestCase):
         place = lambda n, dps, sells, met, good="+5", use=None: {"n": n, "dps": dps, "sells": sells, "met": met, "use": use, "lines": [{"good": good}]}  # noqa: E731
         got = craft.stronger_dearer([place(1, 0, 0, 1, use="Reveal"), place(2, 692, 15, 0.3), place(3, 734, 12, 0.1), place(4, 700, 5, 0.2, "+4"), place(5, 800, 40, 0.1)])
         self.assertEqual([round(p["sells"], 2) for p in got], [0, 14.25, 14.25, 5, 40])
+
+    def test_armour_is_held_beside_stronger_and_one_line_short(self):
+        """A robe with 975 energy shield and a line few have stood at 39 div while stronger ones asked 14 without it, and a rune that takes energy shield away "earned" 9 (2027-01-01)."""
+        class Peak:
+            def estimate(self, i): return 50.0 if i["features"]["es"] < 900 else 30.0   # the model drops off where it has few listings
+        known = mock.Mock(**{"pays.return_value": True, "surely.return_value": 0.7, "of.side_effect": lambda pool, k: (1.0, 0.3, 19 if k == "seldom" else 500)})
+        row = lambda n, **f: {"base": "Robe", "div": 14.0 + n, "corrupted": False, "features": f}  # noqa: E731
+        p = market.Pricer("Robe", [row(n, es=1000.0) for n in range(market.KNOWN)], model=Peak())
+        p.known, p.told = known, [1.0] * market.KNOWN
+        self.assertEqual(min(Peak().estimate(i) for i in p._harder({"features": {"es": 850.0}})), 30.0)
+        self.assertEqual(len(p._harder({"features": {"dps": 850.0}})), 1)
+        self.assertAlmostEqual(p._one_short({"es": 975.0, "seldom": 47.0}), 15 * math.exp(0.7))
+        self.assertEqual(p._one_short({"es": 975.0, "usual": 47.0}), math.inf, "a line most have is not taken from those without it")
+        p.same = p.same[:20]
+        self.assertEqual((len(p._harder({"features": {"es": 850.0}})), p._one_short({"es": 975.0, "seldom": 47.0})), (1, math.inf), "a base with few listings says too little")
 
     def test_a_weapon_bought_for_its_damage_names_no_damage_line(self):
         line = lambda text, good, side="prefix": {"text": text, "good": good, "side": side, "made": "roll", "locked": False}  # noqa: E731
@@ -793,6 +809,14 @@ class Followed(unittest.TestCase):
 
 
 class Joined(unittest.TestCase):
+    def test_a_better_roll_goes_the_way_of_the_weaker(self):
+        """57 Spirit was to be annulled where 47 was kept."""
+        line = lambda text: {"text": text, "side": "prefix", "good": text, "made": "abyss", "locked": 0}  # noqa: E731
+        place = lambda n, lines, worth, **more: {"n": n, "lines": lines, "sells": 1, "worth": worth, "role": "", "cost": 0, "omens": [], "met": 0, **more}  # noqa: E731
+        r = {"places": [place(1, [], 20, use="Reveal", to=[(2, 0.5), (3, 0.5)]), place(2, [line("+57 to Spirit")], 18, use="Orb of Annulment", to=[(4, 1.0)]), place(3, [line("+47 to Spirit")], 25, use="Exalted Orb", to=[(4, 1.0)]), place(4, [], 26, use=None, to=[])]}
+        craft_page.joined(r)
+        self.assertEqual(([p["n"] for p in r["places"]], r["places"][0]["to"]), ([1, 3, 4], [[3, 1.0]]))
+
     def test_one_item_has_one_next_step(self):
         line = lambda text, side="prefix", good="", made="roll": {"text": text, "side": side, "good": good and text, "made": made, "locked": 0}  # noqa: E731
         phys = lambda n: line(f"{n}% increased Physical Damage", good="x")  # noqa: E731

@@ -47,6 +47,9 @@ NEARLY, STEEP = 0.9, 8   # a weapon a little weaker is what a buyer takes when i
 ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something
 THIN = 25      # listings of a base below which being better than all of them says nothing: such own sales were 3.3 times off with that cap, 1.5 without
+KNOWN = 60     # listings of a base from which on the two rules below hold: of 23 own armour sales they made no price worse there, and on bases with 14 to 24 listings three
+FEW = 60       # listings of a slot with a line: with fewer, what it adds is taken from the same item without it. Movement speed is on most boots, and boots without it say nothing of boots with it
+HARDER, HARDEST = 0.06, 1.5   # of its armour, evasion or energy shield: how far apart the stronger twins are that an item is held beside, and the strongest
 LONELY = 0.6   # of the model's price for an item no listing is like: 7 such own sales brought 0.53 of it in the middle, 2026-12-29
 WORN = {"amulets", "rings", "belts", "gloves", "boots", "helmets", "body"}   # slots where an item better than every listing it can be held beside is never priced under LONELY of the model: that listing can be
 # far worse, such as the start itself (a 30 div amulet was priced at 10). Own gloves that brought 38 were priced at 0, now 52, and no other own sale of worn items moves
@@ -161,9 +164,33 @@ class Pricer:
     def item(self, item: dict) -> tuple[float, float | None]:
         """(price, what the second cheapest listing as good asks, if there is one). Better than anything listed: no more than the second dearest ask among
         the listings it beats, and less than the model's price when it beats none, as nothing then shows that anybody pays so much."""
-        worth = min(m.estimate(item) for m in self.models)
+        worth = min(m.estimate(i) for i in self._harder(item) for m in self.models)
         price, cap = self._asked(worth, item["features"])
-        return min(price, self._as_strong(item["features"]), self._undercut(worth), self._stronger(item["features"])), cap
+        return min(price, self._as_strong(item["features"]), self._undercut(worth), self._stronger(item["features"]), self._one_short(item["features"])), cap
+
+    def _harder(self, item: dict) -> list[dict]:
+        """The item, and the same with more of its armour, evasion or energy shield: it is worth no more than those. The model has few listings of the strongest and drops off there, so a robe with 850
+        energy shield stood at twice one with 975, and a plan earned 9 div by a rune that took some away (2027-01-01)."""
+        f = item["features"]
+        main = None if f.get("dps") else max((k for k in MAIN if k != "dps" and f.get(k)), key=f.get, default=None)
+        if not main or len(self.same) < KNOWN:
+            return [item]
+        steps = range(math.floor(math.log(f[main]) / HARDER) + 1, math.ceil(math.log(f[main] * HARDEST) / HARDER))   # the same rungs for every item, so that one a little weaker is held beside all a stronger one is
+        return [item, *(item | {"features": f | {main: math.exp(n * HARDER)}} for n in steps)]
+
+    def _one_short(self, features: dict[str, float]) -> float:
+        """What the second cheapest listing as good but for one line asks, times what that line is surely worth. A robe with 975 energy shield and a line few have stood at 39 div, as nothing on sale had that
+        line, while robes with more energy shield asked 14 without it (2027-01-01)."""
+        if features.get("dps") or len(self.same) < KNOWN or not any(k in MAIN for k in features):
+            return math.inf   # jewellery: no total there says how good the rest is
+        known = lambda k: (self.known.of(self.pool, k) or (0, 0, 0))[2]  # noqa: E731
+        paid = [(k, price_match.GOOD * v, math.exp(max(self.known.surely(self.pool, k), 0.0)) if k not in MAIN and known(k) < FEW else math.inf) for k, v in features.items() if self.known.pays(self.pool, k)]
+        found = []
+        for r in self.same:
+            lost = [x for x in paid if r["features"].get(x[0], 0) < x[1]]
+            if not lost or len(lost) == 1 and "to level of" not in lost[0][0]:
+                found.append(r["div"] * (lost[0][2] if lost else 1.0))
+        return sorted(found)[1] if len(found) > 1 else math.inf
 
     def _undercut(self, worth: float) -> float:
         """The second cheapest ask among listings of the base that are worth at least as much, whatever lines they have: a buyer takes that one. Without it a
