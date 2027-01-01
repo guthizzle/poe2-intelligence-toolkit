@@ -189,10 +189,13 @@ class Packages(unittest.TestCase):
         saved, p = [], self.package()
         p.deep, p.adds, p.gain = True, 0.1, {"boss": 0.07}
         r = mock.Mock(loadout="x (lvl 95)", main="Spark")
-        with mock.patch.object(packages.records, "save", lambda kind, row: saved.append(row)), mock.patch.object(packages.db, "version", lambda name: "1.0"), mock.patch.object(packages.records, "rows", lambda kind: saved):
+        with mock.patch.object(packages.records, "save", lambda kind, row: saved.append(row)), mock.patch.object(packages.db, "version", lambda name: "1.0"), mock.patch.object(packages.records, "rows", lambda kind: saved), \
+                mock.patch.object(conditions, "missing", return_value="") as missing:
             packages.save_look("/tmp/none/Bolt.xml", r, [p])
             self.assertEqual([(x["best"], x["unproven"], x["looked"]) for x in packages.fight_rows.looks("/tmp/other/Bolt.xml")], [("Constricting Command", "an estimate", 1)])
             self.assertEqual(packages.fight_rows.looks("/tmp/none/Spark.xml"), [])
+            missing.return_value = "no table of states"     # a copy without the table can't look, so nobody is warned
+            self.assertIsNone(packages.fight_rows.looks("/tmp/none/Bolt.xml"))
 
     def test_what_was_tried_can_be_read_again(self):
         saved, said, p = [], io.StringIO(), self.package()
