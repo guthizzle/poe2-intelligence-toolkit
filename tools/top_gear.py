@@ -82,8 +82,8 @@ def set_target(what: str, ident: str, **fields) -> dict:
 # --- who wears what --------------------------------------------------------------
 def fits(what: str, slot: str, base: str, kind: str) -> bool:
     """Whether a slot (Gloves, Ring), a kind (quarterstaff, crossbows) or a base (Secured Wraps) means this item. Whole words, one or many of it."""
-    words = re.sub(r"staff$", "sta(ff|ve)", re.escape(re.sub(r"(?<=[^s])s$", "", what.lower().replace("staves", "staff").replace("foci", "focus"))))
-    return bool(re.search(rf"\b{words}(e?s)?\b", f"{slot} | {base} | {kind.replace('-', ' ')}".lower().replace("foci", "focus")))
+    words = re.sub(r"staff$", "sta(ff|ve)", re.escape(re.sub(r"(?<=[^s])s$", "", what.lower().replace(" handed", " hand").replace("staves", "staff").replace("foci", "focus"))))
+    return bool(re.search(rf"\b{words}(e?s)?\b", f"{slot} | {base} | {kind.replace('-', ' ')}".lower().replace(" handed", " hand").replace("foci", "focus")))
 
 
 def top_player_gear(what: str = "", who: str = "", line: str = "", rarity: str = "Rare") -> list[dict]:

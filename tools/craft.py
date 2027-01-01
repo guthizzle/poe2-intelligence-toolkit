@@ -48,6 +48,7 @@ import craft_rules
 import craft_sim
 import craft_vaal
 import item_value
+import last_read
 import listings
 import metrics
 import paths
@@ -934,24 +935,17 @@ def cmd_vaal(a) -> int:
     return 0
 
 
-LARGE_FIRST = """Work from the large to the small, and stop where the answer is no: nothing below it matters then.
-{}
-Last, in one short list: slips. For every fault say whether it is a SLIP (this one place) or the DESIGN (it would come back on another item, roll or craft), and for a design fault what would end the whole kind.
-The verdict goes by 1 to 3. Fail for a slip only when it would cost money or send somebody the wrong way."""
-ASKS = {"craft": LARGE_FIRST.format("""1. Is it worth making? Can the start be bought today at that price, do finished ones of that strength really ask and sell for what the plan says, is the profit worth the time and the risk?
-2. Is it the right way to make it? What would a good crafter do with this base instead: another start, a bone, a fracture, an essence, selling earlier, going further?
-3. Does every step do what the plan says, by the game's rules, and does every result, a miss too, have the best next step?"""),
-        "page": LARGE_FIRST.format("""1. Does the page do its job? Somebody has the item in hand and the three lines of a reveal before them, or any result of any step: does the page always tell what to do with THIS item? Try it with
-   items of your own, weak and strong, and with offers that seldom come up, not only along the usual path.
-2. Is it the right page for that? What is the shortest way to the same answer, what on it would nobody act on or miss, and what is missing that they'd have to look up?
-3. Can the base be bought from it alone, is every step clear, and do its costs, chances and prices agree with the plan and with each other?""")}
+ASKS = {"craft": """Can the start be bought today at that price, and do finished ones of that strength really ask and sell for what the plan says? What would a good crafter do with this base instead: another start, a bone, a fracture, an essence, selling earlier, going further?
+Does every step do what the plan says by the game's rules, and does every result, a miss too, have the best next step?""",
+        "page": """Somebody has the item in hand, or the three lines of a reveal before them: does the page always tell what to do with THIS item? Try it with items of your own, weak and strong, and with offers that seldom come up.
+Of two items that differ in one roll the better one is never worth less, and one item gets one answer by every road. Can the base be bought from the page alone, and do its costs, chances and prices agree with the plan and with each other?"""}
 
 
 def cmd_review(a) -> int:
     """Save what one reader said, or print what a reader gets: what to ask of it, and the craft without the finder's reasons."""
     r = route(a.craft)
     if not a.verdict:
-        print("\n\n".join(f"What a reader of the {part} answers:\n{asks}" for part, asks in ASKS.items() if a.part in (None, part)) + "\n")
+        print("\n\n".join(f"What a reader of the {part} gets first:\n{last_read.brief(part)}\n{asks}" for part, asks in ASKS.items() if a.part in (None, part)) + "\n")
         print(r["name"] + "\n" + "\n".join(bought_words(r) + steps(r)) + f"\nClaimed: {money(min(r['profit'], r['promised']))} div profit on average, {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time, spends {money(r['spent'])} and 1 in 10 over {money(r['spent_bad'])}")
         return 0
     if not (a.reviewer and a.part and a.why):
