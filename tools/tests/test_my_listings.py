@@ -23,6 +23,8 @@ import records  # noqa: E402
 
 
 class FakeBook:
+    rows = {}
+
     def rate(self, unit):
         return {"d": 1.0, "c": 0.05}[unit]  # no exalted rate saved
 
@@ -175,6 +177,7 @@ class MyListings(unittest.TestCase):
 
     def test_a_dear_rune_in_an_item_has_to_be_part_of_its_price(self):
         book = mock.Mock(rows={"runes/aldur's legacy": {"divine": 220.0}, "runes/iron rune": {"divine": 0.01}})
+        self.enterContext(mock.patch("exchange_feed.get_exchange_prices", side_effect=SystemExit("no network")))
         wand, real = ["R:+3 to Level of all Curse Skills", "R:Bonded: 35% increased Mana Regeneration Rate", "50% more Spell Damage"], ml.dear_runes
         self.assertEqual([(d["name"], d["div"]) for d in real("Twisted Wand", wand, book)], [("Legacy of Cursecarver", 220.0)])
         self.assertEqual(real("Twisted Wand", ["+3 to Level of all Curse Skills"], book), [], "its own modifier, not a rune")
@@ -187,6 +190,23 @@ class MyListings(unittest.TestCase):
                 self.run_it("advise", "coil", "8 divine", "--why", "like ones ask 8")
             self.run_it("advise", "coil", "8 divine", "--why", "one with the Legacy of Cursecarver asks 9")
         self.assertEqual(self.page()["advice"]["live-1"]["price"]["amount"], 8.0)
+
+    def test_no_advice_goes_below_what_the_owner_takes(self):
+        self.check("20261230T1000Z", "- 9 divine ; Oak Staff ; 80 ; ; a\n- 2 chaos ; Oak Bow ; 80 ; ; b")
+        cost = {"divine": 8.0}
+        self.enterContext(mock.patch("exchange_feed.get_exchange_prices", side_effect=lambda items: {"items": {"Big Rune": cost} if "Big Rune" in items else {}}))
+        self.run_it("advise", "staff", "7 divine", "--why", "slow")
+        with self.assertRaisesRegex(SystemExit, "no price for"):
+            self.run_it("floor", "staff", "No Such Rune", "--said", "x")
+        self.assertIn("the lower advice it had is gone", self.run_it("floor", "staff", "Big Rune", "--said", "not less than the rune"))
+        with self.assertRaisesRegex(SystemExit, "no less than 8.0 div .*not less than the rune"):
+            self.run_it("advise", "staff", "7 divine", "--why", "slow")
+        self.run_it("advise", "staff", "8 divine", "--why", "the rune's price")
+        self.check("20261230T1300Z", "- 9 divine ; Oak Staff ; 80 ; ; a\n- 2 chaos ; Oak Bow ; 80 ; ; b")
+        cost["divine"] = 8.5   # the next check still knows it, at the rune's new price
+        self.assertIn("FLOOR Big Rune, 8.5 div now", self.run_it("now"))
+        self.run_it("floor", "bow", "1 chaos", "--said", "cheap")
+        self.run_it("advise", "bow", "1 chaos", "--why", "slow")
 
     def test_every_item_for_sale_stands_beside_our_estimate_and_the_like_sales(self):
         mods = ["+100 to maximum Life", "+30% to Fire Resistance", "+32% to Cold Resistance"]
