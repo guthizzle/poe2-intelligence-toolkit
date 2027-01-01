@@ -34,6 +34,7 @@
   slow-while-using  the main skill held slows you to under 3/10 of normal speed, or the notes say that you walk while using it and leave out how slowly
   crit-unpaid     passives that pay only on a Critical Hit, on a build that seldom crits and has no passive for the chance
   half-used       passives of which a line waits for something this build doesn't do, such as Combo, a Mark or a charm
+  res-runes       resistance runes on a min-maxed stage, and the smallest change to the gear that frees each (tools/res_runes.py)
   late-gear       gear that can first be worn near the end of the stage it is planned for
   detour          its price in points, which a reason for keeping it has to state
 
@@ -58,6 +59,7 @@ import obtainable
 import owned_better
 import pob_facts
 import fight_rows
+import res_runes
 import respec_order
 import small_passives
 import tree_path
@@ -276,7 +278,7 @@ BETTER_ANOINT = math.log(1.10)                            # as much as 10% more 
 
 STANDING = {     # what holds for every build, so the maker settles it at every stage before anybody reads it: mended, or a reason in the reasons file (last_read.py pack)
     "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint", "unique-jewels",
-    "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear", "slack-branches", "clear"}
+    "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear", "slack-branches", "clear", "res-runes"}
 MOST_SKILLS = 9          # skill gems that fit in the skill panel
 AURA = 30                # the least Spirit that buys another skill: most persistent buffs ask 30
 SHIELD = 0.5             # mana under this share of life takes too little of a hit to be a shield: our choice
@@ -558,6 +560,18 @@ def late_gear(needs: list[tuple[str, int, dict[str, int]]], out) -> None:
         if end - stage.from_level >= BAND and (len(late) > 1 or "Weapon 1" in late):
             out.add("late-gear", "warn", name, f"{', '.join(f'{s} (level {n})' for s, n in sorted(late.items(), key=lambda x: x[1]))} can't be worn for most of levels {stage.from_level} to {end}. "
                     f"Plan gear that fits earlier (gear_search.py --slot-ilvl \"{max(late, key=late.get)}={stage.from_level + (end - stage.from_level) // 2}\"), or say in the notes what is worn until then", "the items' level requirements")
+
+
+def runes_for_caps(pob: Pob, name: str, items: dict[str, str], base: dict, level: int, out) -> None:
+    """Resistance runes in the best gear: the owner wants those sockets for defences, and one only where nothing else keeps the caps (2027-01-01)."""
+    if not res_runes.minmaxed(name, level):
+        return
+    found = res_runes.free(pob, items, base, level)
+    if swaps := [res_runes.told(f) for f in found if f.instead]:
+        out.add("res-runes", "warn", name, f"resistance runes that the caps don't need, each with the smallest change that frees its socket, one on top of the other: {'; '.join(swaps)}. "
+                "Make the change, or say for each what it would cost and why it stays", "PoB result with each change", "gear")
+    if stuck := [res_runes.told(f) for f in found if not f.instead]:
+        out.add("res-runes", "info", name, f"{'; '.join(stuck)}. Say so with the result", "PoB result with every suffix tried", "needed")
 
 
 def first_hit(name: str, base: dict, out) -> None:

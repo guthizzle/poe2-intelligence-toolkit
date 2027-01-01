@@ -119,6 +119,7 @@ SUITES = [
     ("Path of Building tables", "quick", "unittest", "tools/tests/test_pob_facts.py"),
     ("passive tree points", "quick", "unittest", "tools/tests/test_tree_path.py"),
     ("review checks", "quick", "unittest", "tools/tests/test_review_checks.py"),
+    ("resistance runes", "quick", "unittest", "tools/tests/test_res_runes.py"),
     ("unique jewels", "quick", "unittest", "tools/tests/test_unique_jewels.py"),
     ("Time-Lost jewels", "quick", "unittest", "tools/tests/test_time_lost.py"),
     ("small passives", "quick", "unittest", "tools/tests/test_small_passives.py"),

@@ -80,6 +80,7 @@ What each check looks at:
   slow-while-using           how fast you move while the main skill is held, and notes that leave it out
   crit-unpaid                passives that pay only on a Critical Hit, without one for the chance, where they give less than others
   half-used                  passives of which a line waits for what this build doesn't do, such as Combo or a Mark
+  res-runes                  resistance runes on full juice and super investment that the caps can do without, and the change that frees each (res_runes.py)
   late-gear                  gear that can first be worn near the end of its stage
   weapon-sets                both weapon sets in use, and passives of their own that one or both could still have (tree_sets.py)
   owned-better               gear the player owns that clearly beats what is worn, measured in PoB (owned_better.py)
@@ -1466,6 +1467,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         file = pob.describe()
         review_checks.idle_supports(pob, name, file["groups"], base, out)
         review_checks.idle_lines(pob, name, file["items"] or {}, base, out)
+        review_checks.runes_for_caps(pob, name, file["items"] or {}, base, level, out)
         review_checks.never_crit(pob, name, base, out)
         review_checks.first_hit(name, base, out)
         review_checks.no_catalyst(pob, name, file["items"] or {}, base, out)
