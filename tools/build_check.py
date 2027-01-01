@@ -1860,7 +1860,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "", reuse:
             marks.update({n: place / f"{loadout_mark(path, root, n, (preset, n == opens_at, n == jewels_at, after(level_in(n) or 999)))}.one" for n in todo if n})
         kept = {n: pickle.loads(f.read_bytes()) for n, f in marks.items() if f.is_file() and time.time() - f.stat().st_mtime < REUSED_FOR}     # files this tool wrote itself
         new = [n for n in todo if n not in kept]
-        workers = min(len(new), os.cpu_count() or 1, 4)
+        workers = min(len(new), os.cpu_count() or 1, 4, room())
         if new:
             with ThreadPoolExecutor(workers) as pool:
                 others = [pool.submit(helper, new[k::workers]) for k in range(1, workers)]
@@ -1901,6 +1901,15 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "", reuse:
 def _kept(path: Path) -> Path:
     """Where this copy keeps what the last check of these very bytes found, its reasons included. Only to save a second run: delete it at any time."""
     return Path(__file__).resolve().parent.parent / "local" / "checks" / (hashlib.sha256((receipt.fingerprint(path) + repr(sorted(receipt.reasons(path).items()))).encode()).hexdigest()[:24] + ".json")
+
+
+def room() -> int:
+    """How many checks of a large build fit into the free memory: each may grow to about 4 GB, and the system stops one that doesn't fit. Linux only; elsewhere no limit."""
+    try:
+        free = next(int(x.split()[1]) for x in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines() if x.startswith("MemAvailable"))
+    except (OSError, StopIteration, ValueError):
+        return 4
+    return max(1, free // 4_000_000)
 
 
 def unsettled(path: Path) -> list[dict]:
