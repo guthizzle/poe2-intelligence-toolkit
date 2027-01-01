@@ -11,6 +11,12 @@
   left-out       --whole: a finished build's reply without the biggest hit it lives through, or nothing in reply or notes on mana and on ailments. Reader after reader asked for the same three
   best-case      --whole: the first damage number told is the best case, not the one to expect
   played-out     last_read.py pack build: the damage is told as Path of Building's number alone, where the played-out boss fight gives clearly less
+  after-use      last_read.py pack build: the notes give what a blow may do right after a use, when the mana is down, and the reply gives only the full state
+  not-for-sale   last_read.py pack build: the notes say that nobody has seen a piece for sale or knows its price, and the reply doesn't
+  new-tree       last_read.py pack build: the notes give back passives, and the reply doesn't say so, or no picture shows that change by itself
+  bar-price      last_read.py pack build: a number is under the owner's bar, and nothing says what reaching it would take
+  left-in-table  last_read.py pack build: a row of a table that comes with it gains damage and effective life, isn't in the build, and the reply is silent about it
+  taken-off      last_read.py pack build: a unique or charm of the loadout before it at the same level is gone, and the reply doesn't name it
   unanswered     with --asked: a skill, support, unique or passive that the owner named, and neither the reply nor the notes say a word about it
   walks          it says that you walk or move while using the skill, and leaves out how slowly (a build once moved at 9% of normal speed)
   long           over 1,500 characters: the detail belongs in what comes with it
@@ -95,7 +101,7 @@ def unanswered(asked: str, *answers: str) -> list[str]:
 SET = (("the biggest hit it lives through, beside effective life", re.compile(r"\b(?:biggest|largest|hardest|worst|single|one|maximum|max)\b[^.\n|]{0,40}\bhits?\b|\bhits? (?:of|up to|for)\b", re.I), False),
        ("whether the mana lasts, and on what", re.compile(r"\bmana\b", re.I), True),
        ("which ailments it puts on, and what it does about those put on you", re.compile(r"\b(?:ailments?|freez\w*|frozen|shock\w*|ignit\w*|bleed\w*|poison\w*|chill\w*)\b", re.I), True),
-       ("what to wear while a dear piece can't be bought", re.compile(r"\buntil (?:then|you|it|one)\b|\bif (?:none|you (?:can't|don't) (?:find|get|afford)|(?:it|one) isn't)\b|\bsecond choice\b|\bmeanwhile\b|\bwhile (?:none|you save|it isn't)\b", re.I), True))   # what, how it reads, whether the notes may say it
+       ("what to wear while a dear piece can't be bought", re.compile(r"\buntil (?:then|you|it|one)\b|\bif (?:none|you (?:can't|don't) (?:find|get|afford)|(?:it|one) isn't)\b|\bsecond choice\b|\bmeanwhile\b|\bwhile (?:none|you save|it isn't)\b", re.I), False))   # what, how it reads, whether the notes may say it
 EXPECTED = re.compile(r"\bexpect|played|real|\bfight", re.I)
 MILLIONS = re.compile(r"(\d+(?:\.\d+)?) ?(?:M|million)\b")
 
@@ -193,6 +199,51 @@ def answer(asked: str, text: str, notes: str = "", shown: list[str] = ()) -> lis
     if MILLIONS.search(text) and WHOLE.search(text):      # it hands over a whole build, finished or not
         out += [("left-out", x) for x in left_out(text, notes)]
     return out
+
+
+AFTER = re.compile(r"(?:right |just )?after (?:a|each|every|the) (?:throw|use|cast|shot|attack|slam)\b", re.I)
+UNSEEN = re.compile(r"\b(?:seen|saw|found) no (?:such |single )?cop(?:y|ies)|\bno (?:such )?cop(?:y|ies)\b[^.\n]{0,30}\b(?:seen|saw|found|for sale)|\b(?:nobody|no one) has a price|\bno price (?:for|is)\b", re.I)
+BACK = re.compile(r"\bgive back (\d+) passives", re.I)
+UNDER = re.compile(r"\bunder (?:the|your) (\d+)\b(?![.,]?\d| ?(?:M|million|k)\b)", re.I)
+GAIN = re.compile(r"^\s*\+(\d+(?:\.\d+)?) ?%")
+WORTH_SAYING = 2   # percent of both damage and effective life: less is within what a roll changes
+
+
+def beside(text: str, notes: str, shown: list[str] = (), beside_it: str = "", gone: list[str] = ()) -> list[tuple[str, str]]:
+    """What a finished build's reply keeps from its own notes, lists and gear. beside_it: the other texts it comes with; gone: what taken_off found."""
+    out = []
+    if any(re.search(r"\bhit\b", x, re.I) and AFTER.search(x) for x in notes.split("\n")) and not AFTER.search(text):
+        out.append(("after-use", "the notes say what a blow may do right after a use, when the mana is down. Put it beside the full one: that is the state it fights in"))
+    if UNSEEN.search(notes) and not UNSEEN.search(text):
+        out.append(("not-for-sale", "the notes say that a piece was never seen for sale, or has no price. Say it where the reply gives the number that hangs on it, and lead with the best version whose pieces were seen"))
+    if (m := BACK.search(notes)) and int(m[1]) > 9:
+        if not re.search(rf"\b{m[1]} (?:passives|points)\b|\brespec", text, re.I):
+            out.append(("new-tree", f"{m[1]} passives are given back, and the reply doesn't say so"))
+        if not any(Path(f).suffix.lower() in PICTURES and not re.search(r"\ball\b", f, re.I) for f in shown):
+            out.append(("new-tree", "no picture shows that change by itself: tree_picture.py --was <the file with the tree before> --loadout <it>"))
+    everything = "\n".join((text, notes, beside_it))
+    for bar in dict.fromkeys(UNDER.findall(everything)):
+        if not re.search(rf"(?<![\d.,]){bar}\b[^.\n]{{0,40}}\b(?:would (?:take|need|cost)|takes|needs|costs|can't be reached|is out of reach)\b", everything, re.I):
+            out.append(("bar-price", f"it stays under the {bar} they asked for. Measure what {bar} would take and cost, and say it in the notes"))
+    for table in tables(beside_it):
+        head = [c.lower() for c in table[0]]
+        at = [next((i for i, c in enumerate(head) if w in c), None) for w in ("damage", "effective life")]
+        for row in table[1:] if None not in at else ():
+            got = [GAIN.match(row[i]) if i < len(row) else None for i in at]
+            names = re.findall(r"[A-Z][\w']+(?: (?:of |the )*[A-Z][\w']+)+", row[0]) + [row[0].split(",")[0]]
+            if all(got) and all(float(m[1]) >= WORTH_SAYING for m in got) and "(in" not in row[0] and not any(n.lower() in text.lower() for n in names):
+                out.append(("left-in-table", f"{row[0]!r} gains damage and effective life by your own table. Build it in, or say in the reply what stands against it"))
+    if left := [n for n in gone if n.lower() not in text.lower()]:
+        out.append(("taken-off", f"{', '.join(left)} was worn in the loadout before it, at the same level, and is gone. Name it, with what stands in its place"))
+    return out
+
+
+def taken_off(root) -> list[str]:
+    """Uniques and charms worn in one loadout and not in the next of the same level. root: a Path of Building file's XML."""
+    titled = {i.get("id"): next((ls[1] for ls in [[x.strip() for x in (i.text or "").strip().splitlines()]] if len(ls) > 1 and ls[0] == "Rarity: UNIQUE"), "") for i in root.iter("Item")}
+    level = re.compile(r"\(lvl (\d+)\)")
+    sets = [(level.search(s.get("title") or ""), {titled.get(x.get("itemId"), "") for x in s.iter("Slot")} - {""}) for s in root.iter("ItemSet")]
+    return list(dict.fromkeys(n for (a, had), (b, has) in zip(sets, sets[1:]) if a and b and a[1] == b[1] for n in sorted(had - has)))
 
 
 def main() -> int:

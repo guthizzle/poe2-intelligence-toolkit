@@ -232,8 +232,9 @@ def cmd_brief(a) -> int:
     return 0
 
 
-def in_words(kind: str, asked: str, message: str, names: list[str], notes: str) -> list[tuple[str, str]]:
+def in_words(kind: str, asked: str, message: str, files: list[Path], notes: str) -> list[tuple[str, str]]:
     """What the reply of such a thing may not go to a reader with: (the check, what to do)."""
+    names = [f.name for f in files]
     out = message_check.judge(message, OF.get(kind, kind), names)
     if silent := message_check.unanswered(asked, message, notes):
         out.append(("unanswered", f"the request names {', '.join(silent)}, and neither the reply nor the notes say a word about it. Say for each whether it is in, what it would replace, and what it changes in damage and effective life"))
@@ -241,6 +242,8 @@ def in_words(kind: str, asked: str, message: str, names: list[str], notes: str) 
         out += message_check.answer(asked, message, notes, names)
     if kind == "build":
         out += [("left-out", x) for x in message_check.left_out(message, notes)] + [("best-case", message_check.BEST_CASE)] * message_check.best_case(message)
+        gone = [n for f in files if f.suffix.lower() == ".xml" for n in message_check.taken_off(ET.parse(f).getroot())]
+        out += message_check.beside(message, notes, names, "\n\n".join(f.read_text(encoding="utf-8") for f in files if f.suffix.lower() == ".md"), gone)
     return out
 
 
@@ -253,10 +256,11 @@ def in_file(file: Path) -> str:
 def cmd_again(a) -> int:
     """What pack would refuse this earlier read for today: a mend has to show up here, or it never reaches the next one of its kind."""
     r, folder = one(a.id), paths.private("last-reads", a.id)
-    had = [folder / x["name"] for x in r["shown"] if x["name"].endswith(".xml") and (folder / x["name"]).is_file()]
+    files = [folder / x["name"] for x in r["shown"] if (folder / x["name"]).is_file()]
+    had = [f for f in files if f.suffix == ".xml"]
     notes = "\n".join(ET.parse(f).getroot().findtext("Notes") or "" for f in had)
-    said = [f"{name}: {what}" for name, what in in_words(r["kind"], r["asked"], r["message"], [x["name"] for x in r["shown"]], notes)]
-    said += [x for f in had[:1] if r["kind"] == "build" and (x := in_file(f))]
+    said = [f"{name}: {what}" for name, what in in_words(r["kind"], r["asked"], r["message"], files, notes)]
+    said += [x for f in had[:1] if r["kind"] == "build" and not a.words and (x := in_file(f))]
     print("\n".join(said) or "pack would take it as it was.")
     return 0
 
@@ -282,7 +286,7 @@ def cmd_pack(a) -> int:
         raise SystemExit("two files have the same name: the reader couldn't tell them apart")
     fine = reasoned(a.fine)
     notes = "\n".join(ET.parse(f).getroot().findtext("Notes") or "" for f in shown if f.suffix.lower() == ".xml")
-    if bad := [x for x in in_words(a.kind, asked, message, [f.name for f in shown], notes) if x[0] not in fine]:
+    if bad := [x for x in in_words(a.kind, asked, message, shown, notes) if x[0] not in fine]:
         raise SystemExit("Not packed. Every reader asks for this, so change the reply first:\n  " + "\n  ".join(f"{name}: {what}" for name, what in bad) + '\nOr, when it is right as it is: --fine <check>="<why>"')
     if a.kind == "build" and (beside := [f.name for f in ingame_build.rivals(shown[0].parent, ingame_build.base_name(shown[0])) if f.name not in {x.name for x in shown}]):
         raise SystemExit(f"Not packed: they also get {', '.join(beside)}. --show it, or the reader judges half of what they get")
@@ -444,6 +448,7 @@ def main() -> int:
     x.add_argument("--why", required=True)
     x = sub.add_parser("again")
     x.add_argument("id")
+    x.add_argument("--words", action="store_true", help="only what the reply, notes and lists say: no Path of Building, a second instead of minutes")
     x = sub.add_parser("show")
     x.add_argument("id", nargs="?")
     a = p.parse_args()

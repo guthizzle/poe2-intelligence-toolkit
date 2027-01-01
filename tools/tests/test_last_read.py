@@ -27,6 +27,7 @@ import owner_rules as rules  # noqa: E402
 import receipt  # noqa: E402
 import records  # noqa: E402
 import review_causes  # noqa: E402
+import text_numbers  # noqa: E402
 
 READER = "It is one mudball."
 SET = " If you can't find the hat, wear mud. It lives through a hit of 5,000, its mana lasts, and nothing freezes it. The file has it all."
@@ -41,6 +42,9 @@ class Case(unittest.TestCase):
         p = mock.patch.dict(os.environ, {"POE2_DATA_DIR": d.name})
         p.start()
         self.addCleanup(p.stop)
+        q = mock.patch.object(text_numbers, "check", return_value=[])   # it asks Path of Building, and these builds are made up
+        q.start()
+        self.addCleanup(q.stop)
         for n in ("mudball-witch", "teapot-thrower"):
             builds.save_entry({"id": n, "name": n.replace("-", " ").title()})
 
@@ -52,6 +56,32 @@ class Case(unittest.TestCase):
 
     def rule(self, name, *more, at="2099-01-02", jobs="build", text=None):
         return self.call(rules, "add", name, text or f"The rule {name}", "--said", f"words of {name}", "--at", at, "--source", "a chat", "--jobs", jobs, *more)
+
+
+class Beside(unittest.TestCase):
+    """What a build's reply keeps from its own notes, lists and gear."""
+    NOTES = "After a throw you live through a hit of 900.\nWe have seen no copy of the hat.\nGive back 30 passives."
+
+    def names(self, *args, **more):
+        return [n for n, _ in mc.beside(*args, **more)]
+
+    def test_each_silence_is_named_and_each_answer_takes_it_away(self):
+        self.assertEqual(self.names("It hits hard. Speed is 8, under your 10.", self.NOTES, ["tree, all stages.png"]), ["after-use", "not-for-sale", "new-tree", "new-tree", "bar-price"])
+        told = "A hit of 2,000 when full, 900 right after a throw. I've seen no copy of the hat. 30 passives change. Under your 10."
+        self.assertEqual(self.names(told, self.NOTES + "\n10 metres a second would take two more boots.", ["tree, the new one.png"]), [])
+
+    def test_a_row_that_gains_both_is_built_in_or_spoken_of(self):
+        table = "| Idea | Mana | Damage | Effective life |\n|---|---|---|---|\n| Muddy Robe | 5 | +3.5% | +3% |\n| Old Hat (in) | 1 | +9% | +9% |\n| Wet Sock | 1 | +9% | -9% |\n| Dry Sock | 1 | +1% | +9% |"
+        self.assertEqual(self.names("Nothing.", "", beside_it=table), ["left-in-table"])
+        self.assertEqual(self.names("A Muddy Robe gains more, and none is sold.", "", beside_it=table), [])
+
+    def test_what_was_taken_off_between_two_loadouts_of_one_level(self):
+        import xml.etree.ElementTree as ET
+        item = "<Item id='{}'>Rarity: UNIQUE\n{}\nHat</Item>"
+        root = ET.fromstring("<P><Items>" + item.format(1, "Mud Charm") + item.format(2, "Early Hat") + "<ItemSet title='A (lvl 60)'><Slot itemId='2'/></ItemSet><ItemSet title='B (lvl 95)'><Slot itemId='1'/></ItemSet><ItemSet title='C (lvl 95)'/></Items></P>")
+        self.assertEqual(mc.taken_off(root), ["Mud Charm"])
+        self.assertEqual(self.names("New.", "", gone=["Mud Charm"]), ["taken-off"])
+        self.assertEqual(self.names("The Mud Charm made room.", "", gone=["Mud Charm"]), [])
 
 
 class Rules(Case):
