@@ -16,6 +16,7 @@ import statistics
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 
 import craft_rules
@@ -260,9 +261,27 @@ def plain(base: str) -> list[dict]:
 
 
 def saved(pool: str) -> list[dict]:
-    """Every saved listing of the slot."""
+    """Every saved listing of the slot, a weapon without a rune at what it has with iron runes in its sockets."""
     slot = value_model.slot(pool)
-    return [r for r in item_value.saved(None) if value_model.slot(r["pool"]) == slot]
+    rows = [r for r in item_value.saved(None) if value_model.slot(r["pool"]) == slot]
+    shown = {str(i["id"]): i for i in listings.saved(None)} if any("dps" in r["features"] for r in rows) else {}
+    return [with_runes(r, listings.stats_of(shown[str(r["id"])])) if str(r["id"]) in shown else r for r in rows]
+
+
+@lru_cache(None)
+def sockets(base: str) -> int:
+    row = db.game().execute("select c.sockets from item_base b join craft_class c on c.class = b.class where b.name = ?", (base,)).fetchone()
+    return (row[0] if row else None) or 1
+
+
+def with_runes(r: dict, stats: dict) -> dict:
+    """A crafted weapon is counted with iron runes in its sockets, and who buys one without puts them in: half the one-hand swords on sale have none, and counted as they stood they looked 25 to
+    40 damage a second weaker than the same sword made here (2027-01-01)."""
+    if not stats.get("pdps") or "dps" not in r["features"] or any(mark == "R" for mark, *_ in map(listings.split_mod, r["mods"].split(" | "))):
+        return r
+    more = sum(float(x) for x in re.findall(r"(?<![\d.])(\d+(?:\.\d+)?)% increased Physical Damage", r["mods"]))
+    full = stats["pdps"] * (100 + price_match.BASE_QUALITY) / (100 + min(stats.get("quality", 0), price_match.BASE_QUALITY))
+    return r | {"features": r["features"] | {"dps": r["features"]["dps"] + full * GREATER * sockets(r["base"]) / (100 + more)}}
 
 
 def own_sales(pool: str) -> list[dict]:
@@ -272,7 +291,7 @@ def own_sales(pool: str) -> list[dict]:
         if value_model.slot(kinds.get(r["base"], "")) == slot and (div := sold_items.in_divines(r["price"], prices.when(r["time"]), book) or 0) >= 0.5:
             stats = r.get("stats") or sold_items.worked_out(r["base"], r["mods"])
             features = price_match.features(listings.own_mods(r["mods"]), stats)
-            out.append({**item_value.prepared(r["base"], r["mods"], features, r["corrupted"]), "div": div, "time": prices.when(r["time"]), "id": r["id"] or f"{r['name']} {r['time']}", "mods": " | ".join(r["mods"])})
+            out.append(with_runes({**item_value.prepared(r["base"], r["mods"], features, r["corrupted"]), "div": div, "time": prices.when(r["time"]), "id": r["id"] or f"{r['name']} {r['time']}", "mods": " | ".join(r["mods"])}, stats))
     return out
 
 
@@ -370,6 +389,7 @@ def lines(row: dict, pairs: list[dict] = ()) -> list[dict]:
     return whole(out, pairs)
 
 
+GREATER = 18   # percent of a Greater Iron Rune, which the finished item gets
 IRON = 20   # percent the best iron rune gives: more than that takes two sockets
 
 
