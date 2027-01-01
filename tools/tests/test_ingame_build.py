@@ -99,6 +99,7 @@ class Ascendancy(unittest.TestCase):
         road = ib.Road.__new__(ib.Road)
         ids = {f"A{n}": n for n in range(6)}
         road.ids, road.final, road.order, road.free, road.asc = ids, {s: {} for s in ids}, [], [], list(ids)
+        road.nodes = {n: {} for n in ids.values()}
         road.steps_in_ascendancy, road.costless = lambda: {n: n for n in range(6)}, lambda s: False
         return [road.levels(dict.fromkeys(ids, 15), {}, **more)[s] for s in ids]
 
@@ -107,6 +108,15 @@ class Ascendancy(unittest.TestCase):
 
     def test_a_boosted_run_has_them_all_at_once(self):
         self.assertEqual(self.levels(ascended=20), [20] * 6)
+
+    def test_points_an_ascendancy_passive_grants_come_with_it(self):
+        """A level 97 build with one showed its last passive at level 98."""
+        self.assertEqual(ib.level_for(ib.points_at(97) + 1, 0), 98)
+        self.assertEqual(ib.level_for(ib.points_at(97) + 1, 0, ((36, 1),)), 97)
+        self.assertEqual(ib.level_for(ib.points_at(30), 0, ((36, 1),)), 30)
+        road = ib.Road.__new__(ib.Road)
+        road.asc, road.ids, road.nodes = ["A", "B"], {"A": 1, "B": 2}, {1: {"stats": {1: "Grants 4 Passive Skill Point"}}, 2: {"stats": {1: "20% increased Damage"}}}
+        self.assertEqual(road.granted({"A": 36, "B": 55}), ((36, 4),))
 
     def test_a_passive_waits_for_the_one_that_opens_it(self):
         """The planner showed passives The Unseen Path opens at levels 14 to 18, and the notable itself at 20."""

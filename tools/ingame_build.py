@@ -80,8 +80,9 @@ def points_at(level: int) -> int:
     return build_stages.points(level)
 
 
-def level_for(point: int, ahead: int = AHEAD) -> int:
-    return next((lv for lv in range(1, TOP + 1) if points_at(lv) >= point - ahead), TOP)
+def level_for(point: int, ahead: int = AHEAD, more: tuple[tuple[int, int], ...] = ()) -> int:
+    """The level a point comes at, `ahead` points early. more: (level, points) that ascendancy passives grant."""
+    return next((lv for lv in range(1, TOP + 1) if points_at(lv) + sum(n for at, n in more if at <= lv) >= point - ahead), TOP)
 
 
 def base_name(path: str | Path) -> str:
@@ -228,13 +229,6 @@ class Road:
         """{passive: level it shows from}, `ahead` points before its own. A weapon set's points are free up to the other set's count."""
         out, shared, sets = {}, 0, {1: 0, 2: 0}
         names = {i: s for s, i in self.ids.items() if s in self.final}
-        for i in self.order:
-            which = self.final[names[i]].get("weapon_set") or 0
-            if which:
-                sets[which] += 1
-            else:
-                shared += 1
-            out[names[i]] = level_for(shared + max(sets.values()), ahead)
         for s in self.free:
             out[s] = kept.get(s, starts[s])
         waiting, taken = [s for s in self.asc if s not in kept], sum(s in kept and not self.costless(s) for s in self.asc)
@@ -243,20 +237,34 @@ class Road:
             out[s] = max(starts[s], min(ascended, ASCENDANCY[min(taken, len(ASCENDANCY) - 1)]))
             taken += not self.costless(s)
         out.update({s: kept[s] for s in self.asc if s in kept})
+        more = self.granted(out)
+        for i in self.order:
+            which = self.final[names[i]].get("weapon_set") or 0
+            if which:
+                sets[which] += 1
+            else:
+                shared += 1
+            out[names[i]] = level_for(shared + max(sets.values()), ahead, more)
         for i in self.order:
             out[names[i]] = max([out[names[i]], *(out[self.nodes[j]["stringId"]] for j in self.openers(i))])
         for s in self.final:
             out.setdefault(s, 1)  # the class start
         return out
 
+    def granted(self, at: dict[str, int]) -> tuple[tuple[int, int], ...]:
+        """(level, points) of every ascendancy passive that grants passive points. at: the level each is had from."""
+        found = [(at[s], m) for s in self.asc for line in tree_path.stats(self.nodes[self.ids[s]]) if (m := re.match(r"Grants (\d+) Passive Skill Point", line))]
+        return tuple((lv, int(m[1])) for lv, m in found)
+
     def taken_at(self, level: int, starts: dict[str, int]) -> set[int]:
         """Passives a character of this level has points for, on this road."""
         have, shared, sets = set(), 0, {1: 0, 2: 0}
+        room = points_at(level) + sum(n for at, n in self.granted(starts) if at <= level)
         names = {i: s for s, i in self.ids.items() if s in self.final}
         for i in self.order:
             which = self.final[names[i]].get("weapon_set") or 0
             now = (shared + (not which), {**sets, **({which: sets[which] + 1} if which else {})})
-            if now[0] + max(now[1].values()) > points_at(level):
+            if now[0] + max(now[1].values()) > room:
                 break
             shared, sets = now
             have.add(i)
