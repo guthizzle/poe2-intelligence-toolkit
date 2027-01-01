@@ -171,6 +171,12 @@ def replaced(lines: list[str], out: list[int], new: tuple[str, ...]) -> str:
     return "\n".join(x for x in text if not re.match(r"(Unique ID|Prefix|Suffix):", x))   # another roll is another item
 
 
+def wearable(name: str) -> int:
+    """The highest modifier level a character of the loadout's level can wear (items/level-requirements): 80% of it, rounded down, is asked for. 82 without a level in the name."""
+    level = re.search(r"\(lvl (\d+)\)", name or "")
+    return min(82, (5 * (int(level[1]) + 1) - 1) // 4) if level else 82
+
+
 def raised(raw: str, ilvl: int) -> str:
     return re.sub(r"(?m)^Item Level: (\d+)$", lambda x: f"Item Level: {max(int(x[1]), ilvl)}", raw)
 
@@ -203,7 +209,7 @@ class Tune:
         self.items, self.groups = dict(seen["items"]), {g["index"]: [x["name"] for x in g["gems"]] for g in seen["groups"]}
         self.first_worn, self.first_gems = dict(self.items), {k: list(v) for k, v in self.groups.items()}
         self.asked_for = {(g["index"], i) for g in seen["groups"] for i, x in enumerate(g["gems"], 1) if x["support"]}
-        self.gear = gear_search.Rares(a.ilvl, obtainable.turned_in(a.build, a.loadout), a.desecrated, crafted=True)
+        self.gear = gear_search.Rares(a.ilvl or wearable(self.w.info.get("loadout") or a.loadout), obtainable.turned_in(a.build, a.loadout), a.desecrated, crafted=True)
         self.aims.refuse_missing(items=self.items, supports=[(x[0], n) for x in self.groups.values() if x for n in x[1:]])
         keep = self.aims.slots(self.items)
         wanted = [x.strip() for x in (a.slots or "").split(",") if x.strip()]
@@ -626,7 +632,7 @@ def main() -> int:
     ap.add_argument("--pick", action="append", default=[], metavar="\"A | B\"")
     ap.add_argument("--life", type=float, default=0, help="the least effective life (default: 97%% of what it has)")
     ap.add_argument("--rarity", type=float, help="the least item rarity (default: what it has, to 100)")
-    ap.add_argument("--ilvl", type=int, default=82)
+    ap.add_argument("--ilvl", type=int, help="the highest level of a new modifier (default: what the loadout's level can wear, 82 at most)")
     ap.add_argument("--best-rolls", action="store_true", help="new modifiers at the top of their range, not the middle")
     ap.add_argument("--boss", default="full-juice-city", choices=sorted(juice_boss.PRESETS), help="the boss the mana must last")
     ap.add_argument("--minutes", type=float, default=2)
