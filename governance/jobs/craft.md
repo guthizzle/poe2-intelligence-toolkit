@@ -18,10 +18,13 @@ crafts and no note is a source (decision 0047).
 3. `python tools/craft.py show <craft id>`: what to buy, each step, and what every number rests on.
    **Corrupt it or not?** `python tools/craft.py vaal <copied item> [--sacrifice]`.
    **Price links** for the reply: `python tools/craft.py links <craft id>`.
-4. **Have it read before anyone is offered it** (decision 0063). `find` prints NOT OFFERED with the faults it sees. For one without, run `python tools/craft_follow.py <id>` (a minute): it does what the page says to hundreds of real items. Mend what it finds before anybody reads. Then start at least two agents on the craft
-   (`craft.py review <id>` prints what they get) and two on its page (`python tools/craft_page.py --preview <id> --out <file>`), none of whom sees your reasons or each other's findings.
-   Ask them to break it. Only when all have answered, put their findings together, and save each: `craft.py review <id> --part craft|page --reviewer <name> --verdict pass|fail --why "..."`.
-   A fault becomes a check in the finder or on the page. A fixed craft is a new run and is read again.
+4. **Have it read before anyone is offered it** (decision 0063). `find` prints NOT OFFERED with the faults it sees. For one without:
+   - **First the market:** can its start be bought today, and what do finished ones that strong ask? Drop it here if either fails.
+   - `python tools/craft_follow.py <id>` does what the page says to real items and tries every line a reveal can show. Mend what it finds before anybody reads.
+   - Two agents on the craft and two on its page (`craft_page.py --preview <id> --out <file>`), who see neither your reasons nor each other's findings. `craft.py review <id> --part craft|page` prints
+     what to ask: whether it is worth making and does its job first, slips last. Save each answer with `--reviewer <name> --verdict pass|fail --why "..."`.
+   - Put their findings beside all earlier ones yourself. **Two faults of one kind, in one review or over several, are the design:** change that before anybody reads again, and add the check that
+     finds every case. A fixed craft is a new run and is read again.
    **Last, the reply itself** (decision 0064): `python tools/last_read.py pack craft "<what it makes>" --asked "<their words>" --message <reply>`, to one fresh agent.
 5. At every real result: `python tools/craft.py next <copied item>`: go on, change course or sell.
 6. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares. `crafts.py show`: those the screen reader followed by itself.
