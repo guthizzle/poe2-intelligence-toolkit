@@ -64,6 +64,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import accounts  # noqa: E402
 import blind  # noqa: E402
+import build_place  # noqa: E402
 import job_guide  # noqa: E402
 import job_time  # noqa: E402
 import builds  # noqa: E402
@@ -115,6 +116,7 @@ STEPS = {"started": "start the job, to see what is already known: python tools/t
          "gaps": "say where the toolkit fell short: python tools/gaps.py tool <tool> --needed \"...\" --instead \"...\" --minutes <lost>, "
                  "or --gaps none if it never did",
          "last-read": "have it read as the owner would see it ({read}): python tools/last_read.py pack {kind} ... It isn't for the owner? --skip last-read=\"<why>\"",
+         "place": "put the file where it is looked for: {place}. Where: python tools/build_place.py where \"<file>\". A trial build? --skip place=\"<why>\"",
          "interim": "this job chose between builds, or advises on one, and nobody else has looked at the trees behind it ({interim}): python tools/last_read.py pack interim \"<what they would do>\" "
                     "--show <file.xml> ... The owner heard nothing of it and won't? --skip interim=\"<why>\""}
 LEFT = 6 * 3600       # seconds without a command after which a job nobody ended counts as left
@@ -663,7 +665,9 @@ def finish(a, argv: list[str]) -> int:
     done["last-read"] = not unread
     unseen = unlooked(a, job) if "interim" not in skipped and not wrong else ""
     done["interim"] = not unseen
-    missing = wrong + [STEPS[s].format(kind=a.kind, evals=evals, read=unread, interim=unseen) for s in STEPS if s not in skipped and not done[s]]
+    lost = build_place.wrong(Path(text).expanduser()) if a.kind == "build" and not wrong and "place" not in skipped else ""
+    done["place"] = not lost
+    missing = wrong + [STEPS[s].format(place=lost, kind=a.kind, evals=evals, read=unread, interim=unseen) for s in STEPS if s not in skipped and not done[s]]
     covered = {g["tool"] for g in filed} | {gaps.tool_name(t) for t in fine}
     missing += [f"{tool}: {why}. File a gap for it (python tools/gaps.py tool {tool} ...), or --no-gap {tool}=\"<why it was fine>\""
                 for tool, why in (runlog.fell_short(job["id"]) if job and "gaps" not in skipped else {}).items() if tool not in covered]
@@ -728,6 +732,8 @@ def finish(a, argv: list[str]) -> int:
             print(f"  {f['id'].split('@')[0]}{' [' + f['loadout'] + ']' if f['loadout'] else ''}: without it {sources.amount(f.get('rests'))}")
     if a.kind == "build" and file.suffix.lower() == ".xml":
         show_build(file, body)
+        with contextlib.suppress(Exception, SystemExit):
+            print(f"Copies for the owner's computer go here and nowhere else:\n{build_place.where(str(file))}")
     if a.kind != "build" and (bad := receipt.open_failures(body)):
         print(f"Mend it and finish again. Is one no fault here, as for a practice craft or a sum of your own? --accept {bad[0]}=\"<why>\": the receipt keeps it.")
     if body.get("unproven"):

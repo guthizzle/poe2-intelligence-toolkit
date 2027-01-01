@@ -136,6 +136,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `support_check.py`: whether its supports work with their skills
 - `gem_fit.py`: whether its weapons can use its gems
 - `levelling_tree.py`: whether each levelling tree only adds to the last
+- `build_place.py`: where a build's files go, and which lie in the wrong folder
 - `build_order_check.py`: whether the campaign passives connect in order
 
 ## Craft

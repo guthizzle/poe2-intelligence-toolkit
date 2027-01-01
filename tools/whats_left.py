@@ -16,6 +16,7 @@ LIST = "shopping-list.md"
 
 def left(file: Path, names: list[str] | None = None, failed: int | None = None) -> list[str]:
     """What is missing before this build is finished, in the order to do it. names: its loadouts. failed: the check's open faults, when it has just run."""
+    import build_place
     import build_stages
     import ingame_build
     import last_read
@@ -24,6 +25,8 @@ def left(file: Path, names: list[str] | None = None, failed: int | None = None) 
         out += [] if receipt.beside(file).exists() else ["the build check: python tools/build_check.py"]
     elif failed:
         out.append(f"{failed} failed checks: mend each, or give its reason with a source")
+    if at := build_place.wrong(file):
+        out.append(f"its place: {at}. build_place.py where says the folder and name")
     have = {s.id for n in names or [] if (s := build_stages.named(n))}
     if names and (gone := [s.name for s in build_stages.stages() if s.id not in have]):
         out.append(f"{len(gone)} of {len(build_stages.stages())} stages ({', '.join(gone)}): make_build.py makes them from one plan. Asked for one loadout only? Say which stages it lacks")
