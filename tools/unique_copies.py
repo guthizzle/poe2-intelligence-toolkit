@@ -126,14 +126,14 @@ def of_today(raw: str) -> str:
     return "\n".join(re.sub(r"^\{version:[\d,]+\}", "", x) for x in kept)
 
 
-def ask_lines(raw: str) -> tuple[float | None, str]:
-    """(what the cheapest saved copy with all lines of this jewel asks, in words); None when none is saved. Rolls count: one at least as good."""
+def ask_lines(raw: str, saved: list[dict] | None = None) -> tuple[float | None, str]:
+    """saved: listings.saved(None), for who asks often. (what the cheapest saved copy with all lines of this jewel asks, in words); None when none is saved. Rolls count: one at least as good."""
     import listings
     shape = lambda x: NUMBER.sub("#", re.sub(r"\(.*?\)", "#", untagged(x))).replace("+", "")  # noqa: E731
     size = lambda x: [float(n) for n in NUMBER.findall(re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", lambda m: f"{(float(m[1]) + float(m[2])) / 2:g}", untagged(x)))]  # noqa: E731
     head, _, body = raw.strip().partition("\nImplicits: ")
     name, want = head.split("\n")[1].strip(), [x for x in body.split("\n")[1:] if x and x != "Corrupted"]
-    rows = [r for r in listings.saved(None) if r["base"].startswith(name) and r["div"] and not r["gone"]]
+    rows = [r for r in (listings.saved(None) if saved is None else saved) if r["base"].startswith(name) and r["div"] and not r["gone"]]
     def has(r: dict) -> bool:
         there = {shape(x): size(x) for x in re.sub(r" \{\w+\}", "", r["mods"]).split(" | ")}
         return all(shape(x) in there and all(a >= b - 0.01 for a, b in zip(there[shape(x)], size(x))) for x in want)

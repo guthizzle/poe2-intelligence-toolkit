@@ -252,7 +252,7 @@ def sale_link(c: Copy) -> str:
 
 def find(pob: Pob, info: dict, view: dict, names: list[str] | None = None) -> tuple[list[Copy], dict[str, str]]:
     """(every copy worth a look, each in its best place, those with the fewest named lines first; {jewel: why it wasn't measured}) for the open loadout, which is left as it was."""
-    texts = pob.describe()["items"]
+    texts = pob.describe()["items"] or {}
     new = affix_check.tagged(texts)
     if new:
         pob.apply(items=[{"slot": s, "raw": raw} for s, raw in new.items()])
@@ -316,8 +316,10 @@ def _find(pob: Pob, info: dict, view: dict, names: list[str] | None) -> tuple[li
     once: dict[tuple, Copy] = {}
     for c in out:
         once.setdefault((c.name, c.raw, c.slot), c)
+    import listings   # only here are they read
+    saved = listings.saved(None)
     for c in once.values():
-        c.div, c.sale = unique_copies.ask_lines(c.raw)
+        c.div, c.sale = unique_copies.ask_lines(c.raw, saved)
     return list(once.values()), missed
 
 
