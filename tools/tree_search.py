@@ -86,7 +86,7 @@ WORTH_A_LOOK = 0.25    # such a skill counts from this share of the main skill's
 CLOSE = 2.5            # metres of reach from which a skill also hits what isn't close
 # What PoB counts in full although the build may not get it. Such passives aren't taken unless they are allowed by name.
 FROM_MANA = re.compile(r"damage is taken from mana before life", re.I)
-WITHIN = re.compile(r"on targets within 2 metres", re.I)
+WITHIN = re.compile(r"(?:on targets|(?<!Stun Buildup )against enemies|per enemy) within 2 ?m(?:etres)?\b", re.I)
 STRONGER = re.compile(r"\d+% (increased|reduced|more|less)")
 SUMMONED = {"companion", "minion", "totem", "banner", "warcry", "offering", "herald"}   # there only when a gem or an item brings it
 MARKED = re.compile(r"enemies you mark|marked enem|your mark skills|\bmark skills have|consuming a mark|of marks\b", re.I)
@@ -417,6 +417,16 @@ class Search:
             self.keep = self.keep - whole | whole & self.other[0]
             self.sockets &= self.keep
         self.keep |= self._holds({i: seen[i]["weapon_set"] for i in sets}, room - sets)
+        self.given_up: set[int] = set()
+        if inside is not None:      # a stage of a bigger tree: what nothing measured asks for may not cost more points than it has
+            must_stay = lacking | must | self._opened(self.first & room - banned)
+            filled = self._jewels()
+            for soft in (self.sockets - filled.keys(), self.sockets | set(self.quiet)):
+                if len(self._joined(self.keep & room - sets)) > self.points:
+                    self.given_up |= (gone := self.keep & soft - must_stay)
+                    self.keep -= gone
+                    self.sockets -= gone
+                    self.quiet = {i: line for i, line in self.quiet.items() if i not in gone}
         # The game joins a shared passive to the start through shared passives only, never through a weapon set's own.
         room -= sets | banned
         self.graph = {i: near & room for i, near in self.graph.items() if i in room}

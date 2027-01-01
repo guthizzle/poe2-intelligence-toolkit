@@ -19,6 +19,9 @@ counted about nine times too low; and the class comparison then tuned a tree tha
 - **`engine_pieces.py` measures every listed piece** on a build that already has the heart of the engine, with the stat as high as gear would bring it. Agents given only the list still passed good pieces by. What Path of
   Building can't count is listed as not measured, each to be decided by hand, and engines within a few times of each other on a draft are called undecided.
 - **A search waits until every listed piece of the chosen engine is in or out, with a reason** (`engine_pieces.py decide`), since agents told to look at the list still left lines of it unmentioned. An engine the agent found itself goes in with `--with`.
+- **Unique jewels are pieces too** (added 2027-01-01). Two that fitted a build were never weighed: the lists of pieces held no jewels, the gear search named them in a line nobody had to answer, and one of them counted for a quarter
+  of its worth on gear without modifier tags. `unique_jewels.py` finds the lines that do most, in a jewel's place and in a new socket, for damage, life and mana. `engine_pieces.py -o` saves each to be decided, and
+  `build_check.py` runs it on the last stage, where each that pays needs an answer before the first read (decision 0077). On the build that started this it names both by itself.
 - **`fair_compare.py` refuses two classes** when one has an engine of its own with the skill and its build isn't made on it. `--engine "<why>"` says why it can't work.
 
 ## Consequences

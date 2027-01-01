@@ -36,6 +36,14 @@ def boots(*mods: str, ilvl: int = 82) -> list[tuple[str, str]]:
     return affix_check.check_item(BOOTS.format(ilvl=ilvl, mods="\n".join(mods)))
 
 
+def setUpModule():
+    """Trying every unique jewel takes half a minute a build, and one test below is for that."""
+    import unique_jewels
+    p = mock.patch.object(unique_jewels, "answer_for", lambda *a: {})
+    p.start()
+    unittest.addModuleCleanup(p.stop)
+
+
 class Items(unittest.TestCase):
     @needs("client items")  # Path of Building puts one boot modifier in another group than the game does
     def test_two_speed_modifiers_fail(self):
@@ -768,6 +776,16 @@ class WhatToQuote(unittest.TestCase):
         self.assertEqual([f["level"] for f in out if f["id"] == "owner-bar:to-quote@late"], ["warn"])
         self.assertFalse([f for f in self.told(-0.5, bar=2_000_000)[1] if f["id"].startswith("owner-bar")], "PoB's own number misses it already")
 
+    def test_a_reason_for_it_counts(self):
+        out = bc.Findings()
+        out.add("line", "warn", "Late", "made up", "made up", "0", rests={"dps": -0.5})
+        row = {"loadout": "Late", "stage": "endgame", "dps": 1_000_000, "boss_time_s": 10.0, "fight": None}
+        with mock.patch.object(bc.sources, "leans_on", lambda found: list(found)), mock.patch.object(bc.builds, "least", lambda *_: 900_000), \
+                mock.patch.object(bc.builds, "of", lambda _: None), mock.patch.object(bc.receipt, "reasons", lambda _: {"owner-bar:to-quote": "said with the result", "nothing-like-it": "x"}):
+            done = bc.finish(Path("x.xml"), [row], out, [])
+        self.assertEqual([f["reason"] for f in done["findings"] if f["id"] == "owner-bar:to-quote@late"], ["said with the result"])
+        self.assertEqual(done["unused_reasons"], ["nothing-like-it"])
+
 
 class Clear(unittest.TestCase):
     INFO = {"context": {"main_skill": "Spark"}}
@@ -912,6 +930,18 @@ class NewWarnings(unittest.TestCase):
         self.assertGreaterEqual(r["every_s"], 0.5)
         self.assertAlmostEqual(r["seconds"], 14 * r["every_s"], msg="the first hit gives 2 at once, 14 more follow")
         self.assertLess(r["dps"], r["dps_full"])
+
+    def test_unique_jewels_are_tried_on_the_last_stage(self):
+        import unique_jewels as uj
+        with Pob() as pob, mock.patch.dict(uj.CHOSEN, {"Heart of the Well": 0, "Against the Darkness": 0}, clear=True):
+            info = pob.load(Path(bc.__file__).parent.parent / "examples/lightning-arrow-deadeye.xml")
+            before = pob.eval()
+            found, missed = uj.find(pob, info, pob.view())
+            self.assertEqual(pob.eval()["dps"], before["dps"], "the build is left as it was")
+        self.assertEqual({c.name for c in found}, {"Heart of the Well", "Against the Darkness"})
+        self.assertTrue(all(c.m["dps"] > 0 and c.place for c in found))
+        self.assertTrue([c for c in found if "new socket" in c.place])
+        self.assertIn("From Nothing", missed)
 
 
 if __name__ == "__main__":

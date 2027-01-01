@@ -104,6 +104,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `respec_order.py`: the order to give passives back and take new ones, so worn gear keeps its attributes at every step
 - `owned_better.py`: gear you own that clearly beats what a loadout wears
 - `stonefist.py`: what gloves turn into on a Martial Artist, and what the build does with them
+- `unique_jewels.py`: every unique jewel on a build, with the lines that do most, in a jewel's place or a new socket, and whether such a copy is for sale
 - `small_passives.py`: what small passives give on their own per point, beside the best whole clusters
 - `tree_path.py`: how many points a tree change costs, and what a radius jewel reaches in every socket
 - `tree_picture.py`: draws a tree, or all stages of a build in one picture, each in its own colour

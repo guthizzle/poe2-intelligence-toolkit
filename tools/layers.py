@@ -174,7 +174,7 @@ FINE: dict[str, str] = {
     "tools/wombgifts.py:page_data": "the found trees of the page, a file that people change by hand",
     "tools/wombgifts.py:saved": "a result it worked out itself, with the time it was made",
 }
-CIRCLES = (37, 6, 2, 2)   # how many tools each circle of imports holds
+CIRCLES = (17, 15, 6, 2, 2)   # how many tools each circle of imports holds
 
 if __name__ == "__main__":
     import toolkit

@@ -719,8 +719,7 @@ def measure(pob: Pob, road: Road, starts: dict[str, int], level: int, loadout: s
 
 def reason_for(why: dict[str, str], ident: str, loadout: str) -> str:
     """The reason written beside the build for this finding, for this loadout or for all, read as build_check.py reads it."""
-    from build_check import slug   # here because that file needs PoB's data to load
-    return why.get(f"{ident}@{slug(loadout)}") or why.get(ident) or ""
+    return why.get(f"{ident}@{receipt.slug(loadout)}") or why.get(ident) or ""
 
 
 def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict | None = None, description: str | None = None,

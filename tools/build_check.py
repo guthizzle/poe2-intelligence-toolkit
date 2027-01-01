@@ -95,7 +95,7 @@ What each check looks at:
   uptime                     each condition, stack, charge and buff the damage counts all the time, its share of the boss fight, and the damage with that counted (tools/uptimes.py)
   planner-stale              the .build file beside it shows other passives, skills or supports than any finished loadout: a warning
   set-defence                defensive passives only one weapon set has, so the other set's skills are used without them
-  empty-slot, fires-too-fast, charm-slots, no-recovery, rests-on, enablers, owner-bar, gear-changes, stages, slow-support, fed-support, idle-support, idle-line, not-crit-recently, no-catalyst, free-affix, holds-itself, first-hit, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
+  empty-slot, fires-too-fast, charm-slots, no-recovery, rests-on, enablers, owner-bar, gear-changes, stages, slow-support, fed-support, idle-support, idle-line, not-crit-recently, no-catalyst, free-affix, holds-itself, first-hit, granted-twice, anoint, unique-jewels   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
@@ -167,6 +167,7 @@ import shared_records  # noqa: E402
 import support_check  # noqa: E402
 import tree_path  # noqa: E402
 import uptimes  # noqa: E402
+from receipt import slug  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
 RESISTANCE_CAP = 75
@@ -286,10 +287,6 @@ def other_weapon(lines: list[str], view: dict) -> bool:
     held = [i["type"] for i in view["items"] if i["slot"].startswith("Weapon")]
     asks = [[types for words, types in IN_HAND if words.search(line)] for line in lines]
     return bool(asks) and all(types and not any(t.search(h) for t in types for h in held) for types in asks)
-
-
-def slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "unnamed"
 
 
 def two_rings(name: str, level: int, items: list[dict]) -> bool:
@@ -1619,8 +1616,9 @@ def to_quote(rows: list[dict], out: Findings, build: str | None) -> None:
 
 
 def finish(path: Path, rows: list[dict], out: Findings, not_run: list[str], partial: bool = False) -> dict:
-    unused = excuse(out, receipt.reasons(path))
-    to_quote(rows, out, builds.of(path) if rows else None)
+    unused, seen = excuse(out, receipt.reasons(path)), len(out)
+    to_quote(rows, out, builds.of(path) if rows else None)     # needs the reasons weighed first, and its own findings take reasons too
+    unused = sorted(set(unused) & set(excuse(out[seen:], receipt.reasons(path))))
     order = ("fail", "warn", "info")
     return {"build": path.name, "ok": not any(f["level"] == "fail" and not f["reason"] for f in out),
             "loadouts": rows, "findings": sorted(out, key=lambda f: order.index(f["level"])),
@@ -1769,6 +1767,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "", reuse:
     dressed: list[tuple[str, int, dict]] = []   # and each later one
     stood: list[tuple[str, int, str]] = []   # every loadout's level and main skill
     tried: list[tuple[str, int, list]] = []  # the owned pieces tried in each loadout
+    jewels_at: str | None = None            # the one loadout that every unique jewel is tried on: the first of the last stage
     marks: dict[str, Path] = {}              # loadout -> where what its checks found is kept
 
     def judge(pob: Pob, info: dict, some: list[str | None], many: bool) -> list[dict]:
@@ -1790,6 +1789,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "", reuse:
             review_checks.set_defence(pob, title, view, found)
             one = {"tried": (title, info["context"]["level"] or 999, review_checks.owned(pob, title, info, view, found))}
             aura_checks(pob, title, view, found)
+            if name and name == jewels_at:
+                review_checks.unique_jewels_(pob, title, info, view, found)
             if row["stage"] != "campaign":
                 clear_checks(pob, title, info, row, found)
             if (info["context"]["level"] or 999) <= MAPS_LEVEL:
@@ -1817,9 +1818,10 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "", reuse:
         # Sets that carry no loadout's name (older files) can't be told apart, so their faults are always listed.
         file_checks(path, out, lambda title: not loadout or title == loadout or title not in names)
         todo = [loadout] if loadout else names or [None]
+        jewels_at = next((n for n in names if level_in(n) == max(level_in(x) or 0 for x in names)), None) if max([level_in(x) or 0 for x in names], default=0) >= MAPS_LEVEL else None
         if reuse and len(names) > 1:
             place = Path(__file__).resolve().parent.parent / "local" / "checks"
-            marks.update({n: place / f"{loadout_mark(path, root, n, (preset, n == opens_at, after(level_in(n) or 999)))}.one" for n in todo if n})
+            marks.update({n: place / f"{loadout_mark(path, root, n, (preset, n == opens_at, n == jewels_at, after(level_in(n) or 999)))}.one" for n in todo if n})
         kept = {n: pickle.loads(f.read_bytes()) for n, f in marks.items() if f.is_file() and time.time() - f.stat().st_mtime < REUSED_FOR}     # files this tool wrote itself
         new = [n for n in todo if n not in kept]
         workers = min(len(new), os.cpu_count() or 1, 4)

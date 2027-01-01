@@ -30,6 +30,7 @@
   granted-twice   the same skill given by two passives or items
   idle-support    supports of a skill that counts for damage which change no number but what it costs or needs
   anoint          an amulet without one, or another notable that clearly gives more
+  unique-jewels   Megalomaniac, Pale Sovereign's Demand and the other unique jewels with the lines that do most on the last stage, in a jewel's place or a new socket (tools/unique_jewels.py)
   detour          its price in points, which a reason for keeping it has to state
 
 Each function adds to the findings it is given, and works from PoB's view of a loadout or from the tools above.
@@ -163,6 +164,7 @@ def detour_price(on: small_passives.OnBuild, spared: int) -> tuple[str, str]:
     return f"keeping it {said}" + (f", worth about {spared * bar:.1f}% damage at the {bar:.1f} a point the best cluster in reach gives ({on.big(cluster)})" if cluster and bar > 0 else ""), said
 
 
+UNSET = 20             # where PoB puts the enemy when a build sets no distance
 NEAR, FAR = 35, 90      # PoB's distances to the enemy that are tried beside the build's own: 3.5 m, a boss that comes to you, and 9 m
 SHARE = 0.10            # of the damage: less than this isn't worth a line
 STACKS = {"multiplierTailwind": "Tailwind, all of which one hit removes"}   # settings a build loses at once, against the way it loses them
@@ -193,13 +195,12 @@ def rests_on(pob: Pob, name: str, base: dict, out) -> None:
         return
     say = lambda m: f"{m['dps'] / base['dps'] - 1:+.0%}"
     known = {s["var"]: s for s in pob.settings()}
-    at = float((known.get("enemyDistance") or {}).get("value") or 0)
-    if at:
-        tried = {d: pob.with_settings({"enemyDistance": d}) for d in (NEAR, FAR) if d != at}
-        worse = {d: m for d, m in tried.items() if m["dps"] < (1 - SHARE) * base["dps"]}
-        if worse:
-            out.add("rests-on", "warn", name, f"the damage is for an enemy {at / 10:g} m away: " + ", ".join(f"{say(m)} at {d / 10:g} m" for d, m in worse.items()) + ". Say where to stand, or count the distance you really keep",
-                    "PoB result", "distance")
+    at = float((known.get("enemyDistance") or {}).get("value") or 0) or UNSET
+    tried = {d: pob.with_settings({"enemyDistance": d}) for d in (NEAR, FAR) if d != at}
+    worse = {d: m for d, m in tried.items() if m["dps"] < (1 - SHARE) * base["dps"]}
+    if worse:
+        out.add("rests-on", "warn", name, f"the damage is for an enemy {at / 10:g} m away: " + ", ".join(f"{say(m)} at {d / 10:g} m" for d, m in worse.items()) + ". Say where to stand, or count the distance you really keep",
+                "PoB result", "distance")
     for var, what in STACKS.items():
         if float((known.get(var) or {}).get("value") or 0) > 0:
             m = pob.with_settings({var: 0})
@@ -268,7 +269,7 @@ BETTER_ANOINT = math.log(1.10)                            # as much as 10% more 
 
 
 STANDING = {     # what holds for every build, so the maker settles it at every stage before anybody reads it: mended, or a reason in the reasons file (last_read.py pack)
-    "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint",
+    "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint", "unique-jewels",
     "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar"}
 MOST_SKILLS = 9          # skill gems that fit in the skill panel
 AURA = 30                # the least Spirit that buys another skill: most persistent buffs ask 30
@@ -530,6 +531,14 @@ def granted_twice(name: str, view: dict, out) -> None:
     for skill, places in sorted(by.items()):
         if len(set(places)) > 1:
             out.add("granted-twice", "warn", name, f"{skill} is given by {' and by '.join(sorted(set(places)))}: one is enough, so the other's place can hold something else", "the file", skill)
+
+
+def unique_jewels_(pob: Pob, name: str, info: dict, view: dict, out) -> None:
+    """Every unique jewel on this loadout: one finding for each that clearly gives more than the jewel it replaces, or than the points of a new socket."""
+    import unique_jewels   # it loads much that only this needs
+    for jewel, (said, _) in unique_jewels.answer_for(pob, info, view).items():
+        out.add("unique-jewels", "warn", name, f"{jewel}: {said}. Put one in, or say why none goes in: its price, or what its lines do that Path of Building doesn't count", "PoB result (tools/unique_jewels.py), saved listings",
+                re.sub(r"[^a-z]+", "-", jewel.lower()).strip("-"))
 
 
 def anoint(pob: Pob, name: str, view: dict, amulet: str, base: dict, out) -> None:

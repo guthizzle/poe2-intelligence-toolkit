@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -23,6 +24,11 @@ TOLERANCE = 0.001     # how far a number may move when a receipt is run again
 
 def beside(file: Path) -> Path:
     return file.with_name(file.name + ".receipt.json")
+
+
+def slug(text: str) -> str:
+    """A name as it stands in a finding's id."""
+    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "unnamed"
 
 
 def reasons_file(file: Path) -> Path:

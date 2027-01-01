@@ -115,7 +115,32 @@ def ask(raw: str) -> tuple[float | None, str]:
 
 
 PICKED = ("Heart of the Well", "Prism of Belief", "Megalomaniac", "Pale Sovereign's Demand")    # jewels whose every line differs from copy to copy
-OF_VARIANT = re.compile(r"^(?:\{variant:([\d,]+)\}|\{group:(\d+)\})+")
+OF_VARIANT = re.compile(r"^(?:\{variant:([\d,]+)\}|\{group:([\d,]+)\})+")
+
+
+def of_today(raw: str) -> str:
+    """Path of Building's text of a unique without the lines of older versions."""
+    lines = [x.strip() for x in raw.strip().split("\n")]
+    now = next((m[1] for x in lines if (m := re.fullmatch(r"Selected Version: (\d+)", x))), "")
+    kept = [x for x in lines if not re.match(r"(Selected )?Version: ", x) and not ((m := re.match(r"\{version:([\d,]+)\}", x)) and now not in m[1].split(","))]
+    return "\n".join(re.sub(r"^\{version:[\d,]+\}", "", x) for x in kept)
+
+
+def ask_lines(raw: str, saved: list[dict] | None = None) -> tuple[float | None, str]:
+    """saved: listings.saved(None), for who asks often. (what the cheapest saved copy with all lines of this jewel asks, in words); None when none is saved. Rolls count: one at least as good."""
+    import listings
+    shape = lambda x: NUMBER.sub("#", re.sub(r"\(.*?\)", "#", untagged(x))).replace("+", "")  # noqa: E731
+    size = lambda x: [float(n) for n in NUMBER.findall(re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", lambda m: f"{(float(m[1]) + float(m[2])) / 2:g}", untagged(x)))]  # noqa: E731
+    head, _, body = raw.strip().partition("\nImplicits: ")
+    name, want = head.split("\n")[1].strip(), [x for x in body.split("\n")[1:] if x and x != "Corrupted"]
+    rows = [r for r in (listings.saved(None) if saved is None else saved) if r["base"].startswith(name) and r["div"] and not r["gone"]]
+    def has(r: dict) -> bool:
+        there = {shape(x): size(x) for x in re.sub(r" \{\w+\}", "", r["mods"]).split(" | ")}
+        return all(shape(x) in there and all(a >= b - 0.01 for a, b in zip(there[shape(x)], size(x))) for x in want)
+    fits = sorted((r for r in rows if has(r)), key=lambda r: r["div"])
+    if fits:
+        return float(fits[0]["div"]), f"{len(fits)} saved {'copy' if len(fits) == 1 else 'copies'} for sale, from {float(fits[0]['div']):.3g} div ({fits[0]['time']:%Y-%m-%d})"
+    return None, f"no copy like it among the {len(rows)} saved listings of it" if rows else "no listing of it was ever saved, so whether one is for sale is unknown"
 
 
 def choices(raw: str) -> list[list[str]]:
@@ -129,8 +154,9 @@ def choices(raw: str) -> list[list[str]]:
             continue
         for v in map(int, m[1].split(",")):
             of.setdefault(v, []).append(x[m.end():])
-            if m[2] and v not in groups.setdefault(m[2], []):
-                groups[m[2]].append(v)
+            for g in (m[2] or "").split(",") if m[2] else ():
+                if v not in groups.setdefault(g, []):
+                    groups[g].append(v)
     if groups:
         places = list(groups.values())
     else:
