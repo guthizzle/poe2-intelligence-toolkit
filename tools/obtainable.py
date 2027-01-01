@@ -524,9 +524,11 @@ def near_best(raw: str) -> tuple[int, int]:
 
 def dearest(book, title, roll=None, mine=True, raw=""):
     """(divines, which price) from the saved prices, or None; 0 for one the player owns (owned.py), unless mine is off. A unique with its own roll is priced by that roll.
-    raw: the copy's own text; a Mageblood is then priced by its Legacies, and None when no saved listing has them (unique_copies.ask says how rare it is)."""
+    raw: the copy's own text; a Mageblood is then priced by its Legacies, a Prism of Belief by its roll, and None when no saved listing has them (unique_copies.ask says how rare it is)."""
     if mine and (have := owned.unique(title, roll)):
         return 0.0, owned.says(have)
+    if raw and not roll:
+        roll = next((m[1] for x in raw.splitlines() if (m := re.fullmatch(r"\+(\d+) to Level of all (.+) Skills", re.sub(r"\{[^}]*\}", "", x).strip())) and m[2].lower() in gem_index()), None)
     if roll:
         rows = [k for k in book.rows if k.startswith(f"{title} +{roll} ".lower())]
         if rows:
