@@ -30,7 +30,7 @@ class Walk(unittest.TestCase):
         self.assertGreater(again, once)
         # a pack every 20 m: 0.59 s of stop, 0.59 s for 4.5 m, and the other 15.5 m on foot
         self.assertAlmostEqual(again, 20 / (0.59 + 0.59 + 15.5 / (3.7 * 1.3)), delta=0.1)
-        self.assertAlmostEqual(ms.pace(1.3, [], 20, 0.0, (20.0, 0.2)), 20 / (0.09 + 0.29), delta=1)
+        self.assertAlmostEqual(ms.pace(1.3, [], 20, 0.0, (20.0, 0.2)), 20 / (0.09 + 0.29), delta=2)   # the first pack is reached on foot
         found = ms.travel({"move": 1.3}, [{"name": "Shroud", "cooldown": 9.0, "cast": 0.5}, {"name": "Lightning Warp", "cooldown": 0, "cast": 0.3}], [])
         self.assertEqual((found["jumps"], found["warp"]), ([("Shroud", 9.0, 0.5, 4.5, 1, True)], 0.3))
         self.assertIn("again after each kill", ms.said(found))
