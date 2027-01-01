@@ -661,7 +661,8 @@ def decide(argv: list[str]) -> int:
             else:
                 said[n.lower()] = {**by[n.lower()], "at": stamp(), "verdict": verdict, "why": why}
     if said:
-        records.save("engine-pieces", *said.values())
+        # A second engine written in the same job lists some pieces again: what was said of a piece holds for each of its rows.
+        records.save("engine-pieces", *({**r, **{k: said[r["piece"].lower()][k] for k in ("at", "verdict", "why")}} for r in rows if r["piece"].lower() in said))
     now = [said.get(r["piece"].lower(), r) for r in rows]
     left = [r for r in now if not r["verdict"]]
     print(f"{rows[0]['skill']}, {rows[0]['engine']}: {sum(r['verdict'] == 'in' for r in now)} in, {sum(r['verdict'] == 'out' for r in now)} out, {len(left)} open" + (", so a search can start" if not left else ""))
