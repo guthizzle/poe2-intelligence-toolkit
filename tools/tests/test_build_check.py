@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -261,6 +262,20 @@ class MadeUpBuild(unittest.TestCase):
         self.assertEqual([f["id"] for f in again["findings"]], [f["id"] for f in self.result["findings"]])
         self.assertEqual(self.path.read_bytes(), self.before)
         self.assertEqual([p.name for p in Path(self.dir.name).iterdir()], ["bad.xml"])
+
+    def test_only_the_loadout_that_changed_is_checked_again(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "two.xml"
+            path.write_bytes(self.before)
+            names = [x["loadout"] for x in bc.check(path)["loadouts"]]
+            self.assertGreater(len(names), 1)
+            bc.check(path, reuse=True)
+            again = bc.check(path, reuse=True)
+            self.assertEqual(again["reused"], names)
+            new = bc.check(path)
+            self.assertEqual((again["findings"], again["loadouts"], new["reused"]), (new["findings"], new["loadouts"], []))
+            bc.receipt.reasons_file(path).write_text(json.dumps({f"no-such-thing@{bc.slug(names[0])}": str(time.time_ns())}), encoding="utf-8")
+            self.assertEqual(bc.check(path, reuse=True)["reused"], names[1:])
 
     def test_recorded_reasons_pass_it(self):
         with tempfile.TemporaryDirectory() as d:
@@ -691,6 +706,18 @@ class SocketedSkills(unittest.TestCase):
         got = lambda part, n: self.found(bc.counted_parts, [], use(part), sources=[{"name": "Tempest Bell", "count": n}])  # noqa: E731
         self.assertIn("'Shockwave'", got("Impact", 9)["one-off-part:tempest-bell"]["what"])
         self.assertEqual((got("Shockwave", 9), got("Impact", 1)), ({}, {}))
+
+    def test_a_second_copy_needs_its_other_part_picked(self):
+        # 18 mini grenades with no part picked were 18 whole grenades (2027-01-01)
+        got = lambda *dps, skill="Cluster Grenade": self.found(bc.same_part, [], sources=[{"name": skill, "count": n, "dps": d} for n, d in zip((1, 18), dps)])  # noqa: E731
+        self.assertIn('"stat_set": 2', got(5.0, 5.0)["same-part:cluster-grenade"]["what"])
+        self.assertEqual((got(5.0, 3.0), got(5.0, 5.0, skill="Arc")), ({}, {}))
+
+    def test_an_ascendancy_flask_passive_may_be_the_only_way(self):
+        nodes = bc.make_build.tree_data()["nodes"]
+        flow = next(i for i, n in nodes.items() if isinstance(n, dict) and n.get("name") == "Sacred Flow")
+        self.assertEqual(bc.only_way("Druid", "Shaman", {1855, flow}, 1855), "Sacred Flow")
+        self.assertEqual(bc.only_way("Druid", "Shaman", {1855}, 1855), "")
 
     def test_broken_armour_with_a_main_skill_that_cannot_break_it(self):
         words = next(b for a, b, _ in bc.SUPPLY if a.search("conditionEnemyArmourBroken"))

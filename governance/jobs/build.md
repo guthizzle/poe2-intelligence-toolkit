@@ -12,7 +12,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `engine_pieces.py <draft>`, `--engine "<stat or piece>"`, `-o` | **Then: which pieces.** Each tried on a build made on the engine, alone and piled up; `decide` says in or out before a search | A draft: no finished numbers |
 | `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one plan, the `.build` file; a changed copy | Chooses nothing |
 | `skill_test.py "<skill>"` | First look, its best enabler included; `--at 45`: levelling. `skill_brief.py`: its facts, and the states its tags lead to | A start, no verdict |
-| `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings` | Rough rare prices |
+| `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings`; `--pick-lines 1` | Rough rare prices |
 | `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions all`, `--legacies` | Same rolls |
 | **Every search** (`aims.py`): `--keep "tree: Levels 20-40"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest ||
 | `tree_sets.py <build.xml>` | Set trees, `--from`||
@@ -29,7 +29,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `fights.py play <build.xml>` | **What PoB can't count**: triggers, bleed, echoes, hits a cast. | A model |
 | `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
 | `tree_weights.py optimise <build.xml>` | Best tree, also `--from-nothing` | Clusters; lone small ones that beat them (`small_passives.py`). Keeps resistances, Spirit, gear, mana, 90% life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--on`, `--refund 1` |
-| `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`; `--at "<stage>" "--goal ..."` | Same. `--free-res`: campaign |
+| `tree_weights.py stages <build.xml>` | All stages, only adding. `--cut-from "<finished>"`; `--best-at`; `--at "<stage>" "--goal ..."` | Same. `--free-res`: campaign |
 | `tree_weights.py supports <build.xml>` | Every support, every slot | One swap at a time |
 | `tree_path.py`, `tree_picture.py` | Points; picture | |
 | `build_numbers.py why\|slots\|compare\|table\|trees <build.xml>` | A number's sources; what items add; your numbers; two trees | PoB only |

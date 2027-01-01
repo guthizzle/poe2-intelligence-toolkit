@@ -109,8 +109,12 @@ def whole(x: dict, told: list[tuple[str, float]] = (), mine: bool = True) -> lis
         for slot, raw in worn.items():
             if raw.strip():
                 out += parts(slot, raw, book, pob if slot.startswith("Weapon") else None, mine)
+    seen = set()
     for g in x["skills"]:
         main, *supports = [upgrades.gem_name({"gems": [m]}) for m in g["gems"]]
+        if (same := (main, *sorted(supports))) in seen:   # the same gem again, listed for another part of its damage (mini grenades)
+            continue
+        seen.add(same)
         out += [{"slot": main, "what": n, **priced(book.cost(upgrades.Step("support", main, n, name=n)))} for n in supports]
     for words, div in told:
         if not (hit := [r for r in out if words in f"{r['slot']}: {r['what']}".lower()]):

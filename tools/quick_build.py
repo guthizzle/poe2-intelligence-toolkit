@@ -97,7 +97,7 @@ ASCENDANCY = 8      # points
 NOT_A_BUFF = re.compile("Meta|Travel|Invocation|Conditional|Trigger", re.I)
 # Minutes each long step gets, for a search of eight; the short ones take 5 to 20 seconds each.
 FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))
-QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
+QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("gear", 0.6), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
 ROUND = (("gear", 1.3), ("new tree", 1.1), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("settings", 0))   # again and again while it helps
 PLANNED = 8
 RING = 1.5          # minutes to tune one of two worn rings before one of them is copied
@@ -523,15 +523,16 @@ class Work:
         return ["--extra-life", f"{mana_fix.EXTRA['life']:.0f}"] if mana_fix.EXTRA["life"] else []
 
     def gear(self, share: float) -> str:
-        self.geared = True
+        self.geared, was = True, self.plan
+        same = lambda said: "" if self.plan is not was else "; the gear stays" + (f", because no set it tried mends {m[1]}" if (m := re.search(r"STILL SHORT OF: (.+)", said)) else ", nothing tried was better")  # noqa: E731
         if self.from_worn:
             said = self.tool("gear_tune.py", "IN", "-o", "OUT", "--life", self.need["life"], "--rarity", self.need["rarity"], "--boss", self.boss, "--runes", "--bases",
                              *["--best-rolls"] * self.best_rolls, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
-            return re.search(r"(\d+ changes|Nothing better found)", said)[1]
+            return re.search(r"(\d+ changes|Nothing better found)", said)[1] + same(said)
         said = self.tool("gear_search.py", "IN", "-o", "OUT", "--life", self.need["life"], "--mana", self.mana, *["--no-corrupted"] * ("--corruptions" not in self.gear_words), "--boss", self.boss,
                          *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
         self.offers = [line for line in said.splitlines() if line.startswith(("CHOSEN LINES", "Each dropped copy"))]
-        return re.search(r"([\d,]+ tries)", said)[1]
+        return re.search(r"([\d,]+ tries)", said)[1] + same(said)
 
     def ring(self, other: dict) -> str:
         """Which of the two worn rings is copied. Each is tuned alone first: the copied ring has to give what the other one gave,

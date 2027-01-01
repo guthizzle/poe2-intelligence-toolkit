@@ -89,6 +89,7 @@ import aims  # noqa: E402
 import fight_average  # noqa: E402
 import tree_path as tp  # noqa: E402
 import tree_picture  # noqa: E402
+import build_stages  # noqa: E402
 import build_xml  # noqa: E402
 import builds  # noqa: E402
 import db  # noqa: E402
@@ -966,13 +967,19 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
     held, fixed = trees_of(path, order[:settled + 1]), ts.picks_in(path, order[:settled + 1])
     if settled == len(order) - 1:
         sys.exit(f"--keep \"tree: {order[-1]}\" leaves no stage to work on")
-    pivot = order.index(a.best_at) if a.best_at else len(order) - 1
+    if a.cut_from and (a.best_at or a.respec or a.respec_at or a.cut_from not in order or settled >= 0):
+        sys.exit(f"--cut-from takes one of the stages ({', '.join(order)}), and no --best-at, respec or --keep tree beside it")
+    pivot = order.index(a.cut_from or a.best_at) if a.cut_from or a.best_at else len(order) - 1
     if pivot <= settled:
         sys.exit(f"--best-at {a.best_at!r} is a stage that has to stay as it is")
     own = stage_settings(a, order)
     aim = {n: _no_trees(aims.of(o)) for n, o in own.items()}
-    points = [own[n].own_points or points[k] for k, n in enumerate(order)]
+    points = [own[n].own_points or points[k] or (build_stages.points(int(level_in(n))) if a.cut_from and k < pivot and level_in(n) else None) for k, n in enumerate(order)]
     bought = [n for n in order if "" in aims.of(own[n]).trees()]
+    if a.cut_from:
+        trees[a.cut_from] = trees_of(path, [a.cut_from])
+        bought = [*bought, a.cut_from]
+        print(f"{a.cut_from}: stays as it is, and the stages before it are cut from it")
     fixed = {**ts.picks_in(path, bought), **fixed}   # an attribute passive already bought keeps its attribute
     try:
         back, anew = levelling_tree.given_back([level_in(n) for n in order], levelling_tree.planned(a.respec or []), tp.load_tree())
@@ -983,7 +990,7 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
     fresh = {order[n] for n in anew} | ({a.respec_at} if a.respec_at else set())
     for name in order[:settled + 1]:
         print(f"{name}: stays as it is")
-    for name in [*reversed(order[settled + 1:pivot + 1]), *order[pivot + 1:]]:
+    for name in [*reversed(order[settled + 1:pivot + (not a.cut_from)]), *order[pivot + 1:]]:
         n = order.index(name)
         later = order[n + 1] if n < pivot else None
         before = trees[order[n - 1]] if n > pivot else frozenset()
@@ -1117,6 +1124,7 @@ def main() -> int:
     p.add_argument("--respec-at", metavar="LOADOUT", help="this stage may start from a whole new tree: the one full respec a campaign may have")
     p.add_argument("--respec", action="append", metavar="LEVEL[=PASSIVE,PASSIVE]", help="passives kept only until this level, by name or id; may repeat. A level alone lets that stage have any other tree")
     p.add_argument("--minutes", type=float, default=1, help="for each stage")
+    p.add_argument("--cut-from", metavar="LOADOUT", help="this stage is finished: its tree stays, and each stage before it is that tree less its weakest branches, with all the points its level gives (or --points)")
     p.add_argument("--best-at", metavar="LOADOUT", help="this stage gets the best tree, the ones before it a part of that and the ones after it more: "
                    "one in the middle of a campaign often serves all stages better than the last")
     p.add_argument("--points", metavar="N,N,...", help="passive points of every stage, first to last (default: as many as each spends now)")

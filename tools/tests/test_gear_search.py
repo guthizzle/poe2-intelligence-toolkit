@@ -291,6 +291,18 @@ class Budget(unittest.TestCase):
         s.take, s.best = take, total({})
         s.afford()
         self.assertEqual({k: x.raw for k, x in s.worn.items()}, {"Boots": "cheap", "Ring 1": "ring"})
+        # a magic flask nobody has priced made the set cost endless, so all gear went for it: 0.7M damage for 2.65 of 25 div (2027-01-01)
+        s.worn = {"Boots": dear, "Ring 1": ring, "Flask 1": gs.Worn("flask")}
+        points["flask"], money["flask"] = 1.0, None
+        s.afford()
+        self.assertEqual({k: x.raw for k, x in s.worn.items()}, {"Boots": "cheap", "Ring 1": "ring", "Flask 1": "flask"})
+        # the same for a piece it may change, when nothing it could be there has a price
+        points["odd"], money["odd"] = 2.0, None
+        s.open, s.worn = [*s.open, "Belt"], {"Boots": dear, "Ring 1": ring, "Belt": gs.Worn("odd")}
+        cheaper = s.cheaper
+        s.cheaper = lambda slot: [gs.Worn("odd")] if slot == "Belt" else cheaper(slot)
+        s.afford()
+        self.assertEqual({k: x.raw for k, x in s.worn.items()}, {"Boots": "cheap", "Ring 1": "ring", "Belt": "odd"})
 
     def test_a_copy_without_prices_keeps_the_set_and_says_so(self):
         """A set with 33% more damage went back to the worn one, for "0 of 1774 div" (2026-12-31)."""

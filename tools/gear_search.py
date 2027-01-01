@@ -430,6 +430,7 @@ class Search:
         self.need["fight"] = mana_fight.outlook(self.pob, self.w.info, SURE[a.mana], a.boss) if a.mana in SURE else None
         self.best, self.said, self.unpriced = score(self.now, self.need), [], set()
         self.offers: list[str] = []
+        self.no_price: set[str] = set()     # slots whose piece nobody has priced, whatever it is changed to
         self.worn: dict[str, Worn] = {}
         self.short: dict[str, list[dict]] = {}
         self.illegal: set[str] = set()  # slots that can't stay as they are
@@ -776,7 +777,7 @@ class Search:
             head, implicits, body = upgrades.split(raw)
             raw = upgrades.join([y for y in head if not y.startswith("Rune:")], [y for y in implicits if "{rune}" not in y and "}Allocates " not in y], body)
             got = upgrades.reckon(raw, tuple(self.pob.weapon_damage(raw)) if slot.startswith("Weapon") else ())
-            parts = [(got["divine"], f"a rare, {got['low']:.2g} to {got['high']:.2g}") if got else (None, "a rare nobody has priced")]
+            parts = [(got["divine"], f"a rare, {got['low']:.2g} to {got['high']:.2g}") if got else (None, f"a {'magic item' if 'Rarity: MAGIC' in raw else 'rare'} nobody has priced")]
         if wanted := self.corruption_copies(slot, self.text(x)):
             paid, said = parts[0]
             parts = [(paid and paid * wanted, f"{said}, times {wanted} copies until one has that corruption (misses count as worth nothing)")]
@@ -808,8 +809,8 @@ class Search:
         return copies, self.got[0]
 
     def cost(self, change: dict[str, Worn] | None = None) -> float:
-        """What the whole set costs with this change; infinite when a piece has no price."""
-        rows = [self.bill(s, x)[0] for s, x in {**self.worn, **(change or {})}.items()]
+        """What the whole set costs with this change, without the pieces nobody can price (no_price); infinite when another has none."""
+        rows = [self.bill(s, x)[0] for s, x in {**self.worn, **(change or {})}.items() if s not in self.no_price]
         return float("inf") if None in rows else sum(rows)
 
     def lower(self, slot: str, x: Worn) -> list[Worn]:
@@ -880,9 +881,11 @@ class Search:
         lent = {s: x for s, w in self.worn.items() if s in self.open and w.raw and w.raw.strip() != self.free.get(s, "").strip() and (x := self.start(s))}
         self.instead = {s: [y for ilvl in CHEAPER for y in self.rebuilt_at(s, x.but(anoint=""), ilvl)] for s, x in lent.items()}
         made = {s: x for s, x in self.worn.items() if s in self.open and not x.raw} | lent
+        self.no_price = {s for s, x in self.worn.items() if s not in self.open and s != self.copy and self.bill(s, x)[0] is None}
         while (now := self.cost()) > self.a.budget:
-            prices = {s: self.bill(s, x)[0] for s, x in self.worn.items()}
-            tried = [(slot, x) for slot, paid in prices.items() if paid != 0 and (slot in self.open or slot == self.copy) for x in self.cheaper(slot)]
+            prices = {s: self.bill(s, x)[0] for s, x in self.worn.items() if s not in self.no_price}
+            unknown = {s for s, paid in prices.items() if paid is None}
+            tried = [(slot, x) for slot, paid in prices.items() if (slot in unknown if unknown else paid != 0) and (slot in self.open or slot == self.copy) for x in self.cheaper(slot)]
             rows, seen = [], {}
             for score_, (slot, x) in sorted(zip(self.tries([{s: x} for s, x in tried]), tried), key=lambda r: -r[0]) if tried else ():
                 was = self.worn[slot]
@@ -892,6 +895,9 @@ class Search:
                     new, dear = self.bill(slot, x)[0], prices[slot]
                     if new is not None and (dear is None or new < dear):
                         rows.append((slot, x, None if dear is None else dear - new, score_))
+            if not rows and unknown:    # nothing it could wear there has a price: that piece is named in the bill, and the others don't pay for it (2027-01-01: all gear gone for a magic flask)
+                self.no_price |= unknown
+                continue
             if not rows:
                 break
             over = now - self.a.budget
@@ -988,6 +994,9 @@ class Search:
 
     def run(self) -> None:
         self.began = time.time()
+        for slot, x in self.worn.items():
+            if (slot not in self.open or self.stay.get(slot)) and slot != self.copy and (why := cannot_exist(x.raw, self.gear.turned)):
+                print(f"CAN'T EXIST as it is kept: {slot} has {'; '.join(why)}. Change it or free it first: the set is fitted round an item nobody can have", file=sys.stderr)
         for slot, skill in self.used.items():
             print(f"{slot} stays: the build uses the {skill} it grants", file=sys.stderr)
         self.tell("as it is")

@@ -146,9 +146,9 @@ class Parts(unittest.TestCase):
         with mock.patch.dict(qb.mana_fix.EXTRA, life=600.0), mock.patch.object(qb.build_check, "check", side_effect=lambda *_, **__: qb.mana_fix.EXTRA["life"]):
             self.assertEqual(qb.checked(Path("x"), "boss"), 0.0)
             self.assertEqual(qb.mana_fix.EXTRA["life"], 600.0)
-            w = SimpleNamespace(tool=mock.Mock(return_value="1 tries"), need={"life": 1, "rarity": 1}, mana="fight", boss="b", best_rolls=False, two_rings=False, from_worn=False,
+            w = SimpleNamespace(plan={}, tool=mock.Mock(return_value="1 tries\nSTILL SHORT OF: Spirit -55"), need={"life": 1, "rarity": 1}, mana="fight", boss="b", best_rolls=False, two_rings=False, from_worn=False,
                                 gear_words=["--corruptions", "all"], aims=aims.Aims(), minutes=1, life_words=lambda: qb.Work.life_words(None))
-            qb.Work.gear(w, 1)
+            self.assertIn("because no set it tried mends Spirit -55", qb.Work.gear(w, 1))
         said = w.tool.call_args[0]
         self.assertIn("--extra-life", said)
         self.assertNotIn("--no-corrupted", said)
