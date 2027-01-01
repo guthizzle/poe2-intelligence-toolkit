@@ -669,7 +669,7 @@ local function fight_part(o, ms, env)
 	local plain = average / (1 + c * (multi - 1))
 	local row = { name = effect.name:gsub(" %(<<.*>>%)", ""), id = effect.id, set = set.index or 1, part = set.statSet and set.statSet.label or "", skill_part = ms.skillPartName, plain = plain, crit_hit = plain * multi, crit = c * 100,
 		lo = mean > 0 and lo / mean or 1, hi = mean > 0 and hi / mean or 1, speed = num(by.Speed), hits_ps = num(by.HitSpeed or by.Speed) * num(by.DpsMultiplier or 1),
-		dot_dps = math.max(0, num(by.TotalDotDPS) - num(by.BleedDPS) - num(by.PoisonDPS) - num(by.IgniteDPS)), cooldown = num(by.Cooldown), stored = num(ms.skillData.storedUses), duration = num(by.Duration), projectiles = num(by.ProjectileCount), in_turn = thrown[ms] or 1, shotgun = shotgun,
+		dot_dps = math.max(0, num(by.TotalDotDPS) - num(by.BleedDPS) - num(by.PoisonDPS) - num(by.IgniteDPS)), cooldown = num(by.Cooldown), stored = num(ms.skillData.storedUses), duration = num(by.Duration), chains = num(by.ChainMax), pierces = num(by.PierceCount), projectiles = num(by.ProjectileCount), in_turn = thrown[ms] or 1, shotgun = shotgun,
 		triggered = (ms.skillTypes[SkillType.Triggered] or ms.triggeredBy ~= nil) and true or false, triggers_ps = num(by.SkillTriggerRate), minion = ms.minion and true or false,
 		held = ms.skillTypes[SkillType.Channel] and true or false, ailments = {},
 		mult = num(by.DpsMultiplier or 1), detonation = num(o.DetonationTime), limit = num(o.ActiveEarthquakeLimit) }

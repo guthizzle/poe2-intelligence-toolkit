@@ -57,6 +57,15 @@ class Skill:
     ring_far: float = 0.0            # and so many from the first blast
     ring_fuse: float = 0.0
     ring_share: float = 0.0          # of the first blast's damage
+    coat: float = 0.0                # metres around the target in which a use puts shards on everyone, which the next damage they take blows up
+    chains: float = 0.0              # jumps of a projectile to one nearby that it hasn't hit; a part of one is the chance of one more
+    chain_reach: float = 0.0
+    chain_share: float = 1.0         # of its damage after it chained
+    pierces: float = 0.0             # enemies behind the target it goes on through
+    pierce_share: float = 1.0        # of its damage after it pierced
+    shard_radius: float = 0.0
+    shard_hit: float = 0.0
+    shard_crit_hit: float = 0.0
 
 
 @dataclass(slots=True)
@@ -170,9 +179,18 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
 
     def hurt(m, damage, how):
         if m.alive:
+            shards = id(m) in coated
+            coated.discard(id(m))
             m.life -= damage
             if m.life <= 0:
                 die(m, how)
+            if shards:
+                shatter(m)
+
+    def shatter(m):
+        size = skill.shard_crit_hit if rng.random() < skill.crit else skill.shard_hit
+        for o in near(m.x, m.y, skill.shard_radius):
+            hurt(o, size * rng.uniform(skill.lo, skill.hi), "shards")
 
     def ahead(cx, cy, n=int(skill.lines)):
         """Who stands on one of n lines from you, each once however many lines cross under it."""
@@ -186,8 +204,29 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
         found = ahead(cx, cy, int(skill.lines) + (skill.lines % 1 > 0 and rng.random() < skill.lines % 1)) if skill.line else near(cx, cy, grown) if skill.radius else sorted(near(cx, cy, skill.reach), key=lambda o: math.hypot(o.x - cx, o.y - cy))[:skill.targets]
         if skill.splash and found and (skill.line or not skill.radius):
             found = [*found, *(o for o in {id(o): o for m in found for o in near(m.x, m.y, skill.splash)}.values() if o not in found)]
+        flies = (skill.chains or skill.pierces) and not skill.line and not skill.radius
         for m in found:
             blow(m)
+            if flies:
+                on(m, {id(o) for o in found})
+
+    def on(m, hit):
+        """A projectile goes on from the one it hit: through those behind it, then from one to the next."""
+        far = math.hypot(m.x - x, m.y - y) or 1.0
+        dx, dy, share = (m.x - x) / far, (m.y - y) / far, 1.0
+        behind = sorted((o for o in monsters if o.alive and id(o) not in hit and abs((o.x - x) * dy - (o.y - y) * dx) <= body and far < (o.x - x) * dx + (o.y - y) * dy <= skill.reach),
+                        key=lambda o: (o.x - x) * dx + (o.y - y) * dy)
+        for o in behind[:int(skill.pierces) + (rng.random() < skill.pierces % 1)]:
+            hit.add(id(o))
+            share, m = skill.pierce_share, o
+            blow(o, share)
+        for _ in range(int(skill.chains) + (rng.random() < skill.chains % 1)):
+            o = min((o for o in near(m.x, m.y, skill.chain_reach) if id(o) not in hit), key=lambda o: math.hypot(o.x - m.x, o.y - m.y), default=None)
+            if not o:
+                break
+            hit.add(id(o))
+            m = o
+            blow(o, share * skill.chain_share)
 
     def blow(m, share=1.0):
         for _ in range(int(skill.hits) + (rng.random() < skill.hits % 1)):
@@ -237,6 +276,7 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
             x, y = x + (to.x - x) * step / far, y + (to.y - y) * step / far
 
     struck_n = [0]                    # strikes of all uses
+    coated: set[int] = set()          # who has shards on
     flying: list[tuple] = []          # (when, x, y, a small one) of blasts still to come
     use = None                        # a use that goes from enemy to enemy: where it began, strikes done and left, kills
     set_up = False                    # what a use needs first is done
@@ -281,7 +321,7 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                 else:
                     if skill.line:
                         aim = max((m for m in open_ if math.hypot(m.x - x, m.y - y) <= skill.reach + body), key=lambda m: len(ahead(m.x, m.y)))
-                    elif catches := skill.radius or skill.splash:      # aim where the most are caught
+                    elif catches := skill.coat or skill.radius or skill.splash:      # aim where the most are caught
                         aim = max((m for m in open_ if math.hypot(m.x - x, m.y - y) <= skill.reach + body), key=lambda m: sum(math.hypot(m.x - o.x, m.y - o.y) <= catches + body for o in open_))
                     uses += 1
                     ready, set_up = t + skill.seconds, False
@@ -294,6 +334,10 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                         met[id(aim)] = met.get(id(aim), 0) + 1
                         for m in {id(m): m for m in (aim, *(near(aim.x, aim.y, skill.splash) if skill.splash else ()))}.values():
                             poison(m, 0.0, t + skill.poison_s, not skill.necrotic)
+                    elif skill.coat:
+                        x, y, struck = aim.x, aim.y, struck or id(aim) in coated
+                        blow(aim)
+                        coated |= {id(m) for m in near(aim.x, aim.y, skill.coat)}
                     else:
                         struck = True
                         strike(aim.x, aim.y)
