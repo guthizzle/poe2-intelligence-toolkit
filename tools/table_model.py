@@ -47,7 +47,7 @@ ALONE = {   # a table no key reaches or leaves -> why
     "craft_time": "how long the parts of any craft take", "craft_goal": "what the owner wants an hour or a craft to bring",
 }
 RECORDS_NO_KEY = {   # the same for the records database
-    "sale.price": "what was asked, in words", "listing_seen.price": "what was asked, in words", "verdict.verdict": "what was decided", "craft_review.verdict": "pass or fail", "last_read.verdict": "pass or fail", "note_link.row_id": "the id of the saved row it is part of",
+    "sale.price": "what was asked, in words", "listing_seen.price": "what was asked, in words", "verdict.verdict": "what was decided", "engine_piece.verdict": "in or out", "craft_review.verdict": "pass or fail", "last_read.verdict": "pass or fail", "note_link.row_id": "the id of the saved row it is part of",
     "pob_delta.build": "the file that was measured, often one made for the test", "blind_pick.job": "the question in words", "receipt.commit_id": "a commit of this repository",
     "job.commit_id": "a commit of this repository", "run.commit_id": "a commit of this repository", "build_receipt.fingerprint": "of the file's contents",
     "worn_look.target": "a craft target of tools/top_gear.py", "gear_target.finished": "the name of a trade search", "gear_target.start": "the name of a trade search", "listing_seen.search": "the search's own name", "old_id.old_id": "an id that no longer is one",

@@ -567,8 +567,8 @@ def others(skill: str) -> str:
     return "; ".join(f"{stat}: {', '.join(who)}" for stat, who in groups[:-1]) + ("; " if len(groups) > 1 else "") + f"{groups[-1][0]}: every {'other' if len(groups) > 1 else 'one'}"
 
 
-NEXT = ("write two or three of these as a concept in one line each: the stat, what refills it, what it pays. One of them is the best engine without a stat, unless nothing there hits hard. Put every big piece of one side on a draft together (try_out.py with all of them in ONE idea), raise the stat as far as "
-        "the gear slots allow, and only then hold the concepts against each other. A piece that loses alone on a draft says nothing: the stat is small there. What a class alone has comes first on that class's own tree. "
+NEXT = ("write two or three of these as a concept in one line each: the stat, what refills it, what it pays. One of them is the best engine without a stat, unless nothing there hits hard. Then measure, don't pick from this list by eye: engine_pieces.py <a draft of this class> puts the heart "
+        "of each engine on and tries every piece here on it, alone and together, and lists what Path of Building can't count: say of each of those in or out, with why. A piece or engine that loses on a rough draft proves nothing. What a class alone has comes first on that class's own tree. "
         "Not the best stat here, or none of them? Say why in one line: this reads words, not numbers.")
 
 

@@ -522,6 +522,7 @@ def paid(pob: Pob, plan: dict, m: dict, folder: str) -> dict:
         for i in gone:
             names = {str(i)} | (set() if tree_path.kind(nodes[i]) == "small" else {str(n.get("name", "")).lower() for n in (nodes[i], tree_path.view(nodes[i]))})
             x["passives"] = [p for p in x["passives"] if str(p).lower() not in names]
+            x.get("jewels", {}).pop(str(i), None)      # a jewel goes with its socket
             x["attributes"] = {k: [j for j in v if j != i] if isinstance(v, list) else v for k, v in x["attributes"].items()}
     plan["said"] = []     # what PoB leaves out of the larger tree is said again where it still holds
     m = measure(pob, plan, folder)

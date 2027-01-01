@@ -8,10 +8,10 @@ multiplies it, spreads it over a pack, or keeps you alive. Facts and numbers com
 ## 1. Find an engine
 
 **Start from `engine.py "<skill>"`**: what one use makes, what pays per one, which one stat to push, by class. A piece tried alone on
-a draft looks weak, as the stat is small there. So write two or three concepts (stat, refill, payoff), put all of one on a draft at once,
-push the stat in every slot, then compare them. Only then search. It reads words, so ask these yourself:
+a draft looks weak, as the stat is small there. Then `engine_pieces.py <draft>` measures each on a build made for it; `decide` then wants
+in or out of every piece. Turn no close engine down before both had a quick search. It reads words, so ask yourself:
 
-- **Who answers this event?** Hits on yourself, costs, dodge rolls, pickups, a freeze or stun are events too. `event_pairs.py`
+- **Who answers this event?** Hits on yourself, costs, dodge rolls, pickups, stuns are events too. `event_pairs.py`
 - **What if the downside is the fuel?** A cost, self-hit or drain can fill charges, Rage, Glory, flasks or recovery. Or cancel
   it: something you are immune to, or a penalty you already paid once, is free.
 - **What holds a strong bonus back?** A cooldown, chance, cap or requirement: find the piece that removes it, such as a chance pushed past 100%.

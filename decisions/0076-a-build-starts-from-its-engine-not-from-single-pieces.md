@@ -16,10 +16,21 @@ counted about nine times too low; and the class comparison then tuned a tree tha
 - **`tools/engine.py`** reads every line of the game's text and prints, for a skill: how many hits, explosions and so on one use makes, what triggers on them, and for each class the stat that feeds itself, with what raises it, gives
   it back, turns it into damage and into defence. `task.py start build` and a draft print its short form.
 - **Two or three concepts, each put on a draft whole**, are compared before any search (`governance/how-to-build.md`).
+- **`engine_pieces.py` measures every listed piece** on a build that already has the heart of the engine, with the stat as high as gear would bring it. Agents given only the list still passed good pieces by. What Path of
+  Building can't count is listed as not measured, each to be decided by hand, and engines within a few times of each other on a draft are called undecided.
+- **A search waits until every listed piece of the chosen engine is in or out, with a reason** (`engine_pieces.py decide`), since agents told to look at the list still left lines of it unmentioned. An engine the agent found itself goes in with `--with`.
 - **`fair_compare.py` refuses two classes** when one has an engine of its own with the skill and its build isn't made on it. `--engine "<why>"` says why it can't work.
 
 ## Consequences
 
 - It reads words. It orders leads and proves nothing, and skills whose engine is a state or a detonation get "no stat stands out".
-- Blind tests with fresh agents, pieces of the best known version found, old toolkit against new: the skill that started this 1 of 9 against 5 of 9, and the right class both times; a second skill 3 of 9 against 5 of 9, but the players'
-  trigger engine was still measured and turned down; a third skill, never looked at while tuning, 5 of 9 against 3 of 9 with the same engine and class. One or two runs each, so small differences say nothing.
+- Blind tests with fresh agents, idea stage only, pieces of the best known version found out of nine, one number a run:
+
+  | Skill | Before both tools | With `engine.py` | While `engine_pieces.py` was being made | As decided here |
+  |---|---|---|---|---|
+  | the one that started this | 1 | 4.5, 5 | 3, 8, 5 | 7 |
+  | a second, with a trigger engine | 3 | 3, 5, 8 | 8, 3 (it never ran the tool) | 8 |
+  | a third, never tuned on (list remade from the ladder) | not comparable | 6 | 9 | 6 |
+
+  Runs on one version differ by up to five pieces, so the counts alone don't prove a gain. What did change: on the last version all three runs gave a verdict with a reason on every listed piece (147 pieces), where earlier ones left
+  lines unmentioned. Some of those verdicts still turn down what the best known version wears, each with a reason a reader can check.

@@ -65,6 +65,7 @@ import whats_left  # noqa: E402
 import build_stages  # noqa: E402
 import builds  # noqa: E402
 import engine  # noqa: E402
+import engine_pieces  # noqa: E402
 import fight_average  # noqa: E402
 import fight_rows  # noqa: E402
 import gear_search  # noqa: E402
@@ -853,8 +854,9 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     print("\n".join(["", *engine.made(a.skill), *engine.table(a.skill, n=5), *own_engine(w.plan, a.skill)]))
     print("\n".join([*hidden, "", *beyond(a.out, w.title, w.skill)]))
     print(f"\nWrote {a.out}. The tree and gear still belong to another skill, so the number is no verdict on {a.skill}.\n"
-          f"Next, the engine: python tools/engine.py \"{a.skill}\". Write two or three concepts, put every piece of each on a copy of this draft as ONE idea, and hold those side by side with\n"
-          f"  python tools/try_out.py \"{a.out}\" --loadout \"{w.title}\" \"<idea>\" \"<idea>\" --best idea.xml\n"
+          f"Next, the engine: python tools/engine.py \"{a.skill}\". Then its pieces, measured on this draft with each engine whole (about a minute for each):\n"
+          f"  python tools/engine_pieces.py \"{a.out}\"   and -o idea.xml --engine \"<the one you choose>\"\n"
+          f"Your own pieces on top: python tools/try_out.py idea.xml --loadout \"{w.title}\" \"<idea>\" \"<idea>\" --best better.xml\n"
           f"and python tools/quick_build.py search idea.xml -o \"<build> - dev.xml\"")
     return 0
 
@@ -983,6 +985,10 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         other = one_ring(plan["loadouts"][0], stay)
     words = [*(("--corruptions", a.corruptions) if a.corruptions else ()), *["--legacies"] * bool(getattr(a, "legacies", False)), *(("--budget", a.budget, "--price-worn") if a.budget and not a.from_worn else ())]
     w = Work(folder, with_rewards(plan), a.minutes, want, a.boss, a.best_rolls, a.two_rings, a.from_worn, words)
+    if waits := engine_pieces.undecided(w.skill):
+        raise CantBuild(waits)
+    if not_yet := engine_pieces.untried(w.skill):
+        print(not_yet)
     w.need["life"] = a.life or least_life(level_in(w.title))
     print(f"Aims for {w.need['life']:,.0f} effective life" + ("" if a.life else ", the owner's minimum" if w.need["life"] != NEED["life"] else "") + ". --life says another." +
           (f" The owner's goal is {high:,.0f}: try --life {high:.0f} too and compare the damage." if not a.life and w.need["life"] != NEED["life"] and (high := builds.goal("effective life")) else ""))

@@ -196,6 +196,7 @@ SUITES = [
     ("one build check", "pob", "unittest", "tools/tests/test_build_check.py"),
     ("mechanics and supports", "pob", "unittest", "tools/tests/test_mechanic.py"),
     ("the engine of a skill", "pob", "unittest", "tools/tests/test_engine.py"),
+    ("the pieces of an engine", "pob", "unittest", "tools/tests/test_engine_pieces.py"),
     ("combinations by event", "pob", "unittest", "tools/tests/test_event_pairs.py"),
     ("ailments", "pob", "unittest", "tools/tests/test_ailments.py"),
     ("fight simulation on a build", "pob", "unittest", "tools/tests/test_fights_pob.py"),
