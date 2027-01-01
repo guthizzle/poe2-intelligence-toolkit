@@ -31,10 +31,10 @@ MANY = 12         # listings with the same +levels, for a price by asks alone
 WIDE = 2          # node runs at a time
 UNKNOWN = 0.57    # of the cheapest ask as strong, for a slot without own sales: the worse of the two slots there are sales of (one-handers, 2027-01-01)
 MELEE = "to Level of"
+ECHO = "Omen of Abyssal Echoes"   # the three lines of a reveal once more
 # Every step that changes the damage lines, all weighed on every item: [material, kind, the omen that keeps it to the prefixes].
 STEPS = [("Exalted Orb", "add", "Omen of Sinistral Exaltation"), ("Greater Exalted Orb", "add", "Omen of Sinistral Exaltation"), ("Perfect Exalted Orb", "add", "Omen of Sinistral Exaltation"),
-         ("Preserved Jawbone", "bone", "Omen of Sinistral Necromancy"), ("Ancient Jawbone", "bone", "Omen of Sinistral Necromancy"), ("Sanguine Iron", "forge", None), ("Sovereign Iron", "forge", None),
-         ("Chaos Orb", "chaos", "Omen of Whittling"), ("Greater Chaos Orb", "chaos", "Omen of Whittling"), ("Perfect Chaos Orb", "chaos", "Omen of Whittling")]
+         ("Preserved Jawbone", "bone", "Omen of Sinistral Necromancy"), ("Ancient Jawbone", "bone", "Omen of Sinistral Necromancy"), ("Sanguine Iron", "forge", None), ("Sovereign Iron", "forge", None)]
 
 
 def levels(lines: list[dict]) -> str:
@@ -104,7 +104,7 @@ def work_out(made: dict, r: dict, tries: int = 4000, **more) -> dict:
     curve: list[list[float]] = []
     for d, v in sorted(x for l in ends for x in l):
         curve.append([round(d), round(max(v, curve[-1][1] if curve else 0), 2)])
-    calc = {"steps": [{"use": u, "kind": k, "cost": round(cost[u], 5), "omen": o, "omenCost": round(cost[o], 5) if o else 0} for u, k, o in STEPS if u in cost and (not o or o in cost)], "curve": curve, "asks": asks(r), "under": round(share(r["pool"])[0], 3),
+    calc = {"steps": steps(), "curve": curve, "asks": asks(r), "under": round(share(r["pool"])[0], 3),
             "levels": levels(first["lines"]), "start": [[want.get(market.shape(x["text"]), x["text"]).replace("\n", " / "), int(x["side"] == "suffix"), int(bool(x["locked"]))] for x in first["lines"]], "first": begin}
     done = subprocess.run(["node", str(RUN)], input=json.dumps({"craft": made, "sim": str(craft_sim.exported(craft_sim.bases()[r["base"].lower()]["pool"])), "calc": calc, "tries": tries, **more}), capture_output=True, text=True, encoding="utf-8")
     if done.returncode:
@@ -148,7 +148,7 @@ def own_lines(x: dict, pool: str) -> list[dict]:
 
 def steps() -> list[dict]:
     cost = craft_sim.material_prices()["div"]
-    return [{"use": u, "kind": k, "cost": round(cost[u], 5), "omen": o, "omenCost": round(cost[o], 5) if o else 0} for u, k, o in STEPS if u in cost and (not o or o in cost)]
+    return [{"use": u, "kind": k, "cost": round(cost[u], 5), "omen": o, "omenCost": round(cost[o], 5) if o else 0, "echoCost": round(cost.get(ECHO, 0), 5) if k == "bone" else 0} for u, k, o in STEPS if u in cost and (not o or o in cost)]
 
 
 def scan(hours: float, kinds: list[str]) -> list[dict]:
