@@ -13,6 +13,11 @@
   owner-bar       what the owner asked of a finished build and it misses, by the build's own numbers (tools/builds.py bar)
   set-defence     defensive passives in one weapon set only: the other set's skills are used without them (the owner, 2026-12-30). Effective life with each set in hand
   gear-changes    a campaign that asks for a new belt, amulet or pair of gloves more than twice
+  spare-spirit    Spirit that nothing reserves, with room for another skill
+  shield-mana     Mind Over Matter while the mana it puts in front of life is a small part of life: a hit then also takes what the next use costs
+  late-payoff     a campaign tree whose points pay less than passives that a later stage takes anyway and that are in reach now: road first, payoff later
+  stage-gap       levels between two stages with nothing to hold: the next stage's main skill can't be used yet, and no loadout or note says what is
+  bought-twice    map stages that buy a piece which the next one replaces, so that money is spent twice
   stages          a skill with stages that PoB counts at fewer than its most, with nothing in the file to say how many
   slow-support    a support that makes the main skill usable less than half as often, such as Hourglass's cooldown
   fed-support     a support that takes Combo, Glory, Rage or Flask charges for every use, which PoB counts as always there
@@ -42,6 +47,7 @@ import ingame_build
 import make_build
 import obtainable
 import owned_better
+import pob_facts
 import fight_rows
 import respec_order
 import small_passives
@@ -235,6 +241,93 @@ def gear_changes(worn: list[tuple[str, int, dict]], out) -> None:
 ONE_SET, CHANGES = ("Gloves", "Belt", "Amulet"), 2        # slots the owner named, and how many pieces of one a run may take: our reading of "few"
 UPKEEP = re.compile(r"^(req_|mana_cost|life_cost)")      # what a support costs: a change here alone is no gain
 BETTER_ANOINT = math.log(1.10)                            # as much as 10% more damage: our choice, so that a near tie is no finding
+
+
+STANDING = {     # what holds for every build, so the maker settles it at every stage before anybody reads it: mended, or a reason in the reasons file (last_read.py pack)
+    "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint",
+    "costly-or-narrow", "planner-stale", "swap-key", "banner-set"}
+MOST_SKILLS = 9          # skill gems that fit in the skill panel
+AURA = 30                # the least Spirit that buys another skill: most persistent buffs ask 30
+SHIELD = 0.5             # mana under this share of life takes too little of a hit to be a shield: our choice
+LATE_PAY = 15.0          # percent of damage that moving points now would give before it is worth saying: our choice
+SOON = 8                 # points to such a passive, its way counted
+SHIELDS = re.compile(r"^Mind Over Matter$")
+
+
+def unsettled(findings: list[dict]) -> list[dict]:
+    """The findings that stop a first read: every open fault, and every open warning about a standing rule."""
+    def standing(f: dict) -> bool:
+        ident = f["id"].split("@")[0]
+        return ident in STANDING or ident.split(":")[0] in STANDING
+    return [f for f in findings if not f["reason"] and (f["level"] == "fail" or f["level"] == "warn" and standing(f))]
+
+
+def spare_spirit(name: str, view: dict, base: dict, out) -> None:
+    left, used = base["spirit_unreserved"], sum(1 for g in view["groups"] if g["enabled"] and not g.get("source") and any(x["enabled"] and not x["support"] for x in g["gems"]))
+    if left >= AURA and used < MOST_SKILLS:
+        out.add("spare-spirit", "warn", name, f"{left:.0f} Spirit is left over and {used} of {MOST_SKILLS} skills are in use: put in a persistent buff that fits, or say what was tried", "PoB result")
+
+
+def shield_mana(name: str, view: dict, base: dict, out) -> None:
+    keystone = next((n["name"] for n in view["nodes"] if SHIELDS.match(n["name"])), None)
+    if keystone and base["mana_unreserved"] < SHIELD * base["life"]:
+        out.add("shield-mana", "warn", name, f"{keystone} puts {base['mana_unreserved']:.0f} mana in front of {base['life']:.0f} life: it takes little of a hit, and that hit takes the mana of the next uses with it. "
+                "Take it at the stage whose gear brings the mana, or say what a hit leaves to go on with", "PoB result")
+
+
+def late_payoff(on: small_passives.OnBuild, later: set[int], name: str, out) -> None:
+    """later: every passive of the stages after this one. Only those are offered, so the trees still only add."""
+    offers = [fits for group in on.offers(SOON) if (fits := [s for s in group if s <= later])]
+    weak, better = on.weakest([[s for s in group if not any(SHIELDS.match(on.nodes[i].get("name") or "") for i in s)] for group in offers])
+    if not weak:
+        return
+    least, branch, end = weak[0]
+    free, gain, take = len(branch), 0.0, []
+    for worth, s in better:
+        if len(s) <= free and worth > max(least, 0) * 2:
+            free, gain = free - len(s), gain + len(s) * (worth - max(least, 0))
+            take.append(f"{on.big(s)} ({len(s)} points, {worth:.1f} each)")
+    if gain >= LATE_PAY:
+        out.add("late-payoff", "warn", name, f"the {len(branch)} points to {tree_path.view(on.nodes[end]).get('name', end)} give {least:.1f} each here, and a later stage takes passives in reach that give more now: {', '.join(take)}, "
+                f"about {gain:.0f}% more damage. Order the trees by what pays at each stage", "PoB result (tools/small_passives.py)", str(end))
+
+
+def first_level(skill: str) -> int:
+    """The character level at which a skill's gem can first be had: its tier is the lowest gem level it is made at (items/gem-sources). 0 when no table says."""
+    s, tier = pob_facts.skill(skill), int((obtainable.gem_index().get(skill.lower()) or {}).get("tier") or 0)
+    return next((int(r["needs"]) for r in (s["levels"] if s else ()) if r["level"] == max(tier, 1) and r["needs"] is not None), 0)
+
+
+def stage_gaps(stood: list[tuple[str, int, str]], notes: str, out) -> None:
+    """stood: (loadout, level, main skill) of every loadout. What a player holds between two of them, and before the first."""
+    stood = sorted(stood, key=lambda x: x[1])
+    if not stood or len(stood) < 2:
+        return
+    if 10 <= stood[0][1] <= 40 and not re.search(r"\blevel 1\b", notes, re.I):
+        out.add("stage-gap", "warn", None, f"the first stage is what level {stood[0][1]} looks like, and the PoB notes don't say what to hold and wear from level 1: say it level by level", "the file's notes", "start")
+    for (_, low, before), (name, high, skill) in zip(stood, stood[1:]):
+        at = first_level(skill)
+        if skill != before and low + GAP < at <= high:
+            out.add("stage-gap", "warn", name, f"it plays {skill}, which can be used from level {at} only, and the stage before is made for level {low}: levels {low + 1} to {at - 1} have no gear, gems or damage. "
+                    f"Make a loadout for level {at - 1}", "PoB skill data")
+
+
+def bought_twice(dressed: list[tuple[str, int, dict]], out) -> None:
+    """dressed: (loadout, level, PoB's view) of the loadouts for maps. What one of them buys and a later one replaces."""
+    dressed = sorted(dressed, key=lambda x: x[1])
+    swaps = []
+    for (one, low, was), (two, high, now) in zip(dressed, dressed[1:]):
+        if low == high:       # two versions of one stage
+            continue
+        a, b = ({i["slot"]: (i["name"], frozenset(re.sub(r"\^(?:x[0-9A-Fa-f]{6}|\d)", "", x) for x in i["lines"])) for i in v["items"] if not i["slot"].startswith(("Flask", "Charm"))} for v in (was, now))
+        if new := [f"{slot} ({b[slot][0].split(',')[0]})" for slot in sorted(a) if slot in b and a[slot] != b[slot]]:
+            swaps.append(f"{one} to {two}: {', '.join(new)}")
+    if swaps:
+        out.add("bought-twice", "warn", None, f"pieces bought for one map stage and replaced at the next. {'; '.join(swaps)}. Plan backwards from the last stage: buy its pieces once, in the order of what each gives for its price, and "
+                "let an early stage wear only what is cheap or stays. The reason says what the replaced ones cost together", "the file's items")
+
+
+GAP = 2                  # levels that a stage may end before the next one's skill
 
 
 def stages(name: str, use: dict, out) -> None:

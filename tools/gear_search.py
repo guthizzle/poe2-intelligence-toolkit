@@ -28,6 +28,9 @@ What nobody has priced is left out and named. Without --budget no rare is priced
 CAMPAIGN: --campaign searches what a character finds or a vendor sells: at most 4 modifiers on a rare (--max-mods), no higher than its own level,
 no anoint, no goal for rarity or chaos resistance, and uniques and runes under a twentieth of a divine. --slot-ilvl "Boots=35, Belt=20" caps a slot, in any search.
 
+CHOSEN LINES: no two copies of Heart of the Well, Prism of Belief, Megalomaniac or Pale Sovereign's Demand are alike. The search says what each would do
+with its best line, its best two and so on; --pick-lines 1 wears them with one named line, the copy a trade search can find.
+
 CORRUPTION: --corruptions worn tries the other enchantments on corrupted items, uniques too; --corruptions all also a first corruption on the rest.
 --legacies tries every Legacy on a Mageblood. Both show the item to look for: neither can be chosen in game, and neither has a price.
 
@@ -87,6 +90,7 @@ SURE = {"fight": 1, "careful": 0.5}   # how much of what a fight counts on of po
 KALANDRA, ENDGAME = "Kalandra's Touch", 90
 PLENTY = 1.3          # times the goal: effective life past this hardly counts
 RECOVERY = 0.75       # of the life the build got back a second: effective life says nothing of a build that bleeds itself dry
+FELT = 0.03           # of the score: what a jewel with chosen lines must add to be named
 WORTH = 0.003         # a smaller gain in score isn't worth a change
 UNIQUES_DEEP = 6      # uniques that get the rest of the gear fitted around them
 MARTIAL = {"Bow", "Crossbow", "Spear", "Warstaff", "Talisman", "One Hand Mace", "Two Hand Mace", "One Hand Sword", "Two Hand Sword", "One Hand Axe",
@@ -392,7 +396,7 @@ def prices_read_once():
 
 
 # --- the search ------------------------------------------------------------------
-LATER = {"corruptions": "", "lend": False, "legacies": False, "budget": None, "price_worn": False, "campaign": False, "slot_ilvl": "", "max_mods": 6}   # options that tools built on Search needn't know
+LATER = {"corruptions": "", "lend": False, "legacies": False, "budget": None, "price_worn": False, "campaign": False, "slot_ilvl": "", "max_mods": 6, "pick_lines": 0}   # options that tools built on Search needn't know
 TRIFLE = 0.05     # divines: what a campaign character can pay for a unique or a rune
 CHEAPER = (75, 60, 45)   # the item levels whose tiers a rare falls back to when the set costs too much
 PRICED = 4        # cheaper versions of one slot and kind (runes, fewer modifiers, lower tiers) that are priced at a time
@@ -425,6 +429,8 @@ class Search:
         self.need["recovery"] = max(0.0, RECOVERY * recovery(self.now))
         self.need["fight"] = mana_fight.outlook(self.pob, self.w.info, SURE[a.mana], a.boss) if a.mana in SURE else None
         self.best, self.said, self.unpriced = score(self.now, self.need), [], set()
+        self.offers: list[str] = []
+        self.no_price: set[str] = set()     # slots whose piece nobody has priced, whatever it is changed to
         self.worn: dict[str, Worn] = {}
         self.short: dict[str, list[dict]] = {}
         self.illegal: set[str] = set()  # slots that can't stay as they are
@@ -699,6 +705,50 @@ class Search:
                 if not any(self.aims.line_stays(slot, untagged(raw.strip().split("\n")[i])) for i in enchanted(raw)):
                     self.better([{slot: Worn(with_corruption(raw, c)) if x.raw else x.but(corruption=c)} for c in lines])
 
+    def pick_lines(self, name: str) -> tuple[str, list[tuple[str, str, dict]]] | None:
+        """(slot, [(the line added, jewel, PoB's numbers) with its best line, its best two, ...]) for a unique jewel whose lines differ from copy to copy, each line the one
+        that does most beside the gear as it is. It goes where it is worn, or in the place of the jewel that does least. None when no jewel may go."""
+        raw = self.pob.item_text(unique=name)["raw"]
+        if self.a.best_rolls:
+            raw = raw.replace("{range:0.5}", "{range:1}")
+        free = [s for s in self.open if s.startswith("Jewel ") and not self.stay.get(s) and not self.aims.base_stays(s)
+                and not any(n in self.text(self.worn[s]) for n in unique_copies.PICKED if n != name)]
+        if not free or self.aims.no("item", name):
+            return None
+        empty = self.tries([{s: Worn(unique_copies.with_lines(raw, []))} for s in free])
+        slot = next((s for s in free if name in self.text(self.worn[s])), free[empty.index(max(empty))])
+        places, picks, out = unique_copies.choices(raw), [], []
+        while places:
+            sets = [(k, line) for k, place in enumerate(places) for line in place if line not in picks and not self.aims.no("modifier", untagged(line), slot)]
+            got = self.tries([{slot: Worn(unique_copies.with_lines(raw, [*picks, line]))} for _, line in sets])
+            if not got or out and max(got) <= score(out[-1][2], self.need) + WORTH / 2:
+                break
+            at = got.index(max(got))
+            places.pop(sets[at][0])
+            picks.append(sets[at][1])
+            out.append((picks[-1], unique_copies.with_lines(raw, picks), self.got[at]))
+        return (slot, out) if out else None
+
+    def picked_jewels(self) -> None:
+        """Try those jewels. --pick-lines N wears the ones that gain with their best N lines; else `offers` says what they would do."""
+        self.offers = []
+        for name in unique_copies.PICKED:
+            try:
+                found = self.pick_lines(name)
+            except PobError:
+                continue
+            if not found:
+                continue
+            slot, rows = found
+            most = self.a.pick_lines
+            if most and score(rows[:most][-1][2], self.need) > self.best + WORTH:
+                self.take({slot: Worn(rows[:most][-1][1])})
+                continue
+            if not most and score(rows[-1][2], self.need) > self.best + FELT:
+                def says(line: str, _: str, m: dict) -> str:
+                    return f"{mana_fix.middle(untagged(line.replace(chr(10), ' / ')))}: {m['dps'] / max(self.now['dps'], 1) - 1:+.0%} damage, {m['ehp'] / max(self.now['ehp'], 1) - 1:+.0%} effective life"
+                self.offers.append(f"{name} in {slot}, its lines one by one: " + "; ".join(says(*r) for r in rows))
+
     def once_more(self) -> None:
         """Each rare from nothing again, now that the others are good: the first time round it was judged beside a weak set."""
         for slot in self.open:
@@ -719,13 +769,15 @@ class Search:
         if raw.startswith("Rarity: UNIQUE"):
             name = raw.split("\n")[1].strip()
             paid = obtainable.dearest(self.book, name, mine=not getattr(self.a, "not_owned", False), raw=raw)
+            if name in unique_copies.PICKED:    # the cheapest copy's price says nothing about one with a line you name
+                paid, name = None, f"{name} with the lines named above: search for one"
             parts = [(paid[0] if paid else None, name if paid or not legacies(raw) else f"{name}: {unique_copies.ask(raw)[1]}")]
         else:
             # runes and the anoint have a price of their own, and the same item with others needn't be priced again
             head, implicits, body = upgrades.split(raw)
             raw = upgrades.join([y for y in head if not y.startswith("Rune:")], [y for y in implicits if "{rune}" not in y and "}Allocates " not in y], body)
             got = upgrades.reckon(raw, tuple(self.pob.weapon_damage(raw)) if slot.startswith("Weapon") else ())
-            parts = [(got["divine"], f"a rare, {got['low']:.2g} to {got['high']:.2g}") if got else (None, "a rare nobody has priced")]
+            parts = [(got["divine"], f"a rare, {got['low']:.2g} to {got['high']:.2g}") if got else (None, f"a {'magic item' if 'Rarity: MAGIC' in raw else 'rare'} nobody has priced")]
         if wanted := self.corruption_copies(slot, self.text(x)):
             paid, said = parts[0]
             parts = [(paid and paid * wanted, f"{said}, times {wanted} copies until one has that corruption (misses count as worth nothing)")]
@@ -757,8 +809,8 @@ class Search:
         return copies, self.got[0]
 
     def cost(self, change: dict[str, Worn] | None = None) -> float:
-        """What the whole set costs with this change; infinite when a piece has no price."""
-        rows = [self.bill(s, x)[0] for s, x in {**self.worn, **(change or {})}.items()]
+        """What the whole set costs with this change, without the pieces nobody can price (no_price); infinite when another has none."""
+        rows = [self.bill(s, x)[0] for s, x in {**self.worn, **(change or {})}.items() if s not in self.no_price]
         return float("inf") if None in rows else sum(rows)
 
     def lower(self, slot: str, x: Worn) -> list[Worn]:
@@ -829,9 +881,11 @@ class Search:
         lent = {s: x for s, w in self.worn.items() if s in self.open and w.raw and w.raw.strip() != self.free.get(s, "").strip() and (x := self.start(s))}
         self.instead = {s: [y for ilvl in CHEAPER for y in self.rebuilt_at(s, x.but(anoint=""), ilvl)] for s, x in lent.items()}
         made = {s: x for s, x in self.worn.items() if s in self.open and not x.raw} | lent
+        self.no_price = {s for s, x in self.worn.items() if s not in self.open and s != self.copy and self.bill(s, x)[0] is None}
         while (now := self.cost()) > self.a.budget:
-            prices = {s: self.bill(s, x)[0] for s, x in self.worn.items()}
-            tried = [(slot, x) for slot, paid in prices.items() if paid != 0 and (slot in self.open or slot == self.copy) for x in self.cheaper(slot)]
+            prices = {s: self.bill(s, x)[0] for s, x in self.worn.items() if s not in self.no_price}
+            unknown = {s for s, paid in prices.items() if paid is None}
+            tried = [(slot, x) for slot, paid in prices.items() if (slot in unknown if unknown else paid != 0) and (slot in self.open or slot == self.copy) for x in self.cheaper(slot)]
             rows, seen = [], {}
             for score_, (slot, x) in sorted(zip(self.tries([{s: x} for s, x in tried]), tried), key=lambda r: -r[0]) if tried else ():
                 was = self.worn[slot]
@@ -841,6 +895,9 @@ class Search:
                     new, dear = self.bill(slot, x)[0], prices[slot]
                     if new is not None and (dear is None or new < dear):
                         rows.append((slot, x, None if dear is None else dear - new, score_))
+            if not rows and unknown:    # nothing it could wear there has a price: that piece is named in the bill, and the others don't pay for it (2027-01-01: all gear gone for a magic flask)
+                self.no_price |= unknown
+                continue
             if not rows:
                 break
             over = now - self.a.budget
@@ -937,6 +994,9 @@ class Search:
 
     def run(self) -> None:
         self.began = time.time()
+        for slot, x in self.worn.items():
+            if (slot not in self.open or self.stay.get(slot)) and slot != self.copy and (why := cannot_exist(x.raw, self.gear.turned)):
+                print(f"CAN'T EXIST as it is kept: {slot} has {'; '.join(why)}. Change it or free it first: the set is fitted round an item nobody can have", file=sys.stderr)
         for slot, skill in self.used.items():
             print(f"{slot} stays: the build uses the {skill} it grants", file=sys.stderr)
         self.tell("as it is")
@@ -972,10 +1032,15 @@ class Search:
             self.corrupt()
             self.tell("corruptions and Legacies")
         self.once_more()
+        if self.a.pick_lines:
+            self.picked_jewels()
+            self.tell("jewels with chosen lines")
         self.round()
         if self.a.budget is not None:
             self.tell("before the budget")
             self.to_budget()
+        if not (self.a.pick_lines or self.a.quick or self.a.campaign):
+            self.picked_jewels()
         self.tell("done" if not self.late else "out of time")
 
 
@@ -1028,6 +1093,7 @@ def main() -> int:
     ap.add_argument("--campaign", action="store_true", help="gear a character finds or a vendor sells while levelling")
     ap.add_argument("--budget", type=prices.money, help="divines for the whole set; what is worn now is free; or 'half a mirror', at its saved price")
     ap.add_argument("--price-worn", action="store_true", help="with --budget: what is worn now costs its price too, for a build nobody wears yet")
+    ap.add_argument("--pick-lines", type=int, default=0, metavar="N", help="wear Heart of the Well, Prism of Belief, Megalomaniac and Pale Sovereign's Demand with the N lines that do most here; without it the search only says what they would do")
     ap.add_argument("--corruptions", choices=("worn", "all"), default="", help="try corruption enchantments, uniques too: on items that are corrupted, or on all")
     ap.add_argument("--legacies", action="store_true", help="try the Legacies of a Mageblood")
     ap.add_argument("--rarity", type=int, help="default 100, with --campaign 0")
@@ -1101,6 +1167,11 @@ def main() -> int:
         print("STILL SHORT OF: " + ", ".join(short))
     if abs(made["dps"] - m["dps"]) > 0.005 * m["dps"]:
         print(f"WARNING: the written file shows {made['dps']:,.0f} Full DPS, not {m['dps']:,.0f}: something of this build can't be written as a plan (make_build.py --from says what)")
+    for line in s.offers:
+        print(f"CHOSEN LINES, not worn: {line}")
+    if s.offers:
+        print("Each dropped copy has lines of its own. One with a line you name can be searched for (trade_link.py \"<jewel>\" --mod \"<line>\"); every further line makes it far rarer, and no saved "
+              "price knows it. --pick-lines 1 (or 2, ..) wears them with so many of their best lines and fits the gear round them")
     if s.unpriced:
         print(s.unpriced)
     if a.budget is not None:

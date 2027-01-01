@@ -28,6 +28,8 @@ Usage:
                it is in the order and the level its point comes. A gear piece still waits until it can be worn.
   --ascended   the level by which all ascendancy points are had, for a run that gets boosted through the trials.
                Without it they are shown at levels 20, 36, 55 and 68, two at a time.
+  --wait       a passive or an item by name that comes no earlier than this level: --wait "65=Eldritch Battery". For one that
+               needs another piece of the build first. Other passives go before it, and what was worn stays on until then.
 
 Passives unlock 5 points ahead of the character, because the planner seems to read the level only when it loads (R-0359), and say at which level
 their own point comes. Gem levels are given as the character can use them, a charm shows once the belt has a slot for it, and a passive that moves between
@@ -53,6 +55,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_order_check  # noqa: E402
 import levelling_tree  # noqa: E402
+import obtainable  # noqa: E402
 import receipt  # noqa: E402
 import respec_order  # noqa: E402
 import build_stages  # noqa: E402
@@ -132,8 +135,9 @@ def outdated(plan: dict, finished: dict[str, dict]) -> tuple[str, list[str]]:
 class Road:
     """The order passives are taken in, from the start to the finished tree."""
 
-    def __init__(self, nodes: dict, cls: str, final: dict[str, dict]):
+    def __init__(self, nodes: dict, cls: str, final: dict[str, dict], wait: dict[str, int] | None = None):
         self.final = final
+        self.wait = {name.lower(): level for name, level in (wait or {}).items()}    # {passive's name: the level it may come at}
         self.nodes = nodes
         self.ids = {n["stringId"]: i for i, n in nodes.items() if isinstance(n, dict) and n.get("stringId")}
         unknown = [s for s in final if s not in self.ids]
@@ -168,11 +172,12 @@ class Road:
         return {j for j in tree_path._vals((self.nodes[i].get("unlockConstraint") or {}).get("nodes")) if self.nodes[j].get("stringId") in self.final}
 
     def shut(self) -> set[int]:
-        """Passives that can't be taken yet: one that opens them is missing, or is an ascendancy passive of a later level."""
+        """Passives that can't be taken yet: one that opens them is missing, or is an ascendancy passive of a later level, or it was told to wait."""
         far = self.steps_in_ascendancy()
         costs = sorted((i for i in far if not self.costless(self.nodes[i]["stringId"])), key=far.get)
         due = {i: points_at(ASCENDANCY[min(k, len(ASCENDANCY) - 1)]) for k, i in enumerate(costs)}
-        return {i for i in self.main - self.have if any(len(self.order) < due[j] if j in due else j in self.main and j not in self.have for j in self.openers(i))}
+        told = {i for i in self.main - self.have if len(self.order) < points_at(self.wait.get(str(self.nodes[i].get("name", "")).lower(), 1)) - 1}
+        return told | {i for i in self.main - self.have if any(len(self.order) < due[j] if j in due else j in self.main and j not in self.have for j in self.openers(i))}
 
     def reach(self, target: set[int]) -> None:
         """Take the rest of this tree, nearest notable or socket first."""
@@ -328,7 +333,8 @@ def stage_gems(exported: dict) -> list[dict]:
                 out.append({**entry, "label": label, "from": begins.get(entry["id"], 0),
                             "additional_text": "\n".join(x for x in (f"{by} gives this skill: no gem needed, only the supports", entry.get("additional_text")) if x)})
                 return
-            out.append({**entry, "label": label, **({"levels": known["levels"], "tier": known.get("tier") or 0} if known.get("levels") else {})})
+            spirit = re.match(r"\d+", str((obtainable.gem_index().get(str(known.get("name", "")).lower()) or {}).get("spirit_max") or ""))
+            out.append({**entry, "label": label, **({"spirit": int(spirit[0])} if spirit else {}), **({"levels": known["levels"], "tier": known.get("tier") or 0} if known.get("levels") else {})})
 
     groups = list(exported["groups"])   # in the same order as the plan's skills, with the groups that have nothing to show in between
     for s in exported["plan"]["skills"]:
@@ -378,6 +384,8 @@ def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: in
     for n, (start, gems) in enumerate(stages):
         end = stages[n + 1][0] - 1 if n + 1 < len(stages) else TOP
         carried = same_copies(out, gems, start)
+        dropped = [e for e in out if e.get("spirit") and e["level_interval"][1] == start - 1 and not any(e is x for x in carried.values())]
+        late = []      # the buffs of this stage that can't be used yet when it begins: (Spirit, level, name)
         for place, g in enumerate(gems):
             now, levels = carried.get(place), g.get("levels") or []
             begins = max(start, levels[g["tier"] - 1]) if 0 < g.get("tier", 0) <= len(levels) else start   # no gem of a tier exists below that gem level
@@ -385,11 +393,13 @@ def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: in
             text = grown(g.get("additional_text", ""), levels, begins)
             said = f"level {begins}: {text}" if start > 1 and re.match(r"Level \d", text) else text
             if now is None:
+                if g.get("spirit") and begins > start:
+                    late.append((g["spirit"], begins, gem_name(g["id"]).removeprefix("SkillGem")))
                 new = g["id"] not in known and start > 1
                 lo = max(1, begins - EARLY) if new and "from" not in g else begins
                 if lo > end:
                     continue
-                now = {"id": g["id"], "additional_text": f"Use from level {begins}." if new else "", "support_skills": [], "level_interval": [lo, end]}
+                now = {"id": g["id"], "additional_text": f"Use from level {begins}." if new else "", "support_skills": [], "level_interval": [lo, end], **({"spirit": g["spirit"]} if g.get("spirit") else {})}
                 known.add(g["id"])
                 out.append(now)
             else:
@@ -408,6 +418,13 @@ def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: in
                     opens = max(lo, lineage.get(gem_name(s["id"]).removeprefix("SupportGem"), 1))   # a lineage support can't be used below its own level
                     if opens <= end:
                         line.append({**s, "level_interval": [opens, end]})
+        for spirit, begins, name in sorted(late, reverse=True):    # an older buff that needs no more Spirit holds the place of each until then
+            if old := max((e for e in dropped if e["spirit"] <= spirit), key=lambda e: e["spirit"], default=None):
+                dropped = [e for e in dropped if e is not old]
+                for e in (old, *old.get("support_skills", [])):
+                    if e["level_interval"][1] == start - 1:
+                        e["level_interval"][1] = min(begins - 1, end)
+                old["additional_text"] = "\n".join(x for x in (old.get("additional_text"), f"Keep it until {re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', name)} can be used at level {begins}") if x)
     for e in out:
         if not e.get("support_skills"):
             e.pop("support_skills", None)
@@ -427,6 +444,28 @@ def jewels_in(items: dict[str, str]) -> dict[int, str]:
             what = lines[1] if lines[0] == "Rarity: UNIQUE" else lines[2] if lines[0] == "Rarity: RARE" else lines[1]
             out[int(slot[6:])] = f"Jewel: {what}. {', '.join(mods)}"
     return out
+
+
+def jewel_words(stages: list[tuple[int, str | None]]) -> str | None:
+    """A socket's jewels in turn, each with the level it comes at once another was worn there first. stages: (first level, its jewel), lowest first."""
+    turns: list[tuple[int, str]] = []
+    for start, jewel in stages:
+        if jewel and (not turns or turns[-1][1] != jewel):
+            turns.append((start, jewel))
+    return ". ".join(jewel if n == 0 else f"From level {start}: {jewel}" for n, (start, jewel) in enumerate(turns)) or None
+
+
+def told_to_wait(wait: dict[str, int], plans: list[dict], nodes: dict) -> list[str]:
+    """Hold these items back until their level, and name what is neither an item nor a passive of these stages."""
+    names = {n["stringId"]: str(n.get("name", "")).lower() for n in nodes.values() if isinstance(n, dict) and n.get("stringId")}
+    unknown = []
+    for name, level in wait.items():
+        items = [i for plan in plans for i in plan["inventory_slots"] if f"{{{name.lower()}\n" in i["additional_text"].lower() or f"{{{name.lower()}}}" in i["additional_text"].lower()]
+        for i in items:
+            i["needs"] = max(needs(i), level)
+        if not items and not any(names.get(p["id"]) == name.lower() for plan in plans for p in plan["passives"]):
+            unknown.append(name)
+    return unknown
 
 
 def needs(item: dict) -> int:
@@ -462,6 +501,24 @@ def merge_items(kept: list[dict], stages: list[tuple[int, list[dict]]], first: i
             worn = {k: v for k, v in item.items() if k not in ("needs", "rarity", "item_level", "level_said")} | {"level_interval": [lo, end]}
             out.append(worn)
     return with_slots(out, stages)
+
+
+def short_of_spirit(build: dict, stages: list[tuple[int, int]]) -> list[str]:
+    """Where a stage's buffs are on before its Spirit is: its gems and gear come at levels of their own. Counted from each gem's own Spirit and the lines on gear, beside what the
+    finished stage has left. stages: (first level, Spirit left at its end)."""
+    out = []
+    for n, (start, left) in enumerate(stages):
+        end = stages[n + 1][0] - 1 if n + 1 < len(stages) else TOP
+        on = lambda rows, level: [e for e in rows if window(e)[0] <= level <= window(e)[1]]  # noqa: E731
+        early = lambda e: int(m[1]) if (m := re.match(r"Use from level (\d+)", e.get("additional_text") or "")) else 0  # noqa: E731
+        used = lambda level: sum(e["spirit"] for e in on(build["skills"], level) if e.get("spirit") and early(e) <= level)  # noqa: E731
+        given = lambda level: sum(int(x) for e in on(build["inventory_slots"], level) for x in re.findall(r"\+(\d+) to Spirit", e.get("additional_text") or ""))  # noqa: E731
+        levels = sorted({start} | {x for e in (*build["skills"], *build["inventory_slots"]) for x in (window(e)[0], early(e)) if start <= x <= end})
+        short = [(level, lack) for level in levels if (lack := used(level) - used(end) + given(end) - given(level) - left) > 0]
+        if short:
+            out.append(f"from level {short[0][0]} about {short[0][1]:.0f} Spirit is missing" + (f", until level {after[0]}" if (after := [x for x in levels if x > short[-1][0]]) else "")
+                       + ": a piece that gives Spirit comes later than the buffs. Let the stage begin later, or hold a buff back")
+    return out
 
 
 def with_slots(out: list[dict], stages: list[tuple[int, list[dict]]]) -> list[dict]:
@@ -577,7 +634,7 @@ def moved(rows: list[tuple[str, dict, int, int]], stages: list[tuple[int, dict[s
 
 
 def over_time(parts: list[list], trees: dict[str, set[str]], passives: dict[str, dict[str, dict]], nodes: dict, cls: str,
-              kept: dict[str, dict], ascended: int) -> tuple[list[tuple[str, dict, int, int]], list[tuple]]:
+              kept: dict[str, dict], ascended: int, wait: dict[str, int] | None = None) -> tuple[list[tuple[str, dict, int, int]], list[tuple]]:
     """([(passive, its entry, first level, last level)], [(road, starts, stage)] for measuring each stage).
 
     Each part has a road of its own. What a respec keeps stays shown from the level it had, what it brings shows from the respec on."""
@@ -591,7 +648,7 @@ def over_time(parts: list[list], trees: dict[str, set[str]], passives: dict[str,
         last = n == len(parts) - 1
         begin, until = part[0][0], TOP if last else parts[n + 1][0][0] - 1
         here = passives[tree_of(part)]
-        road, starts, with_tree = Road(nodes, cls, here), {}, False
+        road, starts, with_tree = Road(nodes, cls, here, wait), {}, False
         for start, title, gear in part:
             with_tree = with_tree or not gear
             for s in trees[title] if not gear else () if with_tree else here:   # gear only before any tree: worn on the way to this one
@@ -658,7 +715,7 @@ def reason_for(why: dict[str, str], ident: str, loadout: str) -> str:
 
 def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict | None = None, description: str | None = None,
          add: str | None = None, picks: dict[int, str] | None = None, ascended: int = TOP,
-         respecs: dict[int, list[str] | None] | None = None, show_all_from: int = 0, character: str = "") -> tuple[dict, list[str]]:
+         respecs: dict[int, list[str] | None] | None = None, show_all_from: int = 0, character: str = "", wait: dict[str, int] | None = None) -> tuple[dict, list[str]]:
     """The planner file and what to tell. stages: (first level, loadout, gear only), any order. respecs: {level: passives given back then, None for any}.
     character: the saved one that begins with this file, so its first stage says what to give back and in which order to take the new passives.
     show_all_from: the level from which the whole finished build shows (0: passives AHEAD points before their own)."""
@@ -679,6 +736,9 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
         for _, title, _ in stages:
             pob.loadout(title)
             got[title] = {**pob.planner(title), "groups": pob.gem_groups(title), "jewels": jewels_in(pob.describe()["items"])}
+        unknown = told_to_wait(wait or {}, [g["plan"] for g in got.values()], tree_path.load_tree())
+        if unknown:
+            raise BadPlan(f"nothing in these stages is called {', '.join(unknown)}, so it can't wait")
         nodes = tree_path.load_tree()
         joined = {n["stringId"] for n in nodes.values() if isinstance(n, dict) and n.get("stringId")
                   and (tree_path._vals(n.get("connections")) or n.get("ascendancyName") or n.get("isFreeAllocate"))}
@@ -710,7 +770,7 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
         if lost:
             told.append("passives of the kept file that the finished tree lacks, left out: " + ", ".join(sorted(by_id.get(s, {}).get("name", s) for s in lost)))
         passives, roads = over_time(parts, trees, {t: {p["id"]: p for p in g["plan"]["passives"]} for t, g in got.items()}, nodes, cls,
-                                    {p["id"]: p for p in (keep or {}).get("passives", []) if p["id"] not in lost}, ascended)
+                                    {p["id"]: p for p in (keep or {}).get("passives", []) if p["id"] not in lost}, ascended, wait)
         sets = [(1, {p["id"]: p.get("weapon_set") or 0 for p in (keep or {}).get("passives", [])})] if keep else []
         sets += [(start, {p["id"]: p.get("weapon_set") or 0 for p in got[title]["plan"]["passives"]}) for start, title, gear in stages if not gear]
         passives, moves = moved(passives, sets, {s: x["name"] for s, x in by_id.items()})
@@ -756,13 +816,14 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
             if late and len(stages) > 1:
                 told.append(f"'{title}' starts at {start}, but {len(late)} of its items need up to level {max(map(needs, late))}: until then they are mixed with the "
                             "older set, which nothing here measures. Start it at that level unless the mix is fine")
-        wrong, why = [], receipt.reasons(dev)
+        wrong, why, left = [], receipt.reasons(dev), {}
         with tempfile.TemporaryDirectory() as tmp:
             on_the_road(dev, {title: tree_of(part) for part in parts for _, title, gear in part if gear}, stages[-1][1], picks or {}, Path(tmp) / dev.name)
             pob.load(Path(tmp) / dev.name)
         for road, starts, (start, title, gear_only) in roads:
             level = level_in(title) or start
             m, bad = measure(pob, road, starts, level, title)
+            left[title] = max(0.0, m.get("spirit_unreserved", 0.0))
             allowed = [b for b in bad if (e := re.match(r"(\w+) resistance", b)) and level < CAMPAIGN_DONE and reason_for(why, f"resistance:{e[1]}", title)]
             told.append(f"level {start} {title}{' (gear only)' if gear_only else ''}, on the planner's tree at {level}: {m['dps']:,.0f} DPS, {m['ehp']:,.0f} effective life, "
                         f"resistances {m['fire_res']:.0f}/{m['cold_res']:.0f}/{m['lightning_res']:.0f}, chaos {m['chaos_res']:.0f}" + (f": {', '.join(bad)}" if bad else ""))
@@ -786,7 +847,7 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
     def words_of(s: str, p: dict, lo: int, hi: int) -> dict:
         """The passive's text while it shows at these levels."""
         more = [] if s in still else [f"Your point for it comes at level {comes.get(s)}"] * (lo < comes.get(s, 0) <= hi) + [w for level, x, w in orders if x == s and level <= hi]
-        jewel = next((got[t]["jewels"].get(by_id[s]["id"]) for start, t, _ in reversed(stages) if start <= hi), None) if s in by_id else None
+        jewel = jewel_words([(start, got[t]["jewels"].get(by_id[s]["id"])) for start, t, _ in stages if start <= hi]) if s in by_id else None
         text = ". ".join(x for x in (texts.get(s) or p.get("additional_text"), jewel, *more) if x)
         return {"additional_text": text} if text else {}
     for g in got.values():       # a skill that a passive gives starts with the passive's point
@@ -795,6 +856,9 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
              "passives": [{**p, **words_of(s, p, lo, hi), "level_interval": [lo, hi]} for s, p, lo, hi in sorted(passives, key=lambda x: (x[2], x[0]))],
              "skills": merge_gems(kept.get("skills", []), [(s, stage_gems(got[t])) for s, t, _ in stages], first),
              "inventory_slots": merge_items(kept.get("inventory_slots", []), [(s, got[t]["plan"]["inventory_slots"]) for s, t, _ in stages], first)}
+    told += short_of_spirit(build, [(s, left[t]) for s, t, _ in stages])
+    for e in build["skills"]:
+        e.pop("spirit", None)
     _, loose, _ = build_order_check.check(build, cls)
     if cut := build_order_check.cut_off(build, cls):
         raise BadPlan("passives that nothing joins any more after a respec: " + ", ".join(f"{name} at level {level}" for level, name, _ in cut[:5]))
@@ -818,6 +882,7 @@ def main() -> int:
     ap.add_argument("--add")
     ap.add_argument("--show-all-from", type=int, default=0, metavar="LEVEL")
     ap.add_argument("--ascended", type=int, default=TOP, metavar="LEVEL")
+    ap.add_argument("--wait", action="append", default=[], metavar="LEVEL=NAME")
     a = ap.parse_args()
     name = a.name or base_name(a.dev)
     try:
@@ -836,13 +901,19 @@ def main() -> int:
             if not node.strip().isdigit() or word.strip().capitalize() not in ATTRIBUTES:
                 raise BadPlan(f"'{s}' is not ID=Strength, Dexterity or Intelligence")
             picks[int(node)] = word.strip().capitalize()
+        wait = {}
+        for s in a.wait:
+            level, _, what = s.partition("=")
+            if not what.strip() or not level.strip().isdigit():
+                raise BadPlan(f"'{s}' is not LEVEL=NAME")
+            wait[what.strip()] = int(level)
         if a.out.suffix != ".build":
             raise BadPlan("the output is a .build file")
         others = [p for p in rivals(a.out.parent, base_name(a.dev), a.out) if not a.keep or p.resolve() != a.keep.resolve()]
         if others:
             raise BadPlan("a build has one planner file. Move these out first: " + ", ".join(p.name for p in others))
         build, told = make(a.dev, stages, name, json.loads(a.keep.read_text(encoding="utf-8")) if a.keep else None, a.description, a.add, picks, a.ascended,
-                           levelling_tree.planned(a.respec), a.show_all_from, a.character)
+                           levelling_tree.planned(a.respec), a.show_all_from, a.character, wait)
     except (BadPlan, PobError, OSError, json.JSONDecodeError, levelling_tree.BadRespec) as e:
         print(f"not written: {e}", file=sys.stderr)
         return 1

@@ -6,8 +6,8 @@ domain: crafting
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0031, S-0238, S-0254, S-0255, S-0541, S-0571]
-updated: 2026-12-24
+sources: [S-0031, S-0238, S-0254, S-0255, S-0541, S-0571, S-0617]
+updated: 2027-01-01
 reviewed: pending
 ---
 
@@ -48,7 +48,7 @@ gear, uniques and gems, with no sample (`unverified`). Unique jewels: about 50% 
 | Crystallised Corruption | modifies a corrupted skill gem, may destroy it |
 | Core Destabiliser | modifies a soul core, may destroy it |
 | Ancient Infuser | modifies a tablet and corrupts it |
-| Vaal Armourer's / Blacksmith's / Arcanist's / Catalysing Infuser | quality up to 10% over the maximum, with a chance to corrupt |
+| Vaal Armourer's / Blacksmith's / Arcanist's / Catalysing Infuser | quality up to 10% over the maximum, with a chance to corrupt. Odds unpublished; one maker's belief, not counted (`unverified`): none at 20%, then 5% more for each point, so 30% is reached 1 in 15 times [S-0617] |
 
 Other sources of corrupted items: corrupted strongboxes, Trial of Chaos rewards, and the
 one-use corruption altar in Act 3 Jiquani's Sanctum (community text). [S-0031]

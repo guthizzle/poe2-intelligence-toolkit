@@ -64,6 +64,8 @@ import ledger  # noqa: E402
 import whats_left  # noqa: E402
 import build_stages  # noqa: E402
 import builds  # noqa: E402
+import engine  # noqa: E402
+import engine_pieces  # noqa: E402
 import fight_average  # noqa: E402
 import fight_rows  # noqa: E402
 import gear_search  # noqa: E402
@@ -95,7 +97,7 @@ ASCENDANCY = 8      # points
 NOT_A_BUFF = re.compile("Meta|Travel|Invocation|Conditional|Trigger", re.I)
 # Minutes each long step gets, for a search of eight; the short ones take 5 to 20 seconds each.
 FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))
-QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
+QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("gear", 0.6), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
 ROUND = (("gear", 1.3), ("new tree", 1.1), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("settings", 0))   # again and again while it helps
 PLANNED = 8
 RING = 1.5          # minutes to tune one of two worn rings before one of them is copied
@@ -232,7 +234,7 @@ class Work:
         self.folder, self.plan, self.minutes = folder, plan, minutes
         self.settled, self.extra = False, 0
         self.title, self.began, self.need = plan["loadouts"][0]["name"], time.time(), {**NEED, "aims": self.aims}
-        self.skill, self.notes = skill_of(plan["loadouts"][0]["skills"][0]), []
+        self.skill, self.notes, self.offers = skill_of(plan["loadouts"][0]["skills"][0]), [], []
         self._crew, self.geared = None, False
         self.now: dict = self.measure([plan])[0] or self.fail(plan)
         self.mana = "fight"
@@ -521,14 +523,16 @@ class Work:
         return ["--extra-life", f"{mana_fix.EXTRA['life']:.0f}"] if mana_fix.EXTRA["life"] else []
 
     def gear(self, share: float) -> str:
-        self.geared = True
+        self.geared, was = True, self.plan
+        same = lambda said: "" if self.plan is not was else "; the gear stays" + (f", because no set it tried mends {m[1]}" if (m := re.search(r"STILL SHORT OF: (.+)", said)) else ", nothing tried was better")  # noqa: E731
         if self.from_worn:
             said = self.tool("gear_tune.py", "IN", "-o", "OUT", "--life", self.need["life"], "--rarity", self.need["rarity"], "--boss", self.boss, "--runes", "--bases",
                              *["--best-rolls"] * self.best_rolls, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
-            return re.search(r"(\d+ changes|Nothing better found)", said)[1]
+            return re.search(r"(\d+ changes|Nothing better found)", said)[1] + same(said)
         said = self.tool("gear_search.py", "IN", "-o", "OUT", "--life", self.need["life"], "--mana", self.mana, *["--no-corrupted"] * ("--corruptions" not in self.gear_words), "--boss", self.boss,
                          *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
-        return re.search(r"([\d,]+ tries)", said)[1]
+        self.offers = [line for line in said.splitlines() if line.startswith(("CHOSEN LINES", "Each dropped copy"))]
+        return re.search(r"([\d,]+ tries)", said)[1] + same(said)
 
     def ring(self, other: dict) -> str:
         """Which of the two worn rings is copied. Each is tuned alone first: the copied ring has to give what the other one gave,
@@ -759,6 +763,14 @@ def two_weapons(w: Work) -> str:
             ". PoB counts the hits of both weapons by itself, so its count stays 1")
 
 
+def own_engine(plan: dict, skill: str) -> list[str]:
+    """What the class alone could do with this skill and the build doesn't (tools/engine.py)."""
+    x, nodes = plan["loadouts"][0], make_build.tree_data()["nodes"]
+    worn = " ".join([*x["items"].values(), *x["jewels"].values(), *(str((nodes.get(i) or nodes.get(str(i)) or {}).get("name")) for i in x["passives"])])
+    why = engine.missing(skill, plan.get("ascendancy") or "", worn)
+    return [f"ITS OWN ENGINE IS MISSING: {why}. A search doesn't find that by itself, and its pieces look weak one at a time. Put them all on at once (python tools/engine.py \"{skill}\" --class \"{plan['ascendancy']}\")."] if why else []
+
+
 def tricks(skill: str, ascendancy: str) -> list[str]:
     """The checked combinations task.py start couldn't show yet: the job named neither the skill nor the ascendancy it became."""
     told, asc = ledger.named_in((jobs.current() or {}).get("job", ""))
@@ -840,10 +852,12 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
         print("\n".join(f"- {s['new']}: {s['dps_pct']:+.0f}%" for s in d.waiting))
     if found := tricks(a.skill, w.plan["ascendancy"]):
         print(f"\nSaved tricks and pairings with {a.skill} or {w.plan['ascendancy']} (try them, trust none that isn't proven):\n" + "\n".join(f"- {textwrap.shorten(x, 420, placeholder=' ...')}" for x in found))
+    print("\n".join(["", *engine.made(a.skill), *engine.table(a.skill, n=5), *own_engine(w.plan, a.skill)]))
     print("\n".join([*hidden, "", *beyond(a.out, w.title, w.skill)]))
     print(f"\nWrote {a.out}. The tree and gear still belong to another skill, so the number is no verdict on {a.skill}.\n"
-          f"Next, what makes {a.skill} strong: python tools/skill_brief.py \"{a.skill}\", then your ideas side by side with\n"
-          f"  python tools/try_out.py \"{a.out}\" --loadout \"{w.title}\" \"<idea>\" \"<idea>\" --best idea.xml\n"
+          f"Next, the engine: python tools/engine.py \"{a.skill}\". Then its pieces, measured on this draft with each engine whole (about a minute for each):\n"
+          f"  python tools/engine_pieces.py \"{a.out}\"   and -o idea.xml --engine \"<the one you choose>\"\n"
+          f"Your own pieces on top: python tools/try_out.py idea.xml --loadout \"{w.title}\" \"<idea>\" \"<idea>\" --best better.xml\n"
           f"and python tools/quick_build.py search idea.xml -o \"<build> - dev.xml\"")
     return 0
 
@@ -972,6 +986,10 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         other = one_ring(plan["loadouts"][0], stay)
     words = [*(("--corruptions", a.corruptions) if a.corruptions else ()), *["--legacies"] * bool(getattr(a, "legacies", False)), *(("--budget", a.budget, "--price-worn") if a.budget and not a.from_worn else ())]
     w = Work(folder, with_rewards(plan), a.minutes, want, a.boss, a.best_rolls, a.two_rings, a.from_worn, words)
+    if waits := engine_pieces.undecided(w.skill):
+        raise CantBuild(waits)
+    if not_yet := engine_pieces.untried(w.skill):
+        print(not_yet)
     w.need["life"] = a.life or least_life(level_in(w.title))
     print(f"Aims for {w.need['life']:,.0f} effective life" + ("" if a.life else ", the owner's minimum" if w.need["life"] != NEED["life"] else "") + ". --life says another." +
           (f" The owner's goal is {high:,.0f}: try --life {high:.0f} too and compare the damage." if not a.life and w.need["life"] != NEED["life"] and (high := builds.goal("effective life")) else ""))
@@ -1039,7 +1057,8 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     metrics.quality(dps_against_start=round(w.now["dps"] / began_at, 3) if began_at else 0, check_failures=sum(f["level"] == "fail" for f in r["findings"]))
     print("\n".join(beyond(a.out, w.title, w.skill, a.boss)))
     print("\n".join([*want.told(first, w.now), ""]) if want.own_goal or want.holds else weaker(began_at, w.now["dps"]), end="")
-    for line in w.notes:
+    print("".join(f"{line}\n" for line in own_engine(w.plan, w.skill)), end="")
+    for line in [*w.notes, *w.offers]:
         print(line)
     if tried := getattr(w, "tried", []):
         print("Enablers with their payoffs (tools/packages.py):\n  " + "\n  ".join(tried))

@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import build_check  # noqa: E402
 import builds  # noqa: E402
 import last_read as lr  # noqa: E402
 import message_check as mc  # noqa: E402
@@ -117,6 +118,10 @@ class Reader(Case):
         self.file.write_text("<PathOfBuilding2/>", encoding="utf-8")
         self.note.write_text(READER, encoding="utf-8")
         self.rule("calm")
+        self.open = []
+        for p in (mock.patch.object(build_check, "unsettled", lambda file: self.open), mock.patch.object(mc, "names", lambda: {"loud teapot": "Loud Teapot", "teapot": "Teapot", "mud and clay": "Mud and Clay"})):
+            p.start()
+            self.addCleanup(p.stop)
         for name, stands in (("build_text", lambda file, only: "what PoB shows"), ("pictures", lambda file, only, folder: [])):
             p = mock.patch.object(lr, name, stands)
             p.start()
@@ -151,13 +156,43 @@ class Reader(Case):
 
     def test_what_comes_back_needs_its_cause_mended(self):
         self.save(self.pack(), "a", "fail", "tree, detours-must-pay: a long arm | the top | design | measure arms", "reply, odd: too long")
-        second = self.pack()       # once is a fault, not yet a pattern
+        second = self.pack("--cause", "tree=the arm was cut", "--cause", "reply=half as long")       # once is a fault, not yet a pattern
         self.assertIn("CAME BACK: tree (also in LR-", self.save(second, "b", "fail", "tree, odd: another long arm", "gear, odd: a made-up ring"))
         self.assertIn('--cause tree=', self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
-        third = self.pack("--cause", "tree=every arm is now measured against the nearest other one")
+        third = self.pack("--cause", "tree=every arm is now measured against the nearest other one", "--cause", "gear=every ring was looked up")
         self.assertNotIn("CAME BACK", self.save(third, "c", "fail", "price, request: no total"))
         self.assertIn("every arm is now measured", self.call(lr, "show", third))
-        self.assertTrue(self.pack())       # the newest read named something new
+        self.assertTrue(self.pack("--cause", "price=each has its total"))       # the newest read named something new
+
+    def test_nobody_reads_a_build_before_the_standing_rules_are_met(self):
+        self.open = [{"id": f"points:ascendancy@{n}", "level": "warn", "loadout": n, "what": "spends 2 of 8"} for n in ("one", "two", "three")]
+        said = self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note)
+        self.assertIn("points, 3 times:\n    one: spends 2 of 8\n    two: spends 2 of 8\n    and three", said)
+        self.assertIn("rebuild once", said)
+        self.assertTrue(self.pack(kind="craft", subject="a stick"))
+        self.assertTrue(self.call(lr, "pack", "interim", "level as the teapot class", "--show", self.file, "--asked", "which class?", "--message", self.note))
+
+    def test_what_was_asked_by_name_gets_an_answer(self):
+        args = ("pack", "build", self.file, "--asked", "does a Loud teapots idea work, and mud & clay?", "--message", self.note)
+        said = self.fails(*args)
+        self.assertIn("names Loud Teapot,", said, "the shorter name inside it isn't asked for by itself")
+        self.assertIn("LR-", self.call(lr, *args, "--fine", "unanswered=a joke"))
+        self.file.write_text("<PathOfBuilding2><Notes>The loud teapot is left out: it costs 20% damage.</Notes></PathOfBuilding2>", encoding="utf-8")
+        self.assertIn("LR-", self.call(lr, *args))
+
+    def test_the_reader_gets_the_in_game_file_too(self):
+        beside = self.dir / "made up.build"
+        beside.write_text("{}", encoding="utf-8")
+        self.assertIn("they also get made up.build", self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
+        self.assertTrue(self.pack("--show", beside))
+
+    def test_every_fault_is_mended_as_a_kind_before_the_next_reader(self):
+        number = self.pack()
+        self.assertIn("ONE rebuild", self.save(number, "a", "fail", "tree, odd: a long arm", "gear, odd: a made-up ring"))
+        self.assertIn('--cause gear="', self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
+        self.call(lr, "answer", number, 2, "--why", "the ring is a real one, and it is listed")
+        self.assertNotIn("--cause gear=", self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
+        self.assertTrue(self.pack("--cause", "tree=every arm of every stage was cut"))
 
     def test_slips_alone_are_a_pass(self):
         number = self.pack()

@@ -58,7 +58,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `find.py`: searches the library, tests, past builds and decisions
 - `ledger.py`: your verdicts, tried combinations (`tricks "Cyclone Invoker"`: those that fit a build, also from videos) and known Path of Building mistakes
 - `owner_rules.py`: the rules you gave, in your own words, with the date, what they are for and what checks them
-- `last_read.py`: one fresh reader looks at a finished build or craft the way you will see it: the big things first, then causes, small slips last; it says when a fault keeps coming back
+- `last_read.py`: one fresh reader looks at a finished build or craft the way you will see it: the big things first, then causes, small slips last; it says when a fault keeps coming back. It waits until the rules that hold for every build are met at every stage, and every thing you named has an answer
 - `fair_compare.py`: two builds, or one skill on two classes, side by side; it refuses the pair when one had more gear, jewels, points or searching than the other
 - `effort_review.py`: for as long as the build process is being mended, a fresh reader weighs the time a finished build took against what it gained, and says what to keep, speed up, change or drop
 - `message_check.py`: checks the words of a reply: pictures for tree advice, no act names, whole prices, no words of our own checks
@@ -76,6 +76,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `skill_brief.py`: one page of facts about a skill, with the states its tags lead to
 - `skill_test.py`: a two-minute look at how strong a skill could be, its best enabler included, at endgame or at any level
 - `mechanic.py`: everything in the game that gives, uses or scales a mechanic
+- `engine.py`: what a skill makes a lot of, what pays for that, and which one stat to push to extremes on each class
+- `engine_pieces.py`: tries every piece of such an engine on a build, alone and together, and says which pieces Path of Building can't count
 - `event_pairs.py`: what makes something happen often, beside what goes off each time it happens
 - `ingame_build.py`: the in-game planner file, also with the whole finished build shown from a level you name
 - `shopping_list.py`: trade links for every item in a build

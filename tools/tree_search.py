@@ -435,6 +435,7 @@ class Search:
         # What the skills would cost a second in life if a passive took all mana away.
         self.bleeds = self.base["mana_cost_ps"] or self.pressed or 0.0
         self.inside = inside is not None
+        self.bigger = tp.connected(self.graph, self.start, set(self.graph)) - {self.start} if self.inside else set()     # the later stage's tree, as far as this one may have it
         self.anchor = self._joined(self.keep) if from_nothing else self._joined(self.first - self.wrong | lacking) if self.wrong or lacking else self.first
         self.bare = self._joined(self.keep)
         self.own = self.closed(self.first) if from_nothing and inside is None and not self.wrong and self.keep | lacking <= self.first else None
@@ -1197,6 +1198,13 @@ class Search:
         if len(self.first) <= self.points and self.anchor is self.first:
             best = max((best, self.closed(self.first)), key=self._scored)
         top = self._scored(best)
+        if self.inside and len(self.bigger) > self.points:    # the later tree less its weakest branches: adding up from nothing stopped at 84 of 113 points (2027-01-01)
+            peeled = self.shrink(self.bigger, len(self.bigger) - self.points)
+            if self._whole(peeled) and (got := self._scored(peeled)) > top:
+                self.say(f"{time.time() - began:5.1f} s, the later tree less its weakest branches: {top:+.1f} to {got:+.1f}")
+                best, top = peeled, got
+        elif self.inside and self._whole(self.bigger):
+            best, top = max((best, top), (self.bigger, self._scored(self.bigger)), key=lambda x: x[1])
 
         def better(trial: set[int], what: str) -> bool:
             nonlocal best, top
@@ -1314,8 +1322,10 @@ class Search:
         spent = len(best)
         best = self.without_idle(best)
         metrics.count(idle_given_back=spent - len(best))
-        begun = self.onward(best)
-        best = best | begun
+        begun: set[int] = set()
+        while more := self.onward(best):
+            begun |= more
+            best = best | more
         top = self._scored(best)
         m = self.measure([best])[0]
         metrics.quality(score=round(top, 2), stopped_on_time=int(stopped == "time"))

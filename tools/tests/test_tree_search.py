@@ -23,6 +23,7 @@ sys.path.insert(0, str(HERE.parent))
 import tree_path as tp  # noqa: E402
 import tree_rough  # noqa: E402
 import aims  # noqa: E402
+import make_build  # noqa: E402
 import tree_search as ts  # noqa: E402
 import tree_weights as tw  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
@@ -634,6 +635,26 @@ class OnPob(unittest.TestCase):
         self.assertEqual(self.build.read_text(encoding="utf-8"), MADE_UP)
         for skill in got["skills"]:
             self.assertEqual(skill["swaps"], sorted(skill["swaps"], key=lambda x: -x["score"]))
+
+    def test_earlier_stages_are_cut_from_a_finished_tree(self):
+        # from nothing a stage stopped at 84 of its 113 points, and --keep tree of the last stage refused to work at all (2027-01-01)
+        out, full, most = Path(self.dir.name) / "cut.xml", Path(self.dir.name) / "full.xml", 12
+        nodes, cls = make_build.tree_data()["nodes"], self.workers.info["context"]["class"]
+        main, start, _, _ = make_build.graphs(nodes, cls, None)
+        near, todo = {start}, [start]
+        while len(near) < 40:
+            todo += (new := sorted(j for j in main[todo.pop(0)] - near if not nodes[j].get("classesStart")))
+            near |= set(new)
+        ts.write(self.build, full, LATE, near - {start}, set(), {})
+        whole = spec(full, LATE)
+        with contextlib.redirect_stdout(io.StringIO()) as said, mock.patch.object(sys, "argv", ["tree_weights.py", "stages", str(full), "--cut-from", LATE, "--points", f"{most},0", "--minutes", "0.02",
+                                                                                              "--free-res", "--write", str(out), "--no-picture"]):
+            tw.main()
+        self.assertEqual(spec(out, LATE), whole)
+        self.assertGreater(len(whole), 30)
+        early = spec(out, EARLY)
+        self.assertIn(f"{EARLY}: {most} of {most} points", said.getvalue())
+        self.assertTrue(early <= whole, early - whole)
 
     def test_supports_that_wait_for_a_state_are_listed_apart(self):
         # Armour Implosion ranked first at +195% on a build that breaks no armour (2027-01-01)

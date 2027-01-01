@@ -15,9 +15,12 @@
   python tools/last_read.py brief <build|craft|page|library>     what EVERY reviewer of such a thing gets first, whoever asks them: the big things before the small ones
   python tools/last_read.py show [<id>]
 
+pack waits until the standing rules are met: every open fault and every open warning of a standing rule (review_checks.STANDING) is mended or has its reason, the in-game file beside the build is shown, and the reply
+or the notes answer everything the request names. Two minutes of a tool, not a reader's round.
 Do it last: after build_check.py passes and the other reviewers are done, with the reply exactly as it will be sent, without its receipt line.
 The reader is a new agent each time, never a reviewer or the maker, and gets the printed prompt and nothing else: no reasons, no findings, no earlier objections.
-A fail means: mend the cause, pack again, new reader. What one reader after another names has a cause that wasn't mended: pack then wants --cause "<topic>=<what you changed for the whole kind>".
+A fail means: for each objection, look for its whole kind in every stage, in the reply, the notes and the in-game file, and mend all of it; then ONE rebuild, one check, pack again, new reader.
+pack wants --cause "<topic>=<what you changed for the whole kind, and where else it was>" for everything the last reader named. What one reader after another names has a cause that wasn't mended.
 Slips alone are a pass: mend those in the reply, without another reader. `task.py finish build|craft` wants a read that passed on these very files, and the receipt names it.
 Not for the owner (a test build)? finish ... --skip last-read="<why>", and the receipt says so. PoB for .xml files: tools/pob_headless.py setup.
 """
@@ -27,11 +30,13 @@ import argparse
 import re
 import shutil
 import sys
+import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ingame_build  # noqa: E402
 import message_check  # noqa: E402
 import owner_rules  # noqa: E402
 import paths  # noqa: E402
@@ -201,6 +206,15 @@ def again(past: list[dict]) -> dict[str, list[str]]:
     return came_back(said[-1][1], said[:-1]) if said else {}
 
 
+def named(subject: str, job_id: str | None) -> list[str]:
+    """What the newest read of this work named, when it failed: all that wasn't kept with a reason."""
+    done = [r for r in reads() if r.get("verdict") and (r["subject"] == subject or job_id and r.get("job_id") == job_id)]
+    if not done or done[-1]["verdict"] == "pass":
+        return []
+    kept = {x["then"] for x in done[-1].get("answered") or []}
+    return sorted(set().union(*(about(o["then"]) for n, o in enumerate(done[-1]["objections"], 1) if str(n) not in kept)))
+
+
 # --- commands ------------------------------------------------------------------------
 def reasoned(texts: list[str]) -> dict[str, str]:
     out = {}
@@ -250,6 +264,12 @@ def cmd_pack(a) -> int:
     fine = reasoned(a.fine)
     if bad := [x for x in message_check.judge(message, OF.get(a.kind, a.kind), [f.name for f in shown]) if x[0] not in fine]:
         raise SystemExit("Not packed. Change the reply first:\n  " + "\n  ".join(f"{name}: {what}" for name, what in bad) + '\nOr, when it is right as it is: --fine <check>="<why>"')
+    notes = "\n".join(ET.parse(f).getroot().findtext("Notes") or "" for f in shown if f.suffix.lower() == ".xml")
+    if "unanswered" not in fine and (silent := message_check.unanswered(asked, message, notes)):
+        raise SystemExit(f"Not packed: the request names {', '.join(silent)}, and neither the reply nor the notes say a word about it. Say for each whether it is in, what it would replace, and what it changes in damage and "
+                         "effective life.\nNot meant as an item? --fine unanswered=\"<why>\"")
+    if a.kind == "build" and (beside := [f.name for f in ingame_build.rivals(shown[0].parent, ingame_build.base_name(shown[0])) if f.name not in {x.name for x in shown}]):
+        raise SystemExit(f"Not packed: they also get {', '.join(beside)}. --show it, or the reader judges half of what they get")
     job = jobs.current() or {}
     subject = Path(a.subject).name if a.kind == "build" else a.subject
     mended = reasoned(a.cause)
@@ -257,6 +277,13 @@ def cmd_pack(a) -> int:
         raise SystemExit("Not packed: one reader after another faults the same part, so the cause is likely still there and another reader would only name it again.\n  "
                          + "\n  ".join(f"{t}: also in {', '.join(ids)}" for t, ids in back.items())
                          + "\nMend the cause: the idea, the search, the plan or the design, not the example. Then: " + " ".join(f'--cause {t}="<what you changed for the whole kind, why it has to stay, or why it is another fault>"' for t in back))
+    if new := [t for t in named(subject, job.get("id")) if t not in mended]:
+        raise SystemExit(f"Not packed: the last reader named {', '.join(new)}. Where else is that kind of fault: in the other stages, the reply, the notes, the in-game file? Mend all of it, rebuild once, then say what you did: "
+                         + " ".join(f'--cause {t}="<what you changed for the whole kind, and where else it was>"' for t in new))
+    if a.kind == "build":
+        import build_check
+        if open_ := build_check.unsettled(shown[0]):
+            raise SystemExit(f"Not packed: {len(open_)} things a reader would only name again. Mend each kind at every stage at once, or give its reason in {receipt.reasons_file(shown[0]).name}; then rebuild once:\n{build_check.told(open_)}")
     import builds
     of = {builds.find(a.build)["id"]} if a.build else {b for f in shown if (b := builds.of(f))} or owner_rules.named(f"{a.subject} {asked}")
     rules = [r for r in owner_rules.applying(OF.get(a.kind, a.kind), of) if r["id"] not in a.without]
@@ -293,7 +320,7 @@ def cmd_save(a) -> int:
         raise SystemExit("a pass has no objections, and a fail says at least one: --objection \"<rule or request>: <what>\"")
     rows = [{"name": what.strip() or rule, "then": rule.strip() if what else "request"} for rule, _, what in (o.partition(":") for o in a.objection)]
     records.save("last-reads", {**r, "at": now(), "reader": a.reader, "verdict": a.verdict, "read_at": now(), "objections": rows, "slips": [{"name": a.slips, "then": None}] if a.slips else []})
-    print(f"{a.id}: {a.verdict}." + ("" if a.verdict == "pass" else " Fix what they object to and pack it again for a new reader. To keep one all the same: last_read.py answer " + a.id + " <n> --why \"...\""))
+    print(f"{a.id}: {a.verdict}." + ("" if a.verdict == "pass" else " For each objection, find its whole kind in every stage, the reply, the notes and the in-game file, and mend all of it. Then ONE rebuild, one check, and pack it again for a new reader. To keep one all the same: last_read.py answer " + a.id + " <n> --why \"...\""))
     if a.slips:
         print("Slips, mend them in the reply. No new reader for these.")
     if back := again(rounds(r["subject"], r.get("job_id"))) if rows else {}:

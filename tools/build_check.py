@@ -116,11 +116,15 @@ Exit code: 0 passes, 1 has unexcused fails, 2 could not be checked.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import itertools
 import json
 import math
 import os
+import pickle
 import re
 import sys
+import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -178,7 +182,7 @@ FELT = 0.01          # a ticked setting counts when DPS or effective life moves 
 BIG = 0.20           # and is called out when DPS leans on it by more than this
 
 SETUP = re.compile(r"^(enemy(?!Multiplier)|misc_|skill_number|resistancePenalty|Disable|ignore|presetBoss|repeatMode|resourceGain|customMods)", re.I)
-UP_TO_YOU = {"conditionMoving", "conditionStationary", "conditionSprinting", "multiplierNearbyEnemies",
+UP_TO_YOU = {"conditionMoving", "conditionStationary", "conditionSprinting", "conditionEnemyIsolated", "multiplierNearbyEnemies",
              "multiplierNearbyRareOrUniqueEnemies", "conditionHitRecently", "conditionAttackedRecently",
              "conditionCastSpellRecently", "conditionUsedSkillRecently", "conditionBeenHitRecently"}
 GAINS = r"\b(gain|grant|generat|remnant)(?:(?!\b(?:when|if|per|for each)\b|consum)[^.\n])*?"   # not "Recover Mana when you consume a ..."
@@ -478,6 +482,9 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
                                   for o in options), "tree data", str(i))
     flasks = tree_path.flask_only({i: tree[i] for i in nodes if i in tree}, everything(view))
     for i, line in sorted(flasks.items()):
+        if beyond := only_way(info["context"]["class"], info["context"].get("ascendancy"), set(nodes), i):   # an ascendancy has one way to each notable
+            out.add("flask-passive", "info", name, f"{nodes[i]['name']} ({line}) only pays when a flask is pressed, but it is the only way to {beyond}", "tree data", str(i))
+            continue
         out.add("flask-passive", "fail", name, f"{nodes[i]['name']} ({line}) only pays when a flask is pressed, and none is: take it out. If it leads to a "
                 "jewel socket, that socket has to be worth its whole path", "game text", str(i))
     idle, found = pob.inert(), {}
@@ -522,6 +529,10 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
                 out.add("poor-branch", "fail", name, f"{said_}: take that instead, or say what this is for", "PoB result (tools/small_passives.py)", str(end))
         if slack:
             out.add("slack-branches", "warn", name, f"{'; '.join(slack)}. Search the tree again (tree_weights.py optimise), or say what they are for", "PoB result (tools/small_passives.py)")
+
+    if campaign and later and level >= ALL_ASCENDED:
+        on = on or small_passives.OnBuild(pob, tree, info["context"]["class"], set(nodes))
+        review_checks.late_payoff(on, set().union(*later), name, out)
 
     # Travel: attribute passives, and idle ones that only carry the path. Weapon set passives are kept as they are.
     dead = {n["id"] for n in idle["nodes"] if n["type"] in ("Normal", "Notable")}
@@ -1101,6 +1112,15 @@ def counted_parts(name: str, view: dict, use: dict, out: Findings) -> None:
                     + " or ".join(f"'{p}'" for p in others), "PoB skill data", s["name"])
 
 
+def same_part(name: str, view: dict, out: Findings) -> None:
+    """A second copy of a skill, listed for its other part, has to have that part picked: without it PoB counts the first part over and over."""
+    for a, b in itertools.combinations([s for s in view["sources"] if not s.get("source")], 2):
+        most = max(a.get("count") or 1, b.get("count") or 1)
+        if a["name"] == b["name"] and most > 1 and a["dps"] and abs(a["dps"] - b["dps"]) < 1e-6 * a["dps"] and make_build.stat_sets(make_build.skill_id(a["name"])) > 1:
+            out.add("same-part", "warn", name, f"{a['name']} is listed twice and counted {most:g} times, and both copies deal the same: the second has no part picked, so its first part is counted {most:g} times, unless two such gems are really used. "
+                    "Give that copy \"stat_set\": 2 (make_build.py), the part that repeats", "PoB result", a["name"])
+
+
 def reward_checks(name: str, view: dict, reasons: dict[str, str], base: dict, out: Findings) -> None:
     """Campaign rewards counted once: PoB has them as passives, and a typed line for the same reward adds it again."""
     gifts, most = campaign()
@@ -1400,9 +1420,13 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     banner_sets(name, view, use, out)
     swap_key(name, view, use, out)
     counted_parts(name, view, use, out)
+    same_part(name, view, out)
     review_checks.full_dps(name, view, use, lambda s: bool(LASTS & tags(s)), out)
-    if when != "campaign":
+    if when != "campaign" or level >= ALL_ASCENDED:
         empty_supports(name, view, out)
+        review_checks.spare_spirit(name, view, base, out)
+        review_checks.shield_mana(name, view, base, out)
+    if when != "campaign":
         review_checks.left_empty(name, view, base, out)
         review_checks.no_recovery(name, base, out)
         review_checks.rests_on(pob, name, base, out)
@@ -1627,6 +1651,17 @@ def check_planner(path: Path) -> dict:
     return finish(path, [], out, not_run)
 
 
+def only_way(cls: str, ascendancy: str | None, taken: set[int], i: int) -> str:
+    """What is taken behind this ascendancy passive and can be had in no other way, or ''."""
+    nodes = make_build.tree_data()["nodes"]
+    _, _, graph, start = make_build.graphs(nodes, cls, ascendancy)
+    if i not in graph:
+        return ""
+    open_ = tree_path.connected(graph, start, set(graph) - {i} | {start})
+    lost = [nodes[j]["name"] for j in sorted(taken & set(graph) - open_ - {i}) if nodes[j].get("isNotable")]
+    return ", ".join(lost)
+
+
 BLASPHEMY_M = 1.0   # metres its support part adds to the base radius of each curse in it: in the gem's data at every level, and PoB leaves it out
 
 
@@ -1657,8 +1692,34 @@ def own_main(pob: Pob, info: dict) -> tuple[dict, str]:
     return {**info, "base": seen["base"], "context": seen["context"]}, was
 
 
-def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dict:
-    """{"build", "ok", "loadouts": measured rows, "findings", "unused_reasons", "not_run"}. Raises PobError or ValueError."""
+REUSED_FOR = 6 * 3600      # seconds: prices, owned pieces and fights move on in the records, which no fingerprint of a loadout shows
+
+
+def loadout_mark(path: Path, root: ET.Element, name: str, rest: tuple) -> str:
+    """A fingerprint of all that one loadout's own checks read: its tree, gear, skills and settings, how it is played, its reasons, the owner's minimums and the tools.
+    Items go in by their text, because their numbers change when a file is written again. rest: what else the caller knows that they depend on."""
+    items = {i.get("id"): (i.text or "").strip() for i in root.iter("Item")}
+    raw = []
+    for tag in ("Spec", "SkillSet", "ItemSet", "ConfigSet"):
+        every = list(root.iter(tag))
+        for e in [x for x in every if x.get("title") == name] or every:
+            e = ET.fromstring(ET.tostring(e))
+            e.attrib.pop("id", None)
+            for x in e.iter():
+                if "itemId" in x.attrib:
+                    x.set("itemId", items.get(x.get("itemId"), ""))
+                if x.get("source", "").startswith("Item:"):
+                    x.set("source", "Item:" + x.get("source").split(":", 2)[2])
+            raw.append(ET.tostring(e, encoding="unicode").strip())
+    build = {k: v for k, v in next(root.iter("Build")).attrib.items() if k != "viewMode"}
+    tools = sorted((f.name, f.stat().st_mtime_ns) for p in ("*.py", "pob/*.lua") for f in Path(__file__).parent.glob(p))
+    bars = builds.of(path), sorted(map(repr, builds.bars().values()))
+    return hashlib.sha256(repr((name, raw, build, sorted(r for r in receipt.reasons(path).items() if "@" not in r[0] or r[0].endswith("@" + slug(name))), fight_rows.plan_of(path, name), bars, tools, rest)).encode()).hexdigest()[:32]
+
+
+def check(path: str | Path, loadout: str | None = None, preset: str = "", reuse: bool = False) -> dict:
+    """{"build", "ok", "loadouts": measured rows, "findings", "unused_reasons", "not_run", "reused"}. Raises PobError or ValueError.
+    reuse: a loadout that is the same as at its last check keeps what that found; what compares loadouts runs every time."""
     path = Path(path)
     if not path.exists():
         raise ValueError(f"no file {path}")
@@ -1679,10 +1740,13 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
 
     finished: dict[str, str] = {}            # loadout -> main skill, for those no campaign stage
     worn: list[tuple[str, int, dict]] = []   # what each campaign loadout wears
+    dressed: list[tuple[str, int, dict]] = []   # and each later one
+    stood: list[tuple[str, int, str]] = []   # every loadout's level and main skill
     tried: list[tuple[str, int, list]] = []  # the owned pieces tried in each loadout
+    marks: dict[str, Path] = {}              # loadout -> where what its checks found is kept
 
-    def judge(pob: Pob, info: dict, some: list[str | None], many: bool) -> list[tuple[dict, Findings]]:
-        """These loadouts in turn, on one PoB."""
+    def judge(pob: Pob, info: dict, some: list[str | None], many: bool) -> list[dict]:
+        """These loadouts in turn, on one PoB: {"row", "found", and what the checks across loadouts need of each}."""
         done = []
         for name in some:
             if name and (many or level_in(name)):
@@ -1698,18 +1762,24 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
             tree_checks(pob, title, info, view, found, tree, claimed, after(info["context"]["level"]))
             review_checks.weapon_sets(title, view, info["context"]["level"], found)
             review_checks.set_defence(pob, title, view, found)
-            tried.append((title, info["context"]["level"] or 999, review_checks.owned(pob, title, info, view, found)))
+            one = {"tried": (title, info["context"]["level"] or 999, review_checks.owned(pob, title, info, view, found))}
             aura_checks(pob, title, view, found)
             if row["stage"] != "campaign":
                 clear_checks(pob, title, info, row, found)
             if (info["context"]["level"] or 999) <= MAPS_LEVEL:
-                worn.append((title, info["context"]["level"], view))
+                one["worn"] = title, info["context"]["level"], view
+            if row["stage"] != "campaign":
+                one["dressed"] = title, info["context"]["level"], view
+            one["stood"] = title, info["context"]["level"] or 999, info["context"]["main_skill"]
             if (info["context"]["level"] or 0) >= ENDGAME_LEVEL and row["stage"] != "campaign":
-                finished[title or ""] = info["context"]["main_skill"]
-            done.append((row, found))
+                one["finished"] = info["context"]["main_skill"]
+            done.append({**one, "row": row, "found": found})
+            if name in marks:
+                marks[name].parent.mkdir(parents=True, exist_ok=True)
+                marks[name].write_bytes(pickle.dumps({**done[-1], "found": list(found)}))
         return done
 
-    def helper(some: list[str | None]) -> list[tuple[dict, Findings]]:
+    def helper(some: list[str | None]) -> list[dict]:
         with Pob() as pob:
             return judge(pob, pob.load(path), some, True)
 
@@ -1721,13 +1791,30 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
         # Sets that carry no loadout's name (older files) can't be told apart, so their faults are always listed.
         file_checks(path, out, lambda title: not loadout or title == loadout or title not in names)
         todo = [loadout] if loadout else names or [None]
-        workers = min(len(todo), os.cpu_count() or 1, 4)
-        with ThreadPoolExecutor(workers) as pool:
-            others = [pool.submit(helper, todo[k::workers]) for k in range(1, workers)]
-            parts = [judge(first, info, todo[::workers], len(names) > 1)] + [o.result() for o in others]
+        if reuse and len(names) > 1:
+            place = Path(__file__).resolve().parent.parent / "local" / "checks"
+            marks.update({n: place / f"{loadout_mark(path, root, n, (preset, n == opens_at, after(level_in(n) or 999)))}.one" for n in todo if n})
+        kept = {n: pickle.loads(f.read_bytes()) for n, f in marks.items() if f.is_file() and time.time() - f.stat().st_mtime < REUSED_FOR}     # files this tool wrote itself
+        new = [n for n in todo if n not in kept]
+        workers = min(len(new), os.cpu_count() or 1, 4)
+        if new:
+            with ThreadPoolExecutor(workers) as pool:
+                others = [pool.submit(helper, new[k::workers]) for k in range(1, workers)]
+                parts = [judge(first, info, new[::workers], len(names) > 1)] + [o.result() for o in others]
+            kept |= {n: parts[k % workers][k // workers] for k, n in enumerate(new)}
+        judged = [kept[n] for n in todo]
+        for one in judged:
+            tried.append(one["tried"])
+            stood.append(one["stood"])
+            worn.extend([one["worn"]] if "worn" in one else [])
+            dressed.extend([one["dressed"]] if "dressed" in one else [])
+            if "finished" in one:
+                finished[one["stood"][0]] = one["finished"]
         giving = [(title, later) for title, later in giving_back(path) if not loadout or later == loadout]
         review_checks.respecs(first, path, giving, level_in, out)
         review_checks.gear_changes(worn, out)
+        review_checks.bought_twice(dressed, out)
+        review_checks.stage_gaps(stood, root.findtext("Notes") or "", out)
         review_checks.enablers(path, finished, out)
         review_checks.played(path, tried, out)
         for name in receipt.unread_reasons(path):
@@ -1740,10 +1827,38 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
                     + ", ".join(p.name for p in planner), "the files beside it (tools/ingame_build.py)")
         elif planner and not loadout and names:
             review_checks.planner(first, planner[0], names, level_in, out)
-    judged = [parts[k % workers][k // workers] for k in range(len(todo))]
-    for _, found in judged:
-        out.extend(found)
-    return finish(path, [row for row, _ in judged], out, [], partial=bool(loadout))
+    for one in judged:
+        out.extend(one["found"])
+    return {**finish(path, [one["row"] for one in judged], out, [], partial=bool(loadout)), "reused": [n for n in todo if n not in new]}
+
+
+def _kept(path: Path) -> Path:
+    """Where this copy keeps what the last check of these very bytes found, its reasons included. Only to save a second run: delete it at any time."""
+    return Path(__file__).resolve().parent.parent / "local" / "checks" / (hashlib.sha256((receipt.fingerprint(path) + repr(sorted(receipt.reasons(path).items()))).encode()).hexdigest()[:24] + ".json")
+
+
+def unsettled(path: Path) -> list[dict]:
+    """What has to be settled in this file before anybody reads it (review_checks.unsettled). Runs the check, unless these very bytes were just checked by this toolkit."""
+    file = _kept(path)
+    if file.is_file() and file.stat().st_mtime > max(f.stat().st_mtime for f in Path(__file__).parent.glob("*.py")):
+        return json.loads(file.read_text(encoding="utf-8"))
+    return remember(path, check(path))
+
+
+def remember(path: Path, r: dict) -> list[dict]:
+    found, file = [{k: f[k] for k in ("id", "level", "loadout", "what")} for f in review_checks.unsettled(r["findings"])], _kept(path)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
+    return found
+
+
+def told(found: list[dict], most: int = 2) -> str:
+    """These findings by kind, so that each kind is mended at every stage at once."""
+    kinds: dict[str, list[dict]] = {}
+    for f in found:
+        kinds.setdefault(f["id"].split("@")[0].split(":")[0], []).append(f)
+    return "\n".join(f"  {kind}{f', {len(fs)} times' if len(fs) > 1 else ''}:\n" + "\n".join(f"    {f['loadout'] + ': ' if f['loadout'] else ''}{f['what'][:420]}" for f in fs[:most])
+                     + (f"\n    and {', '.join(more)}" if (more := [x for x in dict.fromkeys(str(f["loadout"]) for f in fs[most:]) if x not in {str(f["loadout"]) for f in fs[:most]}]) else "") for kind, fs in kinds.items())
 
 
 def played(x: dict) -> str:
@@ -1797,10 +1912,11 @@ def main() -> int:
     ap.add_argument("--boss", default="", choices=sorted(set(juice_boss.PRESETS) - {"no-juice"}), help="judge against this boss instead of each stage's own (tools/build_stages.py)")
     ap.add_argument("--all", action="store_true", help="also show the measured facts (info)")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--fresh", action="store_true", help="check every loadout again. Without it one that is the same as at its last check in the past six hours keeps what that found")
     a = ap.parse_args()
     try:
         with records.once():
-            r = check(a.build, a.loadout, a.boss)
+            r = check(a.build, a.loadout, a.boss, reuse=not a.fresh)
     except (PobError, ValueError, ET.ParseError, OSError) as e:
         print(f"could not check {a.build.name}: {e}", file=sys.stderr)
         return 2
@@ -1808,6 +1924,11 @@ def main() -> int:
         print(json.dumps(r, indent=1, ensure_ascii=False))
     else:
         show(r, a.all)
+        if r.get("reused"):
+            print(f"\nChecked anew: {len(r['loadouts']) - len(r['reused'])} of {len(r['loadouts'])} loadouts. The others are the same as at their last check, so its findings stand here (--fresh checks all).")
+        if not a.loadout and not a.boss and Path(a.build).suffix == ".xml" and (found := remember(Path(a.build), r)):
+            print(f"\nBEFORE THE FIRST READ, {len(found)} to settle. Rules that hold for every build: mend each kind at every stage at once, or give its reason (one for all stages: the id up to the @). "
+                  "Then rebuild once. last_read.py pack waits for these:\n" + told(found, 1))
         job_guide.say("build", "finish")
         print(whats_left.after_check(a.build, r, not a.loadout))
     return 0 if r["ok"] else 1

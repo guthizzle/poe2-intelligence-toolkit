@@ -114,6 +114,23 @@ class Ascendancy(unittest.TestCase):
         self.assertEqual(ib.jewels_in({"Jewel 2009": raw, "Ring 1": raw, "Jewel 7": "Rarity: UNIQUE\nHeart\nRuby\nImplicits: 0\n+1 to Life"}),
                          {2009: "Jewel: Emerald. 15% increased Damage, 10% increased Speed", 7: "Jewel: Heart. +1 to Life"})
 
+    def test_a_socket_says_each_jewel_and_from_when(self):
+        """The finished build's dear jewel stood at the socket from the level it opened, where that stage wears a cheap one."""
+        self.assertEqual(ib.jewel_words([(61, None), (83, "Jewel: Sapphire"), (86, "Jewel: Sapphire"), (91, "Jewel: Prism")]), "Jewel: Sapphire. From level 91: Jewel: Prism")
+        self.assertIsNone(ib.jewel_words([(1, None)]))
+
+    def test_what_is_told_to_wait_comes_later_and_a_wrong_name_is_said(self):
+        nodes = {0: {"stringId": "start"}, 1: {"stringId": "K", "name": "Eldritch Battery", "isKeystone": True}} | {i: {"stringId": f"P{i}", "isNotable": True} for i in range(2, 60)}
+        road = ib.Road.__new__(ib.Road)
+        road.nodes, road.ids, road.free, road.asc, road.wait = nodes, {n["stringId"]: i for i, n in nodes.items()}, [], [], {"eldritch battery": 30}
+        road.final, road.have, road.order = {s: {} for s in road.ids}, {0}, []
+        road.main, road.graph = nodes.keys() - {0}, {0: {1, 2}, 1: {0}, 2: {0, 3}, **{i: {i - 1, i + 1} & nodes.keys() for i in range(3, 60)}}
+        road.reach(set(road.main))
+        self.assertEqual(road.levels(dict.fromkeys(road.ids, 1), {}, ahead=0)["K"], 30)
+        plan = {"inventory_slots": [item("Helm1", "{<b>{Mind of the Council\nDeath Mask}}", 60)], "passives": [{"id": "K"}]}
+        self.assertEqual(ib.told_to_wait({"Mind of the Council": 65, "Eldritch Battery": 30, "Nothing": 9}, [plan], nodes), ["Nothing"])
+        self.assertEqual(ib.needs(plan["inventory_slots"][0]), 65)
+
     def test_points_an_ascendancy_passive_grants_come_with_it(self):
         """A level 97 build with one showed its last passive at level 98."""
         self.assertEqual(ib.level_for(ib.points_at(97) + 1, 0), 98)
@@ -130,6 +147,7 @@ class Ascendancy(unittest.TestCase):
         nodes |= {i: {"stringId": f"P{i}"} for i in range(2, 40)}
         road = ib.Road.__new__(ib.Road)
         road.nodes, road.ids, road.free, road.asc = nodes, {n["stringId"]: i for i, n in nodes.items()}, [], ["gate", "opener"]
+        road.wait = {}
         road.final, road.have, road.order = {s: {} for s in road.ids}, {0}, []
         road.main, road.graph = nodes.keys() - {0, 90, 91}, {0: {1, 2}, 1: {0}, 2: {0, 3}, **{i: {i - 1, i + 1} & nodes.keys() for i in range(3, 40)}}
         road.reach(set(road.main))
@@ -179,6 +197,24 @@ class Levels(unittest.TestCase):
         self.assertEqual(out["level_interval"], [52 - ib.EARLY, 100])
         self.assertIn("Use from level 52", out["additional_text"])
         self.assertIn("Level 13. Then level 14 at 58", out["additional_text"])
+
+    def test_an_old_buff_stays_until_the_new_one_can_be_used(self):
+        # Wind Dancer ended at 50 and Trinity came at 52: nothing used that Spirit in between (2027-01-01)
+        old, small = {"id": "x/WindDancer", "spirit": 30, "support_skills": [{"id": "x/A"}]}, {"id": "x/Attrition", "spirit": 60}
+        new = {"id": "x/SkillGemTimeOfNeed", "additional_text": "Level 14", "levels": self.NEEDS, "tier": 13, "spirit": 50}
+        dancer, attrition, need = ib.merge_gems([], [(1, [old, small]), (41, [new])], 1)
+        self.assertEqual(dancer["level_interval"], [1, 51])
+        self.assertEqual(dancer["support_skills"][0]["level_interval"], [1, 51])
+        self.assertIn("Keep it until Time Of Need can be used at level 52", dancer["additional_text"])
+        self.assertEqual(attrition["level_interval"], [1, 40], "it takes more Spirit than the new one, so it may not fit")
+        self.assertEqual(need["level_interval"], [52 - ib.EARLY, 100])
+
+    def test_it_says_where_the_buffs_come_before_their_spirit(self):
+        build = {"skills": [{"id": "x/Trinity", "spirit": 100, "level_interval": [41, 100], "additional_text": "Level 14"}],
+                 "inventory_slots": [{"inventory_id": "Helm1", "level_interval": [1, 59], "additional_text": "Hat"}, {"inventory_id": "Helm1", "level_interval": [60, 100], "additional_text": "Crown +50 to Spirit"}]}
+        said, = ib.short_of_spirit(build, [(1, 0.0), (41, 10.0)])
+        self.assertIn("from level 41 about 40 Spirit is missing, until level 60", said)
+        self.assertEqual(ib.short_of_spirit(build, [(1, 0.0), (41, 50.0)]), [])
 
     def test_a_passive_that_changes_its_weapon_set_is_two_entries(self):
         rows, told = ib.moved([("a", {"id": "a", "weapon_set": 0}, 30, 100), ("b", {"id": "b"}, 5, 100)], [(20, {"a": 2, "b": 0}), (41, {"a": 0, "b": 0})], {"a": "Haste"})

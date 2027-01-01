@@ -198,6 +198,22 @@ class Remnants(unittest.TestCase):
         self.assertEqual(mf.scraps(loop, [rune], 0.1, 0.2, pools)["mana"], 0)
         self.assertEqual(mf.scraps([], [rune], 2.2, 0.2, pools)["mana"], 0)
 
+    def test_overflow_is_only_held_when_the_remnants_pay_for_the_skill(self):
+        said = mf.overflow(3000, 1000, 90, 0.5)
+        self.assertIn("4,500", said)
+        self.assertIn("2 uses", said)
+        self.assertIn("not on a boss", said)
+        self.assertIn("builds up", mf.overflow(3000, 40, 90, 0.5))
+
+    def test_toughness_follows_the_mana_that_is_left(self):
+        class Fake:
+            def with_settings(self, sets=None):
+                mana = 1500 if sets else 2000
+                return {"mana": mana, "ehp": 1000 + 2 * mana, "phys_max_hit": 500 + mana}
+        full, low = mf.tough_at(Fake(), [2000, 0])
+        self.assertEqual((full["ehp"], full["phys_max_hit"]), (5000, 2500))
+        self.assertEqual((low["ehp"], low["phys_max_hit"]), (1000, 500))
+
     def test_every_explosion_can_drop_a_scrap_and_found_says_how_many_you_collect(self):
         loop = [{"gems": [{"name": "Scrap Collector", "support": False, "lines": ["Gain an Ordnance after collecting 4 Scrap Parts", "85% Surpassing Chance to spawn a Scrap Part Remnant when one of your Grenades or Traps Detonates"]},
                           {"name": "Abundant Remnants II", "support": True, "lines": ["35% chance for Supported Skills to create an additional Remnant"]}]},

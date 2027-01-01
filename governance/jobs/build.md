@@ -8,9 +8,11 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 |---|---|---|
 | `builds.py list`, `show <build>` | **Every build made here**, numbers that hold; save `status`, `withdraw`, `tested` | PoB only |
 | `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick`). Repair its list only. **Changing a finished build: `search --from-worn`**, all lines at once, not gear and tree by turns. `beside`: a clear skill too | Ideas: yours |
+| `engine.py "<skill>"`, `--class`, `--stat` | **Before any search: the concept.** What one use makes, the stat to push for each class, what refills it, what it pays | Words, not worth: build the best two or three |
+| `engine_pieces.py <draft>`, `--engine "<stat or piece>"`, `-o` | **Then: which pieces.** Each tried on a build made on the engine, alone and piled up; `decide` says in or out before a search | A draft: no finished numbers |
 | `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one plan, the `.build` file; a changed copy | Chooses nothing |
 | `skill_test.py "<skill>"` | First look, its best enabler included; `--at 45`: levelling. `skill_brief.py`: its facts, and the states its tags lead to | A start, no verdict |
-| `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings` | Rough rare prices |
+| `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings`; `--pick-lines 1` | Rough rare prices |
 | `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions all`, `--legacies` | Same rolls |
 | **Every search** (`aims.py`): `--keep "tree: Levels 20-40"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest ||
 | `tree_sets.py <build.xml>` | Set trees, `--from`||
@@ -27,7 +29,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `fights.py play <build.xml>` | **What PoB can't count**: triggers, bleed, echoes, hits a cast. | A model |
 | `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
 | `tree_weights.py optimise <build.xml>` | Best tree, also `--from-nothing` | Clusters; lone small ones that beat them (`small_passives.py`). Keeps resistances, Spirit, gear, mana, 90% life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--on`, `--refund 1` |
-| `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`; `--at "<stage>" "--goal ..."` | Same. `--free-res`: campaign |
+| `tree_weights.py stages <build.xml>` | Every stage. `--cut-from "<finished>"`; `--best-at`; `--at "<stage>" "--goal ..."` | Same. `--free-res`: campaign |
 | `tree_weights.py supports <build.xml>` | Every support, every slot | One swap at a time |
 | `tree_path.py`, `tree_picture.py` | Points; picture | |
 | `build_numbers.py why\|slots\|compare\|table\|trees <build.xml>` | A number's sources; what items add; your numbers; two trees | PoB only |
@@ -48,12 +50,12 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `build_place.py where "<build>"`, `check --pc <list>` | **Folder and name of each file**, here, in Path of Building, in the game; files in the wrong place | Moves nothing |
 | `shopping_list.py`, `build_view.py`; `set_price.py`, `campaign_kit.py`, `loot_filter.py` | Links, page; cost, stash, filter | Receipts of the last three: a price or research job |
 
-`build_check.py` ends with what is left before a build is finished, in order. The rules aren't here: each tool says what it needs at its own step, and the
+`build_check.py` ends with what is left before a build is finished. The rules aren't here: each tool says what it needs at its own step, and the
 check says what is wrong (`whats_left.py`, decision 0071).
 
 - The last reader (decision 0064) is one fresh agent, who gets only what `last_read.py pack` prints. It checks no sums.
-- **Every reviewer judges the big things first**: whoever you ask, give them `last_read.py brief build` before anything of yours. Mend the cause they name, then ask the next one: two findings with one cause, in one review or from
-  round to round, are one fault of the idea, the search or the plan. Objections are kept only with `answer`.
+- **Every reviewer judges the big things first**: whoever you ask, give them `last_read.py brief build` before anything of yours. Mend that cause in every stage, rebuild once, then ask the next one. Two findings with
+  one cause are one fault of the idea, the search or the plan. Objections are kept only with `answer`.
 - **An answer on the way** (a class, a respec, a purchase, a loadout to level with) goes to a fresh reader too, who sees every tree: `last_read.py pack interim`, then `task.py finish build <files> --interim "<what they would do>"`.
 - Nothing to finish: `task.py stop "<why>" --told nothing`; whatever the owner heard needs `--best <file>`.
 - Helper agents run in the background. A reviewer starts: `task.py reviewing "<who>"`, and `reviewed "<who>"` when they answer, or their time counts as yours.

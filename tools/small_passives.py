@@ -162,8 +162,8 @@ class OnBuild:
         ends = {i for i in self.tree if tp.kind(self.nodes[i]) in tp.WHOLE}
         return judge(self.scores, self.graph, self.start, self.tree, alone, ends, self.offers())
 
-    def weakest(self) -> tuple[list[tuple[float, set[int], int]], list[tuple[float, set[int]]]]:
-        return weakest(self.scores, self.graph, self.start, self.tree, {i for i in self.tree if tp.kind(self.nodes[i]) in tp.WHOLE}, self.offers())
+    def weakest(self, offers: list[list[set[int]]] | None = None) -> tuple[list[tuple[float, set[int], int]], list[tuple[float, set[int]]]]:
+        return weakest(self.scores, self.graph, self.start, self.tree, {i for i in self.tree if tp.kind(self.nodes[i]) in tp.WHOLE}, self.offers() if offers is None else offers)
 
     def in_reach(self, most: int) -> list[tuple[float, list[int]]]:
         """Every small passive within `most` points: (what it gives a point, its way), the best first."""

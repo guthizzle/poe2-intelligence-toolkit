@@ -43,6 +43,11 @@ class Whole(unittest.TestCase):
         self.assertNotIn("Allocates", self.asked[0][0], "the anoint has a price of its own")
         self.assertEqual([d for _, d in self.asked], [(), ("Physical Damage: 1-2",), ()], "only a weapon needs its damage worked out")
 
+    def test_a_skill_listed_for_two_parts_of_its_damage_is_one_gem(self):
+        twice = {**LOADOUT, "skills": [*LOADOUT["skills"], {**LOADOUT["skills"][0], "stat_set": 2, "count": 18}, {"gems": [{"name": "Main"}, {"name": "Other"}]}]}
+        with mock.patch.dict(globals(), LOADOUT=twice):
+            self.assertEqual([r["what"] for r in self.priced() if r["slot"] == "Main"], ["Help", "Other"])
+
     def test_an_owned_unique_costs_nothing_unless_asked(self):
         self.assertEqual([r["div"] for r in self.priced(owned=True) if r["slot"] == "Gloves"], [0, 0])
         self.assertEqual([r["div"] for r in self.priced([], False, owned=True) if r["slot"] == "Gloves"], [3, 2])
