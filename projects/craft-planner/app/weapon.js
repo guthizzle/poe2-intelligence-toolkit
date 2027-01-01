@@ -87,7 +87,7 @@ const ELEMENT = /^Adds .* (Fire|Cold|Lightning) Damage$/, avg = l => l.el || l.f
 function called(l, from, to, elements) { const k = kindOf(l[0]), what = k === "flat" ? "Physical" : [...new Set(elements || l.map(x => x.text.match(ELEMENT)?.[1]).filter(Boolean))].sort().join(", ").replace(/, (?=[^,]*$)/, " or "), none = !from && to == null;
   if (k === "slow") return `Increased Physical Damage with reduced Attack Speed${from ? `, ${from}% or more` : ""}${to == null ? "" : `, under ${to}%`}`;
   if (k === "inc") return none ? "Any increased Physical Damage" : !from ? `Increased Physical Damage under ${to}%` : to == null ? `${from}% or more increased Physical Damage` : `${from} to ${to - 1}% increased Physical Damage`;
-  return none ? `Any added ${what} Damage` : `Added ${what} Damage averaging ${!from ? `under ${to}` : to == null ? `${from} or more` : `${from} to ${to}`}`; }
+  return none ? `Any added ${what} Damage` : `Added ${what} Damage averaging ${!from ? `under ${to}` : to == null ? `${from} or more` : `${from} to ${to - .5}`}`; }
 /* The elements that can still come: one on the item keeps its kind off. */
 const elements = out => [...new Set(out.map(o => o.news[0].text.match(ELEMENT)?.[1]).filter(Boolean))];
 const rank = o => o.news[0].inc && !o.news[0].flat ? o.news[0].inc : avg(o.news[0]), cut = (a, b) => /inc|slow/.test(kindOf(b.news[0])) && +high(a.news[0].text).match(number)[0] < +low(b.news[0].text).match(number)[0] ? +low(b.news[0].text).match(number)[0] : Math.round((rank(a) + rank(b)) / 2);

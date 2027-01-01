@@ -27,6 +27,8 @@ const g = B.guide([["p", 20, 30, 15], ["p", 34, 56, 57], ["p", 45, 77, 75], ["c"
 assert.deepEqual(g.map(l => l.least.map(x => x.text)), [["Adds 45 to 77 Damage"], ["Adds 34 to 56 Damage", "Adds 95 to 134 Damage"], []]); assert.ok(g[2].rest);
 assert.equal(B.level(g, "c", "Adds 99 to 140 Damage"), 1); assert.equal(B.level(g, "p", "Adds 33 to 55 Damage"), 2);
 assert.ok(B.guide(Array.from({ length: 60 }, (_, i) => ({ kind: "p", text: `${i}%`, v: i }))).length <= 5);
+// an iron brought the very line it took, now fractured: that is a new item, not the same copy again
+{ const was = m("Adds 90 to 131 Fire Damage", "20% increased Attack Speed"), now = was.map((x, i) => i ? x : { ...x, locked: true }); assert.equal(B.follows(was, now, { adds: 1, takes: 1, marks: [was[0].text] }), "next"); }
 // lines of one level are worth about the same, whatever their kind, and no level reaches across what a second look brings
 { const two = [...Array.from({ length: 30 }, (_, i) => ({ kind: "p", text: `${20 + 4 * i}%`, v: 5 + 2 * i })), ...Array.from({ length: 30 }, (_, i) => ({ kind: "c", text: `${40 + 3 * i}%`, v: 6 + 1.9 * i }))];
   for (const once of [null, 30]) for (const l of B.guide(two, once)) { assert.ok(l.least.length < 2 || l.rest || l.lo >= .75 * l.hi || l.hi - l.lo < 1, JSON.stringify(l)); if (once) assert.ok(l.hi < once || l.lo >= once); } }

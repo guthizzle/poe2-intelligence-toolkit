@@ -18,7 +18,7 @@ function table(html) { const t = html.match(/<section class="card guide">[\s\S]*
     const n = plainly(th).match(/[−\d.,]+/g).map(number), rest = /^Anything else$/.test(cells[0]); rows.push({ lo: n[0], hi: n.at(-1), rest, again, least: rest ? [] : cells.flatMap((c, i) => c ? [[heads[i], c]] : []) }); again = false; }
   return rows; }
 /* The column a line belongs to, by its words. */
-function column(line) { const t = line.split(" / "), a = t[0].match(/^Adds \S+ to \S+ (\w+) Damage$/), p = t[0].match(/^[\d.]+% increased (\w+) Damage$/); return a ? `adds ${a[1]}`.toLowerCase() : p ? `% ${p[1]}${/Accuracy/.test(t[1] || "") ? " with accuracy" : ""}`.toLowerCase() : null; }
+function column(line) { const t = line.split(" / "), a = t[0].match(/^Adds \S+ to \S+ (\w+) Damage$/), p = t[0].match(/^[\d.]+% increased (\w+) Damage$/); return a ? `adds ${a[1]}`.toLowerCase() : p ? `% ${p[1]}${/Accuracy/.test(t[1] || "") ? " with accuracy" : /reduced Attack Speed/.test(t[1] || "") ? ", slower attacks" : ""}`.toLowerCase() : null; }
 /* Where an offered line stands: { row, over: how far above the number there, by its size }. The highest row it reaches; what reaches none is "anything else". */
 function place(rows, line) { const col = column(line), own = shape(line), mine = ([c, t]) => c == null ? shape(t) === own : c === col || shape(line.split(" / ")[0]).replace(/^#%? (to )?/, "") === c;
   const i = rows.findIndex(r => r.least.some(x => mine(x) && size(line) >= size(x[1]) - 1e-9)); if (i < 0) return { row: rows.findIndex(r => r.rest), over: 0 }; const at = Math.max(...rows[i].least.filter(mine).map(x => size(x[1])).filter(n => size(line) >= n - 1e-9)); return { row: i, over: at ? size(line) / at - 1 : 0 }; }
