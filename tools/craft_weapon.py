@@ -33,6 +33,7 @@ UNDER = 0.97      # of the cheapest one as strong: who wants to sell first goes 
 LITTLE, FEW = 3, 8   # an ask under so many div says little of the dear ones; fewer sales than this say nothing
 MANY = 12         # listings with the same +levels, for a price by asks alone
 WIDE = 2          # node runs at a time
+NEAR = 1.8        # asks within this factor of each other are about as dear
 CHEAP = (10, 20)  # below and above these asks an own sale says something of its own kind only
 PAYS = 3          # a weaker start is named only where it brings this much on average at the most to pay
 UNKNOWN = 0.57    # of the cheapest ask as strong, for a slot without own sales: the worse of the two slots there are sales of (one-handers, 2027-01-01)
@@ -134,7 +135,7 @@ def part(shares: list[list[float]], ask: float) -> float:
 
 @lru_cache(None)
 def counted(base: str, pool: str, lines: str) -> tuple[list[list[float]], str]:
-    """share(), and lower where the owner's own sales of these very weapons, with the same +levels, brought less than it makes of today's asks: 12 hammers sold for 103 div where it said 146 (2027-01-01).
+    """share(), and lower where the owner's own sales of these very weapons, with the same +levels, brought less than it makes of today's asks, each part by the sales about as dear: cheap ones are the ones it counts too high.
     Never higher: asks may have fallen since."""
     shares, _, how = share(pool)
     kinds, now = {b["name"]: b["class"] for b in craft_sim.bases().values()}, datetime.now(timezone.utc)
@@ -145,9 +146,14 @@ def counted(base: str, pool: str, lines: str) -> tuple[list[list[float]], str]:
     pairs = [(x["div"], a, a * part(shares, a)) for x in mine for a in [line(like, x["features"]["dps"])]]
     said = sum(w for *_, w in pairs)
     less = lambda l, weight: min(1.0, (sum(x for x, *_ in l) + weight) / (sum(w for *_, w in l) + weight))  # noqa: E731
-    low, high = less([p for p in pairs if p[1] <= CHEAP[0]], LITTLE), less(pairs, CHEAP[1])
-    how += f". {len(mine)} you sold with the same +levels brought {sum(x['div'] for x in mine):.0f} div where that makes {said:.0f} today" + (f", so it is lowered: to {min(low, high):.0%} for asks up to {CHEAP[0]} div and to {high:.0%} above" if min(low, high) < 0.98 else ", so nothing is taken off")
-    return [[a, u * (min(low, high) if a <= CHEAP[0] else high)] for a, u in shares], how
+    all_ = less(pairs, CHEAP[1])
+    def near(a: float) -> float:   # those whose asks were about this dear say more of it than all of them together
+        l = [p for p in pairs if a / NEAR <= p[1] <= a * NEAR]
+        return min(all_, less(l, LITTLE)) if len(l) >= 3 else all_
+    points = sorted({CHEAP[0] / 2, *(a for a, _ in shares)})
+    factors = {a: near(a) for a in points}
+    how += f". {len(mine)} you sold with the same +levels brought {sum(x['div'] for x in mine):.0f} div where that makes {said:.0f} today" + (", so it is lowered: " + ", ".join(f"to {f:.0%} for asks about {a:.0f} div" for a, f in factors.items()) if min(factors.values()) < 0.98 else ", so nothing is taken off")
+    return [[a, part(shares, a) * factors[a]] for a in points], how
 
 
 def can(r: dict) -> bool:
@@ -179,11 +185,12 @@ def work_out(made: dict, r: dict, tries: int = 4000, **more) -> dict:
 
 
 def worth_paying(r: dict, sums: dict, weaker: list[list[float]], main: float, limit: float) -> list[list[float]]:
-    """[[average damage the start's line adds, the most to pay, average profit at that price]], best first. Most starts on sale have a weaker line than the example's, and pay too, for less: the limit leaves half of
+    """[[average damage the start's line adds, the most to pay, average profit at that price, how many lose money at it]], best first. Most starts on sale have a weaker line than the example's, and pay too, for less: the limit leaves half of
     what an ordinary one brings, as the page's own does."""
     main = math.floor(main)
-    rows = [[main, round(limit, 1), round(sums["sure"] + r["start_cost"] - limit, 1)]]
-    for a, mean, middle in weaker:
+    loses = lambda nets, most: round(sum(x < most for x in nets) / len(nets), 2)  # noqa: E731
+    rows = [[main, round(limit, 1), round(sums["sure"] + r["start_cost"] - limit, 1), loses(sums["nets"], limit)]]
+    for a, mean, middle, nets in weaker:
         most = math.floor(10 * min(limit, 0.5 * (middle + min(r["start_cost"], middle)))) / 10
         if most < max(0.3, 0.15 * limit) or mean - most < PAYS:
             break
@@ -193,7 +200,7 @@ def worth_paying(r: dict, sums: dict, weaker: list[list[float]], main: float, li
             most = min(most, rows[-1][1])
             if len(rows) > 1:
                 rows.pop()
-        rows.append([a, most, round(min(mean - most, rows[-1][2]), 1)])
+        rows.append([a, most, round(min(mean - most, rows[-1][2]), 1), loses(nets, most)])
     return rows
 
 
@@ -231,6 +238,7 @@ def onto(made: dict, r: dict) -> dict:
     s, first = out["sums"], made["places"][0]
     many = asked(r["base"], r["pool"], levels(r["places"][0]["lines"]))[1]
     mine = [["sale price", "market", f"what the cheapest ones about as strong with the same +levels ask, from {many} of them seen on sale in the last {DAYS} days. {counted(r['base'], r['pool'], levels(r['places'][0]['lines']))[1]}"],
+            *([["a lord’s omen", "assumed", "all three lines it offers are that lord’s: the omen’s text promises one of them"]] if out["calc"]["lords"] else []),
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
     keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
     day = s["sure"] * min(made["sells"], 10)
@@ -239,7 +247,7 @@ def onto(made: dict, r: dict) -> dict:
     listed = {}
     if out["weaker"]:
         limit["table"] = rows = worth_paying(r, s, out["weaker"], average([{"text": x} for x in limit["want"]]), limit["most"]["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(limit["most"]["unit"], cost["Exalted Orb"]))
-        some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, _ in rows)]
+        some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
         listed = {"listed": len(some), "seen": max(x[2] for x in some)} if some else {}
         limit["link"] = search(r, rows[-1][0], limit["most"]) or limit["link"]
     return made | {k: round(s[k], 4) for k in ("sure", "middle", "loses", "lost", "spent", "bad", "worst", "brings")} | {"profit": round(s["sure"], 4), "day": round(day if not made["day"] else s["sure"] * made["day"] / max(made["sure"], 0.01), 4), "uses": round(s["uses"]), "third": None if made["third"] is None else round(s["third"], 2),
@@ -319,7 +327,7 @@ def told(r: dict) -> str:
     if c["third"] is not None:
         out.append(f"    Unproven: the prices come from listings. If all of them sell for a third less, each craft makes {n(c['third'])} div.")
     out += [f"    {c['buyer']}", "", f"Buy: {c['rarity']} {c['base']}, item level {c['level']} or higher, not corrupted, with " + "; ".join(w if "Level of" in w else w + " or better" for w in c["buy"]["want"]) + f". About {n(c['cost'])} div, never more than {c['buy']['most']['amount']} {c['buy']['most']['unit']}. {c['listed']} like it listed, last seen {c['seen']}.",
-            *(["     Or with another added Fire, Cold or Lightning Damage, by what it averages: " + "; ".join(f"{x:.0f} or more, at most {most:g} div, then {left:+g} div on average" for x, most, left in c["buy"]["table"]) + "."] if c["buy"].get("table") else []),
+            *(["     Or with another added Fire, Cold or Lightning Damage, by what it averages: " + "; ".join(f"{x:.0f} or more, at most {most:g} div, then {left:+g} div on average and {lose:.0%} lose money" for x, most, left, lose in c["buy"]["table"]) + "."] if c["buy"].get("table") else []),
             "", "Have ready: " + "; ".join(f"{max(b, 1)} {name} ({each:.3g} div each)" for name, a, b, each, _ in c["needs"]["list"] if each is not None) + ". That is enough 9 times out of 10.",
             "", "What it ends as:"]
     marks = [0, 1, 5, 10, 20, 50, 100, 200, 500, 1e9]
