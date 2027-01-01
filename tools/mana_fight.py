@@ -69,8 +69,8 @@ def flask_of(items: dict, texts: str, known: dict | None = None) -> dict | None:
 
 def runs_itself(items: dict, texts: str, halved: bool = False) -> dict:
     """{"mana", "life": a second, "flasks": names} from flasks nobody presses: Lavianga's Spirits (its effect is always on) and, with
-    Reverie, a plain life flask. PoB counts neither. On the careful side: increased flask recovery is left out, and Mind Over
-    Matter halves the mana (mechanics/flasks-charms) [S-0092]."""
+    Reverie, a plain life flask. PoB counts neither. Before increased flask recovery, which the caller puts on with
+    flask_times: it changes with every passive a search tries. Mind Over Matter halves the mana (mechanics/flasks-charms) [S-0092]."""
     out = {"mana": 0.0, "life": 0.0, "flasks": []}
     for slot, raw in items.items():
         if "Flask" not in slot:
@@ -88,6 +88,12 @@ def runs_itself(items: dict, texts: str, halved: bool = False) -> dict:
     return out
 
 
+def flask_times(alone: dict, base: dict) -> dict:
+    """runs_itself's amounts with the character's increased flask recovery on top (PoB's "mana_flask" and "life_flask"). Careful: PoB multiplies it with the
+    flask's own lines; adding both in one sum, as mechanics/flasks-charms reads it, would give Lavianga's Spirits three to four times as much from it."""
+    return {**alone, "mana": alone["mana"] * (base.get("mana_flask") or 1), "life": alone["life"] * (base.get("life_flask") or 1)}
+
+
 REMNANT = re.compile(r"Spawn a Remnant on (Critically )?Hitting a target( affected by an Elemental Ailment)?, no more than once every ([\d.]+) seconds?")
 
 
@@ -99,7 +105,7 @@ def scraps(groups: list[dict], lines: list[str], throws_ps: float, own_ps: float
     """{"mana", "life": a second, "said"} from the scraps of Scrap Collector, for what pays on collecting any Remnant. Each throw past its own cooldown takes an
     Ordnance, and that takes so many scraps, so this is the least a loop picks up while it runs: no guess about how many you walk over. Scraps past a full
     Ordnance count are left out: they may stay on the ground. throws_ps: grenades thrown a second. own_ps: those the cooldown gives back.
-    "a_throw": the share of maximum mana one throw gets back, for a search in which the pool and the speed change."""
+    "a_throw": the share of maximum mana one grenade gets back, for a search in which the pool and the speed change."""
     out: dict = {"mana": 0.0, "life": 0.0, "said": [], "a_throw": 0.0}
     add = lambda what, texts: sum(float(m[1]) for t in texts if (m := re.search(what, t, re.I))) / 100  # noqa: E731
     for g in groups:
@@ -150,7 +156,7 @@ def remnants_of(pob: Pob, info: dict, lines: list[dict]) -> dict:
     pools, texts = {"mana": info["base"]["mana"], "life": info["base"]["life"]}, [r["line"] for r in lines if not r["gem"]]
     loop = [g for g in told if any(SCRAPS.search("\n".join(x["lines"])) for x in g["gems"])]
     thrown = [r for r in pob.parts() if r["counted"] and r["stored"] and r["count"] == 1 and "Grenade" in r["name"]] if loop else []
-    scrap = scraps(loop, texts, max((r["speed"] for r in thrown), default=0.0), OWN_THROWS, pools)
+    scrap = scraps(loop, texts, max((r["speed"] * r.get("in_turn", 1) for r in thrown), default=0.0), OWN_THROWS, pools)
     if not groups:
         return {**scrap, "scrap_mana": scrap["mana"]}
     import ailments
@@ -216,7 +222,7 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
     items = pob.describe()["items"] or {}
     flask = flask_of(items, "\n".join(items.values()), pob.describe().get("flasks"))
     seen = pob.view()
-    alone = runs_itself(items, "\n".join(items.values()), any(n["name"] == "Mind Over Matter" for n in seen["nodes"]))
+    alone = flask_times(runs_itself(items, "\n".join(items.values()), any(n["name"] == "Mind Over Matter" for n in seen["nodes"])), info["base"])
     found = remnants_of(pob, info, charge_budget.lines_of(pob)[0])
     gain = base["mana_regen"] + (float(plan["extra_mana"]) if plan.get("extra_mana") else alone["mana"] + found["mana"])
     size, drain = base["mana_unreserved"], boss["mana"]

@@ -459,6 +459,22 @@ class Corrected(unittest.TestCase):
         self.assertGreater(row["mana"] * row["speed"], 0)
         self.assertAlmostEqual(row["mana_ps"], row["mana"] * row["speed"], places=3)
 
+    def test_an_additional_grenade_follows_the_first(self):
+        raw = "Rarity: RARE\nTry\nMakeshift Crossbow\nImplicits: 0"
+        both = {}
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.with_groups(("Cluster Grenade",))
+            for n, line in ((1, ""), (2, "\nGrenade Skills Fire an additional Projectile")):
+                self.pob.apply(items=[{"slot": "Weapon 1", "raw": raw + line}, {"slot": "Weapon 2", "raw": ""}])
+                both[n] = {r["part"]: r for r in self.pob.parts(["Cluster Grenade"], every=True)}
+        for part in ("Primary Grenade", "Mini Grenades"):   # the small ones too: a second grenade throws its own 18
+            one, two = both[1][part], both[2][part]
+            self.assertEqual((one["in_turn"], two["in_turn"]), (1, 2))
+            self.assertAlmostEqual(two["cast"], one["cast"] * 1.35, delta=one["cast"] * 0.01)
+            self.assertAlmostEqual(two["mult"], one["mult"] * 2)
+            self.assertAlmostEqual(two["cooldown"], one["cooldown"] * 2, delta=0.07)   # each spends a use
+            self.assertEqual(two["mana"], one["mana"])   # paid once
+
     def test_a_skill_entered_twice_has_its_supports_once(self):
         line = "+1000 to maximum Mana if you have at least 3 Red Support Gems Socketed"
         fire = ("Fireball", "Heft", "Rage I")

@@ -54,7 +54,7 @@ def facts(pob, info: dict, plan: dict | None = None) -> dict:
         if row["chance"] is None:
             found = [m for t in lines if (m := re.search(rf"([\d.]+)% chance to Trigger {re.escape(row['name'])}(?: per (\d+) (Strength|Dexterity|Intelligence))?", t, re.I))]
             chances[ident] = sum(float(m[1]) * (int(base[m[3][:3].lower()] // int(m[2])) if m[2] else 1) for m in found)
-    return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": alone["mana"] + picked_up["mana"] - picked_up["scrap_mana"], "a_throw": picked_up["a_throw"], "without_mana": sorted(dry),
+    return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": picked_up["mana"] - picked_up["scrap_mana"], "flask_mana": alone["mana"], "a_throw": picked_up["a_throw"], "without_mana": sorted(dry),
             "life_found": picked_up["life"], "remnants": picked_up["said"], "lines": lines, "energy": pob.energy(),
             "changes": [{k: r[k] for k in ("does", "event", "chance", "age", "seconds", "text", "keeps_low", "keeps_likely", "keeps_high") if k in r} for r in said]}
 
@@ -396,16 +396,16 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
     if told.get("own_feed"):
         said.append(told["own_feed"])
     if told.get("a_throw") and not plan.get("extra_mana"):   # scraps pay by the throw, a share of the pool this try has
-        thrown = {r["name"] for r in rows if r["stored"] and "Grenade" in r["name"]}
+        thrown = {r["name"]: r.get("in_turn", 1) for r in rows if r["stored"] and "Grenade" in r["name"]}
         for s in steps:
-            s["gain"] += told["a_throw"] * m["mana"] if s["skill"] in thrown else 0.0
+            s["gain"] += told["a_throw"] * m["mana"] * thrown.get(s["skill"], 0)
     for name in sorted({s["skill"] for s in steps if s["cost"] and s["skill"].split(":")[0] in told.get("without_mana", ())}):
         said.append(f"{name}: used without the mana for it too, while Surrounded (gem/defy-ii)")
         for s in steps:
             s["cost"] = 0.0 if s["skill"] == name else s["cost"]
     if steps:
         if any(s["cost"] for s in steps):
-            pool = Pool(m["mana_unreserved"], m["mana_regen"] + m["mana_leech"] + (float(plan["extra_mana"]) if plan.get("extra_mana") else told["runs_itself"]), longest=longest)
+            pool = Pool(m["mana_unreserved"], m["mana_regen"] + m["mana_leech"] + (float(plan["extra_mana"]) if plan.get("extra_mana") else told["runs_itself"] + told.get("flask_mana", 0.0) * (m.get("mana_flask") or 1)), longest=longest)
         if any(s["life"] for s in steps):
             blood = Pool(m["life"], (m["life_regen"] + m["life_leech"] + told.get("life_found", 0.0)) * recovery, longest=longest)
         presses = press_times(steps, longest, pool, blood)
@@ -419,6 +419,8 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
                 said.append(f"waits {p.waited:.1f} of {longest:g} s for {word}, with no flask pressed")
     else:
         presses, how = [], "nothing to press: everything runs by itself"
+    for name, many in {r["name"]: r["in_turn"] for r in rows if r["picked"] and r.get("in_turn", 1) > 1}.items():
+        said.append(f"{name}: each use throws {many:g} Grenades one after another, and the boss takes all of them, as the game's own text says; nobody has timed it yet [keyword/crossbows]")
     told["kept"] = {s["skill"]: lying(presses, s["skill"], s["lasts"], s["keep"]) for s in steps if s.get("keep")}
     for s in steps:
         if s.get("keep"):
@@ -589,7 +591,7 @@ class Score:
         rows = [{"ailments": {}, "skill_part": None, **r} for r in m.get("parts") or []]
         if not rows:
             return {**m, "peak_dps": m["dps"]}
-        at = json.dumps([rows, m.get("mana"), m["mana_unreserved"], m["mana_regen"], m["mana_leech"], m["life"]], sort_keys=True)
+        at = json.dumps([rows, m.get("mana"), m["mana_unreserved"], m["mana_regen"], m["mana_leech"], m.get("mana_flask"), m["life"]], sort_keys=True)
         if at not in self.known:
             try:
                 r = simulate(rows, self.constants["told"], m, seconds=fight_rows.setting("search_length"), n=int(fight_rows.setting("fights_in_search")))
