@@ -33,7 +33,7 @@ function state(m) { const last = m.steps.at(-1), key = [m.craft.id, m.craft.at, 
   return m.selling && s.kind === "go" ? { ...s, kind: "sell", could: true } : s; }
 const magic = s => !!s.it && /^Rarity: Magic/im.test(s.it.text || "") && !!s.next?.use;   // still to get the step that makes it rare
 /* A reveal as price levels, and how good an offer has to be not to look a second time; null where there's nothing to choose. */
-const levels = (m, s) => { if (s.levels === undefined) { const o = s.it ? L.offers(m.craft, s.it) : null; s.levels = o?.points.length ? Object.assign(Bench.guide(o.points.map(x => ({ ...x, kind: cap(x.kind.replace(/^added (\w+) damage$/, "adds $1").replace(/^increased (\w+) damage$/, "% $1").replace(/^increased (\w+) damage .*accuracy.*$/, "% $1 with Accuracy")) }))), { once: o.once }) : null; } return s.levels; };
+const levels = (m, s) => { if (s.levels === undefined) { const o = s.it ? L.offers(m.craft, s.it) : null; s.levels = o?.points.length ? Object.assign(Bench.guide(o.points.map(x => ({ ...x, kind: cap(x.kind.replace(/^added (\w+) damage$/, "adds $1").replace(/^increased (\w+) damage$/, "% $1").replace(/^increased (\w+) damage .*accuracy.*$/, "% $1 with Accuracy").replace(/^increased (\w+) damage .*reduced attack speed$/, "% $1, slower attacks")) })), o.once), { once: o.once }) : null; } return s.levels; };
 const named = n => `${n.uses?.[0]?.[1] > 1 ? `${n.uses[0][1]} ` : ""}${n.use}${n.uses?.[0]?.[1] > 1 ? "s" : ""}`;
 const askOf = (m, s) => s.it ? L.ask(m.craft, s.it) : { prices: [], needs: [] }, prices = (m, s) => askOf(m, s).prices;
 /* What tells it from the others: its lines that not all of them have. */

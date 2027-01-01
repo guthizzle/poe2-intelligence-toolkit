@@ -166,10 +166,10 @@ def weapons(made: dict, starts: list[dict], f: route_finder.Finder, tries: int, 
     page, finder = [p["asks"] - p["spent"] for p in plays], [(price(p["item"]) or 0.0) - p["spent"] for p in plays]
     mean, error = statistics.fmean(page), statistics.stdev(page) / len(page) ** 0.5
     say(f"{c['id']}: {len(plays)} crafts made by the page's words alone. By the page's prices {mean:+.1f} div a craft, give or take {error:.1f}; the page says {c['sure']:+.1f}. By the finder's own prices, which look at no cheaper rival, {statistics.fmean(finder):+.1f}.")
-    if abs(mean - c["sure"]) > 2.5 * error + 0.1 * c["sure"]:
+    if abs(mean - c["sure"]) > 2.5 * error + 0.1 * abs(c["sure"]):
         good = False
         say("  FAULT: done as the page says, it doesn't come to what the page promises")
-    if statistics.fmean(finder) < 0.9 * mean - 2 * error:
+    if statistics.fmean(finder) < mean - 0.1 * abs(mean) - 2 * error:
         # Two prices for one item: the one held beside the owner's own sales of it wins (craft_weapon.counted).
         if "you sold with the same +levels" in craft_weapon.counted(c["base"], craft_sim.bases()[c["base"].lower()]["pool"], c["calc"]["levels"])[1]:
             say("  The finder's own prices bring less, but the page's are held to what the owner's own sales of these brought.")
