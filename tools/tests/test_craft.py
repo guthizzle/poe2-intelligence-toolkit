@@ -974,6 +974,22 @@ class Joined(unittest.TestCase):
         self.assertEqual(craft_page.quick(r), "", "with a prefix missing the essence can take the +levels")
 
 
+    def test_weapons_without_levels_are_looked_at_by_their_damage(self):
+        """They were left out, so a weapon that sells by its damage alone could never be found."""
+        import datetime as dt
+        import types
+        import craft_weapon
+        now, sent = dt.datetime.now(dt.timezone.utc), []
+        sale = lambda text: {"base": "Test Blade", "gone": None, "div": 3.0, "time": now, "mods": "{P1}", "ilvl": 80, "text": text}  # noqa: E731
+        run = lambda *a, **k: sent.extend(json.loads(k["input"])["scan"]) or types.SimpleNamespace(stdout="[]")  # noqa: E731
+        with mock.patch.multiple(craft_weapon, asked=lambda *a: ([[100, 1.0]], craft_weapon.MANY), counted=lambda *a: ([], ""), steps=lambda: [], lords=lambda: [],
+                                 own_lines=lambda x, pool: [{"text": x["text"], "side": "prefix", "locked": False}]), \
+             mock.patch.object(craft_weapon.listings, "saved", lambda _: [sale("Adds 20 to 30 Fire Damage"), sale("+50 to Accuracy Rating")]), mock.patch.object(craft_weapon.listings, "stats_of", lambda x: {}), \
+             mock.patch.multiple(craft_weapon.craft_sim, bases=lambda: {"b": {"name": "Test Blade", "pool": "test", "rate": 1}}, material_prices=lambda: {"div": {"Greater Essence of Haste": 0.1}}, exported=lambda p: p), \
+             mock.patch.object(craft_page, "weapon", lambda r: {}), mock.patch.object(craft_weapon.subprocess, "run", run):
+            craft_weapon.scan(24, [])
+        self.assertEqual([i["lines"][0]["text"] for t in sent for i in t["items"]], ["Adds 20 to 30 Fire Damage"])
+
 
 if __name__ == "__main__":
     unittest.main()
