@@ -127,6 +127,74 @@ def best_case(text: str) -> bool:
     return False
 
 
+# An answer on the way (a part to add, a class, a purchase): what a reader of a finished build gets from the build's own checks has to be in its words.
+LOOKS_FOR = re.compile(r"\b(?:find|look(?:ing)? for|(?:need|want) (?:some|any|a way|to find)|something like|any (?:way|idea)s?|what else)\b", re.I)
+RULED_OUT = re.compile(r"^\W*(?:also )?(?:(?:tried|looked at|ruled out|checked|no gain|out)\b[^:\n]{0,40}:)([^\n]*)", re.I | re.M)
+PAID = re.compile(r"\b(?:what it costs|(?:ways?|have|need) to pay|costs?:?\W{0,6}(?:you )?\d+ (?:spirit|(?:passive )?points?|mana)|you(?:'d)? lose|you give up)\b", re.I)
+IN_ONE = re.compile(r"\b(?:all in|after paying|with (?:it|that|both) paid|paid for|net|in one sum|left over|together)\b[^\n]*\d|\|[^|\n]*\b(?:paid|paying|all in|net|with it, without)\b", re.I)
+UNPROVEN = re.compile(r"\b(?:nobody|no one) has (?:yet )?(?:tried|tested|shown|timed|played|seen|checked)|\b(?:untested|unproven|not proven|by its text|as its text reads|my own model)\b|\b(?:not|neither is|isn't|hasn't been|never) (?:been )?(?:tested|tried|proven)\b", re.I)
+WITHOUT = re.compile(r"\bif not\b|\bif (?:only )?half\b[^\n]*\d|\bif\b[^.:\n]*?(?:n't\b|\bnot\b|\bonly\b|\bfails?\b)[^\n]*\d|\bwithout (?:it|that|them|this)\b[^\n]*\d", re.I)
+WHOLE = re.compile(r"\beffective life\b", re.I)
+
+
+LEVEL = re.compile(r"[^.\n]*\bgem level \d+\b[^.\n]*", re.I)
+WHY = re.compile(r"\b(?:because|since|so that|as far as|the most|the highest|enough|needs?|until|from|to fit|fits)\b", re.I)
+NOW = re.compile(r"^\W*(?:now|today|before|as it is|current\w*)\b", re.I)
+PLACED = re.compile(r"\b\d+ (?:\w+ )?points?\b|\bin place of\b|\binstead of\b|\brefund\w*\b|\breplac\w*\b", re.I)
+
+
+def ruled_out(asked: str, text: str) -> int:
+    """How many things the reply rules out by name that the request didn't name."""
+    told = [x.strip() for line in RULED_OUT.findall(text) for x in re.split(r"[,;]|\band\b|\. ", re.sub(r"\([^)]*\)", "", line)) if re.search(r"[A-Za-z]{3}", x)]
+    return sum(not any(w in plain(asked) for w in [plain(" ".join(re.findall(r"[A-Z][\w']+", x)[:3]) or x)] if w.strip()) for x in told)
+
+
+def tables(text: str) -> list[list[list[str]]]:
+    out: list[list[list[str]]] = [[]]
+    for line in text.splitlines():
+        if line.lstrip().startswith("|"):
+            if not re.fullmatch(r"[\s|:-]+", line):
+                out[-1].append([c.strip() for c in line.strip().strip("|").split("|")])
+        elif out[-1]:
+            out.append([])
+    return [x for x in out if x]
+
+
+@functools.lru_cache(None)
+def notables() -> frozenset[str]:
+    return frozenset(r[0] for r in db.game().execute("select name from passive where kind in ('notable', 'keystone')"))
+
+
+def answer(asked: str, text: str, notes: str = "", shown: list[str] = ()) -> list[tuple[str, str]]:
+    """What an answer on the way leaves out. On 2027-01-01 three faults that were mended for finished builds came back in one: the mends ran on builds only."""
+    out = []
+    if LOOKS_FOR.search(asked) and ruled_out(asked, text) < 3:
+        out.append(("others-tried", "they asked you to find something, and their examples only say what kind. Go through everything of that kind the character can have (event_pairs.py \"<event>\", pack_clear.py bursts, find.py), and give one line "
+                                    "\"Also ruled out: <name> (<why, or its number>), ...\" with three or more they didn't name. Nothing found? End with what would help instead"))
+    head = next((p for p in re.split(r"\n\s*\n", text.strip()) if not p.lstrip().startswith("|")), "")
+    if any(NOW.match(row[0]) for t in tables(text) for row in t[1:]) or any(NOW.match(c) for t in tables(text) for c in t[0][1:]):
+        if not re.search(r"\d", head):
+            out.append(("verdict", f"the first lines have to carry the number they rest on, the best gain of the table and why it is or isn't worth it: {head.strip()[:120]!r}"))
+    loose = [f for f in shown if Path(f).suffix.lower() in (".xml", ".build", ".md", ".html") and Path(f).stem.lower() not in text.lower()]
+    if loose and not re.search(r"\b(?:files?|lists?|planner)\b", text, re.I):
+        out.append(("files", f"{', '.join(loose)} comes with it, and the reply doesn't say what it is or what to do with it. A line for each, or leave it out"))
+    takes = "\n".join(x for x in text.splitlines() if re.search(r"\b(?:take|pay|pays|allocate)\b", x, re.I))
+    if (taken := [n for n in notables() if " " in n and n in takes]) and not PLACED.search(text):
+        out.append(("placed", f"{', '.join(sorted(taken)[:4])}: say how many points, what goes out for it, and from where"))
+    if odd := next((x for x in LEVEL.findall(text) if not WHY.search(x)), ""):
+        out.append(("placed", f"a level without its reason: {odd.strip()[:100]!r}"))
+    if PAID.search(text) and not IN_ONE.search(text):
+        out.append(("one-sum", "the gain stands in one place and its price in another: give the numbers with the price paid (\"all in: ...\"), for each way to pay, also what Path of Building can't see, such as a charm's buff. "
+                               "Measured in one go: python tools/try_out.py <build.xml> \"<the gain>; <what pays for it>\""))
+    if loose := [p for p in re.split(r"\n\s*\n|\n(?=[-*] )", text) if UNPROVEN.search(p) and not WITHOUT.search(p)]:
+        out.append(("if-not", f"something here rests on what nobody has shown: say right there what is left if it doesn't hold, with a number (\"If not, ...\"): {loose[0].strip()[:120]!r}"))
+    if MILLIONS.search(text) and best_case(text):
+        out.append(("best-case", BEST_CASE))
+    if MILLIONS.search(text) and WHOLE.search(text):      # it hands over a whole build, finished or not
+        out += [("left-out", x) for x in left_out(text, notes)]
+    return out
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("message")
@@ -134,11 +202,13 @@ def main() -> int:
     p.add_argument("--show", action="append", default=[])
     p.add_argument("--asked", default="", help="the owner's request, as text or a file")
     p.add_argument("--whole", action="store_true", help="it hands over a finished build")
+    p.add_argument("--answer", action="store_true", help="it is an answer on the way: something to add, choose, buy or respec to")
     a = p.parse_args()
     text = Path(a.message).read_text(encoding="utf-8")
     found = judge(text, a.kind, a.show)
     found += [("left-out", x) for x in left_out(text)] + [("best-case", BEST_CASE)] * best_case(text) if a.whole else []
     asked = Path(a.asked).read_text(encoding="utf-8") if a.asked and len(a.asked) < 200 and Path(a.asked).is_file() else a.asked
+    found += answer(asked, text, "", a.show) if a.answer else []
     if left := unanswered(asked, text) if asked else []:
         found.append(("unanswered", f"they named {', '.join(left)}: say for each whether it is in, and what it would change"))
     print("\n".join(f"{name}: {what}" for name, what in found) or "Nothing against it. Whether it is right, only a reader can say.")

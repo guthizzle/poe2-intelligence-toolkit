@@ -237,6 +237,21 @@ class Market(unittest.TestCase):
         self.assertIn("looked today", why(good, r | {"start_seen": "2026-12-20T10:00:00Z"})[0])
         self.assertIn("ordinary luck", why(good, made={"sure": 15, "middle": 2})[0])
         self.assertIn("a third less", why(good, r | {"brings": 60})[0])
+        batch = {"n": 9, "each": 14.0, "mean": 17.0, "third": 8.0}
+        self.assertEqual(why(good, made={"sure": 15, "middle": 2, "batch": batch}), [], "made nine at a time, the usual batch counts")
+        self.assertIn("9 made together usually 4.0", self.unready(good, r, {"sure": 15, "middle": 2, "batch": batch | {"each": 4.0}})[0])
+        self.assertIn("a third less", self.unready(good, r, {"sure": 15, "middle": 2, "batch": batch | {"third": -1.0}})[0])
+
+    def test_a_batch_is_as_many_as_sell_and_every_base_counts_at_the_dearest_price(self):
+        import craft_weapon
+        on_sale = [(120.0, 2.0, "", "a"), (120.0, 3.0, "", "a"), (110.0, 3.0, "", "b"), (60.0, 1.0, "", "c"), (130.0, 90.0, "", "d")]
+        sums = lambda made, r, tries: {"sums": {"nets": [0.0, 10.0, 50.0], "spent": r["start_cost"] + 4, "sure": 20 - made["cost"], "third": 9 - made["cost"]}}  # noqa: E731
+        with mock.patch.multiple(craft_weapon, starts=lambda r: on_sale, started=lambda r, t: r, bought=lambda m, t: m, work_out=sums):
+            b = craft_weapon.together({}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 1.5)
+            self.assertEqual((b["n"], b["start"], b["mean"], b["third"]), (3, 3.0, 17.0, 6.0))
+            self.assertAlmostEqual(b["each"], b["total"] / 3, delta=0.06)
+            self.assertEqual(b["loses"], 0.33)
+            self.assertIsNone(craft_weapon.together({}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 0.5), "one alone is no batch")
 
     def unready(self, sale, r, made):
         with mock.patch.object(craft.market, "kept", lambda pool: sale):
