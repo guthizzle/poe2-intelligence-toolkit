@@ -104,10 +104,12 @@ function build(s) { let item = { ...S.blank(base, s.ilvl || ilvl, s.rarity), soc
 /* The value of every place, and the best thing to do there. sell: what the item brings now. dear: a coin spent counts for so much more, for a purse that can't take
    bad luck. A step is taken only when it beats selling by a little, so that noise in the prices doesn't keep a craft going. */
 let worth, choice;
-let handling = 0.003; const SURE = 15; // a use costs a little time too, in divines, or a plan would click for hours to save nothing; plays that count for as much as what the example showed
-/* Where a move leads: what the place's example showed, corrected by what real items did in play. Items of one place differ in their worthless lines, and those decide what can still land. */
-function real(m) { if (!m.n) return m.to; const to = new Map(m.to.map(([k, p]) => [k, p * SURE])); for (const [k, n] of m.seen) to.set(k, (to.get(k) || 0) + n); return [...to].filter(([k]) => places.has(k)).map(([k, w]) => [k, w / (SURE + m.n)]); }
-const saw = (m, k) => { m.seen ||= new Map(); m.seen.set(k, (m.seen.get(k) || 0) + 1); m.n = (m.n || 0) + 1; };
+let handling = 0.003; const SURE = 40; // a use costs a little time too, in divines, or a plan would click for hours to save nothing; real items each step is looked at with
+/* Where a move leads: the average of what it does to the place's example and to the first SURE real items that came there in play. Items of one place differ in their worthless lines, and those
+   decide what can still land. Each counts with all its exact chances, never with the one line it happened to get: a single lucky hit made 4.8% of a line that comes 0.5% of the time (2027-01-01). */
+function real(m) { if (!m.n) return m.to; const to = new Map(m.to); for (const [k, n] of m.seen) to.set(k, (to.get(k) || 0) + n); return [...to].filter(([k]) => places.has(k)).map(([k, w]) => [k, w / (1 + m.n)]); }
+const saw = (m, to) => { m.seen ||= new Map(); for (const [k, p] of to) m.seen.set(k, (m.seen.get(k) || 0) + p); m.n = (m.n || 0) + 1; }, full = m => (m.n || 0) >= SURE;
+const leadsTo = (item, act) => S.ends(P, item, act, dice(7), 200).map(e => { const k = keyOf(e.item); if (!places.has(k)) visit(k, e.item, 10 * e.p, queue); return [k, e.p]; });
 function settle(sell, last, dear = 0, least = 0.02) { const keys = [...places.keys()], at = new Map(keys.map((k, i) => [k, i])), base_ = Float64Array.from(keys, k => sell(k) || 0), v = base_.map((x, i) => Math.max(x, last?.get(keys[i]) || 0)), pick = new Int32Array(keys.length).fill(-1);
   // It goes on from the last answer. That one may be too high, but every use costs at least `handling`, so what isn't earned sinks by more than the 0.001 that would end this.
   // Every use as numbers in one long row, as this is gone through hundreds of times: a loop of fifty misses to a hit settles slowly.
@@ -170,11 +172,11 @@ function play({ start, tries, plan: n_, seed = 1, budget = 1e9, most = 300, lear
   for (let n = 0; n < tries; n++) { const rng = dice(7919 * (n + 1) + 104729 * seed); let item = from ? clean(from[n % from.length]) : build(start), spent = 0, uses = 0, end = "sold";
     for (;; uses++) { const k = keyOf(item), x = places.get(k), i = choice.get(k) ?? -1; if (learn && (!x || !x.moves && x.reach < 9)) visit(k, item, 10, queue); if (!x) { end = "new"; break; } if (note && !noted.has(k)) noted.set(k, item); if (i < 0) break; if (uses >= most) { end = "long"; break; }
       const m = x.moves[i]; if (spent + m.cost > budget) { end = "budget"; break; } let act = m.act;
-      if (act.marks) { const took = onItem(x.item, item, act); if (took.includes(-1)) { if (learn) saw(m, k); end = "stuck"; break; } act = { ...act, marks: took }; }
+      if (act.marks) { const took = onItem(x.item, item, act); if (took.includes(-1)) { if (learn && !full(m)) saw(m, [[k, 1]]); end = "stuck"; break; } act = { ...act, marks: took }; }
       spent += m.cost; const name = [...act.omens, act.use].join(" + ") + (act.marks?.length > 1 ? ` (${act.marks.length} at once)` : ""); used[name] = (used[name] || 0) + 1;
       if (act.use === "Reveal") { const value = o => worth.get(keyOf(S.choose(item, o))) || 0, best = l => l.reduce((b, o) => value(o) > value(b) ? o : b); let l = S.options(P, item, rng); if (!l.length) { end = "stuck"; break; } let o = best(l);
         if (m.echo) { const mean = m.sets.reduce((t, s, i) => t + m.how[i] * Math.max(...s.map(z => worth.get(z) || 0)), 0); if (value(o) < mean) { l = S.options(P, item, rng); if (l.length) o = best(l); } } item = S.choose(item, o); }
-      else { const no = S.why(P, item, act); if (no) { if (learn) saw(m, k); end = "stuck"; break; } item = S.use(P, item, act, rng).item; if (learn) { const y = keyOf(item); if (!places.has(y)) visit(y, item, 10, queue); saw(m, y); } } }
+      else { const no = S.why(P, item, act); if (no) { if (learn && !full(m)) saw(m, [[k, 1]]); end = "stuck"; break; } if (learn && !full(m)) saw(m, leadsTo(item, act)); item = S.use(P, item, act, rng).item; if (learn) { const y = keyOf(item); if (!places.has(y)) visit(y, item, 10, queue); } } }
     if (caught) caught.push([keyOf(item), item]); out.push({ spent, uses, end, ...show(keyOf(item), item) }); }
   return { used, out }; }
 

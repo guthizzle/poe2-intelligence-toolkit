@@ -25,3 +25,4 @@
 .crafting .to details button,.crafting .got details button{width:100%;margin-top:8px}
 .crafting .to button>small{max-width:200px;text-align:end}@media(max-width:760px){.crafting .to button>small{max-width:none;text-align:start}}
 @media(max-width:760px){.crafting .figures{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}}
+.crafting .got.order{font-size:inherit;color:inherit;display:grid;gap:6px;padding-left:26px}.crafting .got.order button{width:100%;display:block}
