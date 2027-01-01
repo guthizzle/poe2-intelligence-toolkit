@@ -66,6 +66,10 @@ class Answers(unittest.TestCase):
         with Pob() as pob:
             pob.load(HERE.parent.parent / "examples/lightning-arrow-deadeye.xml")
             self.assertEqual([m["dps"] for m in pob.eval_all(changes)], one_by_one)
+            slot = next(i["slot"] for i in pob.view()["items"] if i["slot"].startswith("Ring"))
+            bare, odd = pob.swap_all([{"items": [{"slot": slot, "raw": ""}]}, {"items": [{"slot": "No such slot", "raw": "x"}]}])
+            self.assertEqual(bare["dps"], pob.swap(items=[{"slot": slot, "raw": ""}])["dps"])
+            self.assertIsInstance(odd, PobError, "one that can't be done doesn't stop the others")
 
 
 class SlamLeech(unittest.TestCase):

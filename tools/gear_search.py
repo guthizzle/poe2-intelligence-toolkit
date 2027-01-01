@@ -740,12 +740,13 @@ class Search:
                 and not any(n in self.text(self.worn[s]) for n in unique_copies.PICKED if n != name)]
         if not free or self.aims.no("item", name):
             return None
+        beside = {s: Worn(x) for s, x in affix_check.tagged({s: self.text(w) for s, w in self.worn.items()}).items()} if name == "Pale Sovereign's Demand" else {}
         empty = self.tries([{s: Worn(unique_copies.with_lines(raw, []))} for s in free])
         slot = next((s for s in free if name in self.text(self.worn[s])), free[empty.index(max(empty))])
         places, picks, out = unique_copies.choices(raw), [], []
         while places:
             sets = [(k, line) for k, place in enumerate(places) for line in place if line not in picks and not self.aims.no("modifier", untagged(line), slot)]
-            got = self.tries([{slot: Worn(unique_copies.with_lines(raw, [*picks, line]))} for _, line in sets])
+            got = self.tries([{**beside, slot: Worn(unique_copies.with_lines(raw, [*picks, line]))} for _, line in sets])
             if not got or out and max(got) <= score(out[-1][2], self.need) + WORTH / 2:
                 break
             at = got.index(max(got))
