@@ -240,7 +240,7 @@ def tier_floor(ranges: dict, text: str) -> str:
 
 def give_up(r: dict, blocks: list[list[str]]) -> None:
     """Places with a fractured line that keeps the craft's own line off for good end there: the item is sold."""
-    never = {shape for shape, off in blocks if off in goal(r)}
+    never = {shape for shape, off, _ in blocks if off in goal(r)}
     for p in r["places"][1:]:
         if p["use"] and (bad := next((x["text"] for x in p["lines"] if x["locked"] and {market.shape(x["text"]), market.shape(x["text"]).lstrip("+")} & never), None)):
             p |= {"dead": bad, "use": None, "omens": [], "marks": None, "to": [], "role": "miss", "worth": p["sells"]}
@@ -315,8 +315,8 @@ def sums(r: dict, shown: dict) -> dict:
     return shown | {"middle": r["typical"], "loses": r["loses"], "brings": r["sure"] + shown["spent"]}
 
 
-def blocks(r: dict) -> list[list[str]]:
-    """[a line as its shape, the line it keeps off the item]: for what the craft is after and what its alloys and essences add. An item can't have two lines of one group."""
+def blocks(r: dict) -> list[list]:
+    """[a line as its shape, the line it keeps off the item, whether only a fractured one does]: an essence or alloy takes the place of a loose line of its own group (crafting/essences, likely), a slam can't. for what the craft is after and what its alloys and essences add. An item can't have two lines of one group."""
     pool = craft_sim.pool(r["pool"])
     first = next((p for p in r["places"] if p["marks"]), None)   # before the rune is in, a reforge can't lock one of its lines
     runes = first and "socketed" not in (first["looks"] or "")
@@ -331,7 +331,8 @@ def blocks(r: dict) -> list[list[str]]:
         for shape, theirs in groups.items():
             if (shape in rolled or not runes) and shape != market.shape(text) and mine & theirs:
                 out[shape.replace("\n", " / ")] = text.replace("\n", " / ")
-    return [list(x) for x in out.items()]
+    crafted = lambda t: all(x["made"] == "craft" for p in r["places"] for x in p["lines"] if market.shape(x["text"]) == market.shape(t.replace(" / ", "\n")))  # noqa: E731
+    return [[shape, text, crafted(text)] for shape, text in out.items()]
 
 
 def costs(r: dict) -> dict[str, float]:
@@ -479,7 +480,7 @@ def joined(r: dict) -> None:
     bone = lambda p: any(x["made"] == "abyss" for x in p["lines"])   # noqa: E731
     now: dict[int, int] = {}
     priced = bool(r.get("pool")) and not r.get("weapon") and not any(p.get("rolled") for p in r["places"])
-    shut = {shape.split(" / ")[0] for shape, _ in blocks(r)} if priced else set()
+    shut = {shape.split(" / ")[0] for shape, _, locked in blocks(r) if not locked} if priced else set()
     for f in ends:
         # A seldom good line too: 20% more Spell Damage ended a focus at 2.5 div where a worthless line went on to 8.5, as the finder met it in one craft of sixty.
         over = priced and not any(market.shape(least(x).split("\n")[0].split(" / ")[0]) in shut for x in f["lines"] if x["good"])
@@ -655,7 +656,7 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
                 onward = {} if r.get("weapon") or hits else {craft.plain(saved[n]["worth"]): now[n]["worth"] for n, _ in p["to"] if n in saved and saved[n]["use"] and now[n].get("use")}   # only where this reveal leads
                 p["order"] = [[m[2], [[int(d), round(onward.get(v, float(v) * brought), 1)] for d, v in re.findall(r"(\d+)=([\d.e+]+)", m[3])], bool(m[1])] for x in listed[p["n"]] if (m := re.match(r"(~?)(.*): ((?:\d+=[\d.e+]+ ?)+)$", x))]
         if not (r.get("weapon") or hits):
-            kept_out = {shape for shape, _ in blocks(r)}
+            kept_out = {shape for shape, _, locked in blocks(r) if not locked}
             for p in r["places"]:   # a line that adds something comes before one that adds nothing: the plan goes on past both (named apart only from a fifth more)
                 none = max((v for x in p.get("order") or () if x[2] and market.shape(x[0]) not in kept_out for _, v in x[1]), default=0)
                 p |= {"order": [x if x[2] or market.shape(x[0]) in kept_out else [x[0], [[d, max(v, round(none * 1.25, 1))] for d, v in x[1]], False] for x in p["order"]]} if p.get("order") else {}
