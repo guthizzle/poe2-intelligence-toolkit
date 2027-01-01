@@ -19,11 +19,14 @@ function whose(items, now) { const has = t => now.some(y => clean(y.text) === cl
 
 const mean = t => { const n = (t.split(" / ")[0].match(/\d+(\.\d+)?/g) || []).map(Number); return n.length ? n.reduce((a, b) => a + b) / n.length : 0; };
 /* A reveal as price levels, best first: [{ lo, hi, least: [{ kind, text: the lowest roll that is worth this, top: no roll of it is worth more }], rest: all else }].
-   points: every line that can come, at several of its rolls: [{ kind, text, v: what the item brings with it }]. No more than `most` levels, so it can be read at the Well. */
-function guide(points, most = 5) { if (!points.length) return []; const kinds = new Map(); for (const x of points) kinds.set(x.kind, [...(kinds.get(x.kind) || []), { ...x, n: mean(x.text) }]);
+   points: every line that can come, at several of its rolls: [{ kind, text, v: what the item brings with it }]. Lines of one level are worth about the same, and
+   levels that hold only the same one kind are one: of two such lines the higher roll is the better, which needs no row. once: what a second look brings, or null; no level reaches across it. */
+function guide(points, once = null) { if (!points.length) return []; const kinds = new Map(); for (const x of points) kinds.set(x.kind, [...(kinds.get(x.kind) || []), { ...x, n: mean(x.text) }]);
   for (const l of kinds.values()) { let up = 0; l.sort((a, b) => a.n - b.n || a.v - b.v); for (const x of l) x.by = up = Math.max(up, x.v); }   // a better roll never stands lower
   const all = [...kinds.values()].flat().sort((a, b) => b.by - a.by), base = all.at(-1).by, low = x => x.by <= base + Math.max(.5, .1 * base), good = all.filter(x => !low(x)), rest = all.filter(low);
-  let levels = []; for (let r = .85; ; r -= .05) { levels = []; for (const x of good) { const l = levels.at(-1); if (l && (x.by >= r * l[0].by || l[0].by - x.by < .8)) l.push(x); else levels.push([x]); } if (levels.length < most || r < .1) break; }
+  const levels = [], one = l => l.every(x => x.kind === l[0].kind) ? l[0].kind : null, side = x => once != null && x.by < once;
+  for (const x of good) { const l = levels.at(-1); if (l && side(l[0]) === side(x) && (x.by >= .8 * l[0].by || l[0].by - x.by < .8)) l.push(x); else levels.push([x]); }
+  for (let i = 1; i < levels.length; i++) if (one(levels[i]) && one(levels[i]) === one(levels[i - 1]) && side(levels[i][0]) === side(levels[i - 1][0])) levels[i - 1].push(...levels.splice(i--, 1)[0]);
   const ends = l => ({ lo: Math.min(...l.map(x => x.by)), hi: Math.max(...l.map(x => x.by)) }), seen = new Set();
   return [...levels.map(l => ({ ...ends(l), least: [...kinds].flatMap(([kind, k]) => { const mine = k.filter(x => l.includes(x)); if (!mine.length) return []; const top = !seen.has(kind); seen.add(kind); return [{ kind, text: mine[0].text, top, any: mine[0] === k[0] }]; }) })), ...(rest.length ? [{ ...ends(rest), least: [], rest: true }] : [])]; }
 /* The level an offered line stands in, 0 the best: what somebody reads off the guide. */

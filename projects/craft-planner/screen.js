@@ -1,0 +1,36 @@
+// What the making screen says of the item on it, read from its words and its table alone, as a person beside the game reads it. For follow.js and plan_follow.js, which check the page.
+"use strict";
+const plainly = html => html.replace(/<br>|<\/(p|h1|h2|h3|li|td|th|small|div|button)>/g, "\n").replace(/<[^>]*>/g, "").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).replace(/&amp;/g, "&").trim();
+const number = t => t == null ? null : +t.replace(/,/g, "").replace("−", "-"), shape = t => t.replace(/[+-]?\d+(\.\d+)?/g, "#").toLowerCase().replace(/\s+/g, " ").trim();
+const size = t => { const n = (t.split(" / ")[0].match(/\d+(\.\d+)?/g) || []).map(Number); return n.length ? n.reduce((a, b) => a + b) / n.length : 0; };
+
+/* { head, text, act: "use" | "reveal" | "reforge" | "sell" | "paste" | "which" | "no" | null, use, many, omens, marks: [texts], worth, now: what selling now brings, up: how many end ahead, sell, rows, again } */
+function screen(html) { const stack = html.slice(Math.max(0, html.indexOf('<div class="stack">'))), big = stack.match(/<section class="card big">([\s\S]*?)<\/section>/)?.[1] || "", head = plainly(big.match(/<h1>([\s\S]*?)<\/h1>/)?.[1] || ""), text = plainly(big), note = plainly(stack.match(/<section class="says bad"[^>]*>([\s\S]*?)<\/section>/)?.[1] || "");
+  const out = { head, text, note, act: null, omens: [], marks: [], worth: number(text.match(/Going on brings ([−\d.,]+) div/)?.[1]), now: number(text.match(/selling now ([−\d.,]+) div/)?.[1]), up: text.match(/^.*Going on brings.*$/m)?.[0].match(/\. (.*?) ends? ahead of selling now/)?.[1] || null, sell: null, rows: table(stack), again: null };
+  out.again = out.rows.findIndex(r => r.again); if (/<h2>Which (jaw)?bone did you use\?/.test(stack)) out.which = [...stack.matchAll(/data-bone="(\d+)"><b>(.*?)<\/b>/g)].map(m => plainly(m[2]));
+  const [what, ...rest] = head.split("\n"), m = what.match(/^(?:(\d+) )?(.*)$/); if (/^List it at /.test(head)) { out.act = "sell"; out.sell = number(head.match(/at ([−\d.,]+) div/)?.[1]); }
+  else if (/^The Well of Souls/.test(head)) out.act = "reveal"; else if (/^The Forgemaster/.test(head)) out.act = "reforge"; else if (/^Now paste it/.test(head)) out.act = "paste"; else if (/can’t be worked out/.test(head)) out.act = "no";
+  else if (head) { out.act = "use"; out.many = +(m[1] || 1); out.use = m[1] > 1 ? m[2].replace(/s$/, "") : m[2]; out.omens = (rest.join(" ").match(/^with (.*)$/)?.[1] || "").split(" and ").filter(Boolean); out.marks = [...(big.match(/<p>On (<b>[\s\S]*?)<\/p>/)?.[1] || "").matchAll(/<b>([\s\S]*?)<\/b>/g)].map(x => plainly(x[1])); }
+  return out; }
+/* The table of a reveal, best first: { least: [[column or null, roll or whole line]], rest, lo, hi, again: looking a second time stands right above it }. */
+function table(html) { const t = html.match(/<section class="card guide">[\s\S]*?<table>([\s\S]*?)<\/table>/)?.[1]; if (!t) return []; const heads = [...t.matchAll(/<th scope="col">(.*?)<\/th>/g)].map(m => plainly(m[1]).replace(/, at least$/, "").toLowerCase()).slice(1), rows = []; let again = false;
+  for (const [, tr] of t.slice(t.indexOf("<tbody>")).matchAll(/<tr>([\s\S]*?)<\/tr>/g)) { const th = tr.match(/<th scope="row"[^>]*>(.*?)<\/th>/)?.[1], cells = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => plainly(m[1])); if (!th) { if (/Reveal again/.test(tr)) again = true; else rows.at(-1).least.push(...cells.join("\n").split("\n").filter(Boolean).map(x => [null, x])); continue; }
+    const n = plainly(th).match(/[−\d.,]+/g).map(number), rest = /^Anything else$/.test(cells[0]); rows.push({ lo: n[0], hi: n.at(-1), rest, again, least: rest ? [] : cells.flatMap((c, i) => c ? [[heads[i], c]] : []) }); again = false; }
+  return rows; }
+/* The column a line belongs to, by its words. */
+function column(line) { const t = line.split(" / "), a = t[0].match(/^Adds \S+ to \S+ (\w+) Damage$/), p = t[0].match(/^[\d.]+% increased (\w+) Damage$/); return a ? `adds ${a[1]}`.toLowerCase() : p ? `% ${p[1]}${/Accuracy/.test(t[1] || "") ? " with accuracy" : ""}`.toLowerCase() : null; }
+/* Where an offered line stands: { row, over: how far above the number there, by its size }. The highest row it reaches; what reaches none is "anything else". */
+function place(rows, line) { const col = column(line), own = shape(line), mine = ([c, t]) => c == null ? shape(t) === own : c === col || shape(line.split(" / ")[0]).replace(/^#%? (to )?/, "") === c;
+  const i = rows.findIndex(r => r.least.some(x => mine(x) && size(line) >= size(x[1]) - 1e-9)); if (i < 0) return { row: rows.findIndex(r => r.rest), over: 0 }; const at = Math.max(...rows[i].least.filter(mine).map(x => size(x[1])).filter(n => size(line) >= n - 1e-9)); return { row: i, over: at ? size(line) / at - 1 : 0 }; }
+/* Which of some offered lines the table says to take: the highest row, and of two in one row the one further above its number. -1: none is good enough, look again. */
+function take(rows, lines, again = false) { const p = lines.map(l => place(rows, l)), i = p.reduce((a, x, k) => p[a].row < 0 || x.row >= 0 && (x.row < p[a].row || x.row === p[a].row && x.over > p[a].over) ? k : a, 0), from = rows.findIndex(r => r.again); return again && from >= 0 && p[i].row >= from ? -1 : i; }
+// --- a person holding a line beside the page's words; on purpose not the page's own file ---
+const ELS = "(?:Fire|Cold|Lightning)", bare = t => t.replace(new RegExp(`\\b${ELS}((?:, ${ELS})*(?:,? or ${ELS})?)\\b`, "g"), "Element").replace(/[+-]?\d+(\.\d+)?%?/g, "").replace(/\s+/g, " ").trim().toLowerCase(), els = t => t.match(new RegExp(ELS, "g")) || [];
+function half(said, own) { if (els(said).length && els(own).length && !els(own).every(x => els(said).includes(x))) return false; const adds = own.match(/^Adds ([\d.]+) to ([\d.]+) (.*)$/), kin = (a, b) => bare(a) === bare(b); let m;
+  if (adds) { const mean = (+adds[1] + +adds[2]) / 2, what = adds[3]; if (m = said.match(/^(?:Any )?added (.*?)(?: averaging ([\d.]+)(?: or more| to ([\d.]+))?)?$/i)) return kin(m[1], what) && (!m[2] || mean >= +m[2] - .51 && (/ or more$/.test(said) || mean <= +(m[3] || m[2]) + .51)); }
+  if (m = said.match(/^Any (.*)$/)) return bare(m[1].replace(/^(to|of) /, "")) === bare(own).replace(/^(to|of) /, "");
+  const want = said.replace(new RegExp(`${ELS}(, ${ELS})*( or ${ELS})?`, "g"), "Element"), got = own.replace(new RegExp(ELS, "g"), "Element"), spans = [], text = want.replace(/([\d.]+)(%?) or more|([\d.]+)(%?) to ([\d.]+)(%?)|([\d.]+)/g, (_, a, pa, b, pb, c, pc, d) => { spans.push(a ? [+a, Infinity] : b ? [+b, +c] : [+d, +d]); return `§${pa || pc || pb || ""}`; });
+  const hit = new RegExp("^" + text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/§/g, "([\\d.]+)") + "$", "i").exec(got); return !!hit && spans.every(([a, b], i) => +hit[i + 1] >= a - .01 && +hit[i + 1] <= b + .01); }
+function is(said, line) { const any = said.split(/ or (?=[+\d]|Any |Added )/); if (any.length > 1) return any.some(x => is(x, line)); const [a, ...b] = said.replace(/, (fractured|locked)$/, "").split(/, with | and (?=[+\d]|Gain)/), own = line.split(" / "); return half(a, own[0]) && (!b.length || b.every((x, i) => own[i + 1] && half(x, own[i + 1]))); }
+
+module.exports = { is, screen, place, take, plainly, size };
