@@ -635,6 +635,17 @@ class OnPob(unittest.TestCase):
         for skill in got["skills"]:
             self.assertEqual(skill["swaps"], sorted(skill["swaps"], key=lambda x: -x["score"]))
 
+    def test_supports_that_wait_for_a_state_are_listed_apart(self):
+        # Armour Implosion ranked first at +195% on a build that breaks no armour (2027-01-01)
+        row = {"old": "Payload", "dps_pct": 1.0, "ehp_pct": 0.0, "mana_ps": 0.0}
+        got = {"skills": [{"skill": "Cluster Grenade", "tried": 2, "swaps": [{**row, "new": "Armour Implosion", "score": 195.0}, {**row, "new": "Heft", "score": 5.0}]}]}
+        a = argparse.Namespace(loadout=None, level=3, ehp_weight=0.1, lineage=False, top=8)
+        with mock.patch.object(tw, "try_supports", return_value=got), mock.patch.object(tw.aims, "of", return_value=SimpleNamespace(own_goal=False, holds=[])), contextlib.redirect_stdout(io.StringIO()) as said:
+            tw.cmd_supports(Path("x.xml"), a)
+        said = said.getvalue()
+        self.assertLess(said.index("-> Heft"), said.index("Only while something holds"))
+        self.assertLess(said.index("Only while something holds"), said.index("-> Armour Implosion"))
+
     def test_one_open_pob_can_try_supports_too(self):
         import mana_fix
         text = MADE_UP.replace('<Gem nameSpec="Spark" level="19" quality="20" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" corrupted="true" corruptLevel="1"/>',

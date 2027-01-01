@@ -438,6 +438,18 @@ class Whole(unittest.TestCase):
         self.assertIn("is NOT taken out: ", got[f"passive: -{first}"])
         self.assertIn("hang on it", got[f"passive: -{first}"])
 
+    def test_a_campaign_reward_hangs_on_no_passive(self):
+        # "Ancient Aegis is not taken out: Gembloom Skull hangs on it" (2027-01-01)
+        nodes = make_build.tree_data()["nodes"]
+        main, start, _, _ = make_build.graphs(nodes, "Sorceress", "Stormweaver")
+        first = min(main[start])
+        end = next(i for i in sorted(main[first]) if i != start)
+        skull = next(i for i, n in nodes.items() if isinstance(n, dict) and n.get("name") == "Gembloom Skull")
+        before = {"class": "Sorceress", "ascendancy": "Stormweaver", "loadouts": [{"passives": [start, first, end, skull]}]}
+        said = "".join(try_out.still_there(before, {**before, "loadouts": [{"passives": [start, end, skull]}]}))
+        self.assertIn(f"({end}) hangs on it: take it out too", said)
+        self.assertNotIn("Gembloom Skull", said)
+
     def test_an_item_takes_the_skill_it_grants_along_and_uniques_take_runes(self):
         p = plan()
         p["level"] = 92

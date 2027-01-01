@@ -98,6 +98,7 @@ FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("ch
 QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
 ROUND = (("gear", 1.3), ("new tree", 1.1), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("settings", 0))   # again and again while it helps
 PLANNED = 8
+RING = 1.5          # minutes to tune one of two worn rings before one of them is copied
 MANA_PRICE = 0.3    # of the damage: more than this isn't given up for gear whose mana lasts the fight
 KEPT = 0.005        # of the finished skill's damage: what a skill beside it may cost it
 HELPS = 0.04        # of the score a round must add to be worth another one
@@ -529,6 +530,25 @@ class Work:
                          *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
         return re.search(r"([\d,]+ tries)", said)[1]
 
+    def ring(self, other: dict) -> str:
+        """Which of the two worn rings is copied. Each is tuned alone first: the copied ring has to give what the other one gave,
+        or the search takes the lost resistances out of the helmet and the amulet (2027-01-01). other: the items that copy Ring 2."""
+        best = None
+        for kept, plan in (("Ring 1", self.plan), ("Ring 2", with_loadout(self.plan, items=other))):
+            m = self.measure([plan])[0]
+            if not m:
+                continue
+            self.plan, self.now = plan, m
+            self.tool("gear_tune.py", "IN", "-o", "OUT", "--slots", kept, "--life", self.need["life"], "--rarity", self.need["rarity"], "--boss", self.boss, "--bases",
+                      *["--best-rolls"] * self.best_rolls, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=RING)
+            if best is None or self.score(self.now) > best[0]:
+                best = self.score(self.now), self.plan, self.now, kept
+        if not best:
+            raise CantBuild("PoB can't read this build with Kalandra's Touch in either ring slot. --two-rings leaves the rings as they are")
+        _, self.plan, self.now, kept = best
+        self.best = self.plan, self.now
+        return f"one ring, copied by Kalandra's Touch: the one in {kept}, tuned alone to make up for the other"
+
     def whole_fight(self, plan: dict, p) -> dict | None:
         """The numbers of a plan with this package over a whole fight: its state holds for its share of it, and is gone for the rest. `measured` keeps both sides."""
         got = self.measured = self.measure([plan, packages.lapsed(plan, p)])
@@ -843,16 +863,22 @@ def twins_of(groups: list[dict], skill: str) -> list[int]:
     return [i for i, g in enumerate(groups, 1) if skill_of(g) == skill and (i == 1 or not g.get("from"))]
 
 
-def one_ring(x: dict, stay: set[str]) -> None:
-    """Kalandra's Touch opposite the one ring that is searched. From the start, or the search would hold on to two rings nobody buys."""
+def one_ring(x: dict, stay: set[str]) -> dict | None:
+    """Kalandra's Touch opposite the one ring that is searched. From the start, or the search would hold on to two rings nobody buys.
+    Gives the items that copy the other ring instead, when two rings of their own were worn and either may stay."""
     items = {k: v if isinstance(v, str) else str(v) for k, v in x["items"].items()}
     slot = gear_search.copy_slot(items, level_in(x["name"]), stay)
     if slot and slot == x["skills"][0].get("from"):
         return   # it gives the main skill
     if slot and gear_search.KALANDRA not in items.get(slot, ""):
         with Pob() as pob:
-            x["items"][slot] = pob.item_text(unique=gear_search.KALANDRA)["raw"]
+            touch = pob.item_text(unique=gear_search.KALANDRA)["raw"]
+        lost, gave = x["items"].get(slot), {g.get("from") for g in x["skills"]} & {"Ring 1", "Ring 2"}
+        x["items"][slot] = touch
         x["skills"] = [g for g in x["skills"] if g.get("from") != slot]
+        if lost and slot == "Ring 2" and x["items"].get("Ring 1") and not gave:
+            return {**x["items"], "Ring 1": touch, "Ring 2": lost}
+    return None
 
 
 def wanted(a: argparse.Namespace, plan: dict, folder: Path) -> tuple[aims.Aims, set[str]]:
@@ -941,8 +967,9 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     want, stay = wanted(a, plan, folder)
     if gone := not_in_game(a.build, plan, stay):
         raise CantBuild(f"1.0 doesn't have {'; '.join(gone)}, and the search would keep it. Put something else there first")
+    other = None
     if not a.two_rings:
-        one_ring(plan["loadouts"][0], stay)
+        other = one_ring(plan["loadouts"][0], stay)
     words = [*(("--corruptions", a.corruptions) if a.corruptions else ()), *["--legacies"] * bool(getattr(a, "legacies", False)), *(("--budget", a.budget, "--price-worn") if a.budget and not a.from_worn else ())]
     w = Work(folder, with_rewards(plan), a.minutes, want, a.boss, a.best_rolls, a.two_rings, a.from_worn, words)
     w.need["life"] = a.life or least_life(level_in(w.title))
@@ -959,6 +986,8 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     began_at, first = w.now["dps"], w.now
     w.so_far = a.out.with_name(f"{a.out.stem} - so far.xml")
     try:
+        if other and a.from_worn:
+            w.say(w.ring(other))
         w.steps(QUICK if a.quick else FIRST)
         while not a.quick:
             before, began = w.score(w.best[1]), time.time()

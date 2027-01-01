@@ -632,6 +632,12 @@ def fed_by(support):
     return "Rage with every use" if re.search(r"\bspend(?:ing)? Rage to\b", text) else ""
 
 
+@lru_cache(None)
+def sure_supports():
+    """The supports whose gain PoB may count as it is. The rest wait for something it takes for granted: armour broken, a Bleeding to eat, Combo, Rage."""
+    return frozenset(n for n in allowed("supports", conditional=False) if not fed_by(n))
+
+
 def allowed(kind, conditional=True, ascendancy=None):
     if kind in ("supports", "skills"):
         want = {"support"} if kind == "supports" else {"active", "spirit", "meta"}

@@ -381,9 +381,21 @@ def cycle_of(rows: list[dict], told: dict) -> list[dict]:
     return [{"skill": r["name"], "seconds": each, "cooldown": r["cooldown"], "lands": each * fight_rows.lands(r), "stored": max(1, int(r["stored"])), "cost": paid(r, "mana", each), "life": paid(r, "life", each), "gain": 0.0, "leech": 0.0, "deals": True}]
 
 
+def all_hits(rows: list[dict], m: dict) -> dict:
+    """PoB's numbers with what each hit gives (Life or Mana per Enemy Hit) counted for every part of the main skill that is in Full DPS, as often as it counts
+    there: PoB has the hits of the part it looks at alone, not the 18 small grenades beside it."""
+    main = next((r for r in rows if r.get("main") and r["picked"] and r["hits_ps"] > 0), None)
+    if not main or not (m.get("mana_on_hit") or m.get("life_on_hit")):
+        return m
+    hits = sum(r["hits_ps"] * (r.get("count") or 1) for r in rows if r["picked"] and r.get("counted") and r["name"] == main["name"] and not r["minion"])
+    times = max(0.0, hits / main["hits_ps"] - 1)
+    return {**m, **{f"{res}_leech": m[f"{res}_leech"] + (m.get(f"{res}_on_hit") or 0.0) * times for res in ("mana", "life")}}
+
+
 def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, seconds: float = 0.0, n: int | None = None, seed: int | None = None, cases=CASES, recovery: float = 1.0) -> dict:
     """The fight for these rows of Pob.parts. m: PoB's numbers for the build (its pools). life: the boss's, in PoB's numbers. recovery: what the map leaves of
     life recovery. Pure: no PoB, so a search can ask it at every try."""
+    m = all_hits(rows, m)
     playing, pressed, left = in_play(rows, told)
     told = {**told, "pressed": pressed, "poison_rate": m.get("poison_rate")}
     n, seed = n or int(fight_rows.setting("fights")), seed if seed is not None else int(fight_rows.setting("seed"))
@@ -591,7 +603,7 @@ class Score:
         rows = [{"ailments": {}, "skill_part": None, **r} for r in m.get("parts") or []]
         if not rows:
             return {**m, "peak_dps": m["dps"]}
-        at = json.dumps([rows, m.get("mana"), m["mana_unreserved"], m["mana_regen"], m["mana_leech"], m.get("mana_flask"), m["life"]], sort_keys=True)
+        at = json.dumps([rows, m.get("mana"), m["mana_unreserved"], m["mana_regen"], m["mana_leech"], m.get("mana_flask"), m.get("mana_on_hit"), m.get("life_on_hit"), m["life"]], sort_keys=True)
         if at not in self.known:
             try:
                 r = simulate(rows, self.constants["told"], m, seconds=fight_rows.setting("search_length"), n=int(fight_rows.setting("fights_in_search")))
