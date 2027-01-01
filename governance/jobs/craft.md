@@ -21,7 +21,7 @@ crafts and no note is a source (decision 0047).
    **Price links** for the reply: `python tools/craft.py links <craft id>`.
 4. **Have it read before anyone is offered it** (decision 0063). `find` prints NOT OFFERED with the faults it sees. For one without:
    - **First the market:** can its start be bought today, and what do finished ones that strong ask? Drop it here if either fails.
-   - `python tools/craft_follow.py <id>` does what the page says to real items and tries every line a reveal can show. Mend what it finds before anybody reads.
+   - `python tools/craft_follow.py <id>` goes through every item of the plan and every line a reveal can show. Mend what it finds before anybody reads.
    - A weapon that sells by its damage is worked out by `craft_weapon.py` from the item in hand, and its figures are for the middle start on sale that pays: quote those (`craft_weapon.py <id>`), not the finder's. It doesn't weigh Omen of Whittling (about 3% of a craft) and takes all lines of a lord's omen for that lord's, which is likely, not certain.
    - Two agents on the craft, two on its page (`craft_page.py --preview <id> --out <file>`), one who only uses it. None sees your reasons. `craft.py review <id> --part craft|page|use` prints
      what to ask: whether it is worth making and does its job first, slips last. Save each answer with `--reviewer <name> --verdict pass|fail --why "..."`.

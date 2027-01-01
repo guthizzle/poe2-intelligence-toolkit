@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import itertools
 import json
 import math
 import re
@@ -19,6 +20,7 @@ import statistics
 import subprocess
 import sys
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import craft
@@ -30,6 +32,9 @@ import prices
 import route_finder
 
 FOLLOW = Path(__file__).resolve().parents[1] / "projects" / "craft-planner" / "follow.js"
+ROLLS = 0.05     # of the profit: items alike but for their rolls share one price, and two halves of the listings differ by far more than this on them
+SMALL = 0.05     # div a craft: less than that is a fault of no craft
+WALK = FOLLOW.with_name("plan_follow.js")
 LITTLE = 0.02    # of the profit the page promises: a worse choice that costs less than this is only named. What the page says of an item stands for many, and their prices differ by more
 DEAR, OFTEN = 10, 0.001   # a wrong choice at a reveal that loses so many div is a fault when it comes up in one craft of a thousand, however little it costs on average. Less than that is within what the prices of two weapons with other lines can differ by
 REVEAL = "the page's list takes a worse line of a reveal"
@@ -56,14 +61,14 @@ def words(item: dict) -> str:
 class Prices:
     """What the finder says each item sells for, each worked out once."""
 
-    def __init__(self, f: route_finder.Finder):
-        self.f, self.known = f, {}
+    def __init__(self, f: route_finder.Finder, both=lambda a, b: (a + b) / 2):
+        self.f, self.known, self.both = f, {}, both
 
     def learn(self, items: list[dict]) -> None:
         new = {k: i for i in items if (k := json.dumps(i, sort_keys=True)) not in self.known and not any(x.get("hidden") for x in i["lines"])}
         shown = self.f.engine.look(list(new.values())) if new else []
         both = [self.f.value(pool, shown) for pool in (self.f.judge, self.f.prices)] if new else [[], []]
-        self.known |= {k: (a + b) / 2 for k, a, b in zip(new, *both)}
+        self.known |= {k: self.both(a, b) for k, a, b in zip(new, *both)}
 
     def __call__(self, item: dict) -> float | None:
         return self.known.get(json.dumps(item, sort_keys=True))
@@ -181,14 +186,76 @@ def weapons(made: dict, starts: list[dict], f: route_finder.Finder, tries: int, 
     if wrong:
         good = False
         say(f"  FAULT: {len(wrong)} times the page counted other costs than were paid, such as {wrong[0]['said']:.2f} for {wrong[0]['spent']:.2f}")
-    say(f"{got['odds']} items made otherwise than the page says (an orb without its omen, a line lost) pasted too.")
+    say(f"{got['odds']} items made otherwise than the page says (an orb without its omen, a line lost) pasted too. Every line {got['swept']} reveals could have shown, {got['lines']} in all, held beside the page's next screen.")
     say("\nFOLLOWED: every item had one clear instruction, and the money came to what the page says." if good else "\nNOT READY for readers: mend the faults above first.")
+    return good
+
+
+def walked(made: dict, parts: int = 3) -> dict:
+    """What plan_follow.js finds: every item of the plan and every line of every reveal, in a few programs side by side."""
+    runs = [subprocess.Popen(["node", str(WALK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8") for _ in range(parts)]
+    with ThreadPoolExecutor(parts) as pool:
+        said = list(pool.map(lambda x: x[1].communicate(json.dumps({"craft": made["crafts"][0], "openers": made["openers"], "part": [x[0], parts]})), enumerate(runs)))
+    for run, (_, err) in zip(runs, said):
+        if run.returncode:
+            raise SystemExit(f"the plan couldn't be walked: {err[-1500:]}")
+    got = [json.loads(out) for out, _ in said]
+    faults: dict[str, dict] = {}
+    for f in (f for g in got for f in g["faults"]):
+        was = faults.setdefault(f["kind"], f | {"times": 0, "often": 0.0})
+        was |= {"times": was["times"] + f["times"], "often": was["often"] + f["often"]} | ({"says": f["says"], "top": f["top"]} if f["top"] > was["top"] else {})
+    return {"items": [x for g in got for x in g["items"]], "reveals": [x for g in got for x in g["reveals"]], "faults": list(faults.values())}
+
+
+def whole(made: dict, f: route_finder.Finder, say) -> bool:
+    """A craft that comes with its whole plan. Every item it can lead to is pasted into the page and every line of every reveal is looked up in the page's list, so nothing rests on luck; then the
+    prices on the page are held beside what the finder says of the very item."""
+    c, price, good = made["crafts"][0], Prices(f, lambda a, b: math.sqrt(max(a, 0) * max(b, 0))), True   # as route_finder's whole() puts the two halves together
+    got, share = walked(made), c["plan"].get("share") or 1.0
+    say(f"{c['id']}: all {len(got['items'])} kinds of item the plan can lead to pasted into the page, and {sum(len(x['lines']) for x in got['reveals'])} lines looked up at {len(got['reveals'])} reveals.")
+    for x in sorted(got["faults"], key=lambda x: -x["often"]):
+        good = False
+        say(f"  FAULT: {x['kind']}. {x['times']} times, {x['often']:.2%} of crafts. {x['says']}")
+    sold = [x for x in got["items"] if not x["act"]]
+    less = lambda i: [i | {"lines": i["lines"][:k] + i["lines"][k + 1:]} for k, x in enumerate(i["lines"]) if not x["locked"]]  # noqa: E731
+    price.learn([y for x in sold for y in (x["item"], *less(x["item"]))] + [e for x in got["reveals"] for e, goes in zip(x["ends"], x["acts"]) if not goes])
+    off = []
+    for x in sold:
+        brings = (price(x["item"]) or 0.0) * share
+        if x["asks"] > brings:   # no line makes an item cheaper, though a few listings can say so
+            brings = min(x["asks"], max(brings, *(share * (price(y) or 0.0) for y in less(x["item"])), 0.0))
+        if max(brings, x["asks"]) > WORTH * 1.2 * min(brings, x["asks"]) + 1:
+            off.append((x["often"] * (x["asks"] - brings), x, brings))
+    lost = sum(max(d, 0.0) for d, _, _ in off)
+    say(f"{len(sold)} finished items priced by the finder one by one: {len(off)} stand far from the page's price; where the page says more, it comes to {lost:.2f} div a craft.")
+    for d, x, brings in sorted(off, key=lambda o: -abs(o[0]))[:8]:
+        dear = d > max(ROLLS * c["sure"], SMALL) or x["often"] >= OFTEN and abs(x["asks"] - brings) > DEAR
+        good &= not dear
+        say(f"  {'FAULT' if dear else 'small'}: the page says {x['asks']:.1f} div and this one brings {brings:.1f}, {x['often']:.1%} of crafts: {words(x['item'])}")
+    good &= lost <= 2 * max(ROLLS * c["sure"], SMALL)
+    many, worse = 0, []
+    for x in got["reveals"]:
+        beside = min(1.0, 2 / max(1, len(x["lines"]) - 1))   # how often the other line is one of the three too
+        now = [None if goes else (price(e) or 0.0) * share for e, goes in zip(x["ends"], x["acts"])]
+        for i, j in itertools.permutations(range(len(now)), 2):
+            if now[i] is not None and now[j] is not None and 0 <= x["rows"][i] < x["rows"][j]:
+                many += 1
+                if now[j] > WORTH * now[i] + 1:
+                    worse.append((x["often"] * x["chance"][i] * beside * (now[j] - now[i]), x["often"] * x["chance"][i] * beside, now[j] - now[i], f"{x['lines'][i]} ({now[i]:.1f} div) over {x['lines'][j]} ({now[j]:.1f}), on {words(x['item'])}"))
+    say(f"{many} pairs of lines at the reveals compared by the finder's prices: {len(worse)} stand the wrong way round.")
+    for cost, chance, gap, says in sorted(worse, reverse=True)[:8]:
+        dear = cost > max(ROLLS * c["sure"], SMALL) or chance >= OFTEN and gap > DEAR
+        good &= not dear
+        say(f"  {'FAULT' if dear else 'small'}: the list takes {says}, {chance:.2%} of crafts")
+    say("\nFOLLOWED: every item had one clear instruction, every line of every reveal stood in one row, and the prices are the finder's." if good else "\nNOT READY for readers: mend the faults above first.")
     return good
 
 
 def check(made: dict, r: dict, f: route_finder.Finder, tries: int, say=print) -> bool:
     c, start = made["crafts"][0], start_of(r)
     starts, price, good = [start, *f.others(start)], Prices(f), True
+    if c.get("plan"):
+        return whole(made, f, say)
     if c.get("calc"):
         return weapons(made, [start], f, tries, say)
     got = {way: follow(made, starts, tries, way) for way in ("paste", "press")}

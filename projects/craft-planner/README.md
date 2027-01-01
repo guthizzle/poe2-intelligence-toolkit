@@ -18,9 +18,12 @@ Their listings are kept there too.
 | File | What it is |
 |---|---|
 | `app/crafts.js`, `app/crafts.css` | The Crafts view: pick, one craft, make it, results. Works nothing out: it shows the file and follows it |
+| `app/lookup.js` | What a screen asks about one item of any craft: read it, the next step, its results, a reveal's lines, the price. Draws nothing; asks `plan.js` or `weapon.js` |
+| `app/plan.js`, `app/keys.js` | A craft that comes with its whole plan (`tools/craft_plan.py`): the item in hand is looked up by the finder's own key, and every chance comes from `sim.js` |
+| `plan_run.js`, `plan_follow.js`, `follow.js` | The page without a browser: its figures, and the checks of `tools/craft_follow.py` |
 | `app/listings.js` | `Market` puts the last check together with what the owner pasted and marked; `Listings` draws it |
 | `app/listings-view.js`, `app/listings.css` | The Listings view: reads the files and the store for `listings.js`. Load `listing.js` (from [my-listings](../my-listings/README.md)) and `listings.js` before it |
-| `tests/` | `test_craft_planner_page.py` runs `test_crafts.js`, `test_listings.js` (both in the app, in Chromium, with made-up data) and `test_sim.js` |
+| `tests/` | `test_craft_planner_page.py` runs `test_crafts.js`, `test_listings.js` (both in the app, in Chromium, with made-up data) `test_plan.js` and `test_sim.js` |
 | [refs.md](refs.md) | Library pages used |
 
 ## The Crafts view

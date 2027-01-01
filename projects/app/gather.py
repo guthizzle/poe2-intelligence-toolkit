@@ -18,7 +18,7 @@ import paths  # noqa: E402
 
 SHELL = ["app/page/index.html", "app/page/first.js", "app/page/hanken.woff2", "app/page/app.css", "app/page/saved.js", "app/page/app.js", "app/page/tests.js", "app/page/tests.css"]
 VIEWS = {
-    "crafts": ["my-listings/page/listing.js", "craft-planner/app/listings.js", "craft-planner/app/listings-view.js", "craft-planner/app/listings.css", "craft-planner/app/weapon.js", "craft-planner/app/crafts.js", "craft-planner/app/crafts.css"],
+    "crafts": ["my-listings/page/listing.js", "craft-planner/app/listings.js", "craft-planner/app/listings-view.js", "craft-planner/app/listings.css", "craft-planner/rules.js", "craft-planner/sim.js", "craft-planner/app/keys.js", "craft-planner/app/plan.js", "craft-planner/app/weapon.js", "craft-planner/app/lookup.js", "craft-planner/app/crafts.js", "craft-planner/app/crafts.css"],
     "builds": ["builds-page/page/tree.js", "builds-page/page/builds.js", "builds-page/page/builds.css"],
     "wombgifts": ["wombgift-planner/app/womb-engine.js", "wombgift-planner/app/womb-map.js", "wombgift-planner/app/womb.js", "wombgift-planner/app/womb.css"],
     "atlas": ["atlas-trees/app/atlas.js", "atlas-trees/app/atlas.css"],
