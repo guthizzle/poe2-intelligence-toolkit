@@ -445,6 +445,11 @@ def one_price(r: dict) -> None:
                 speed = sum(float(m[1]) for y in p["lines"] if (m := re.match(r"([\d.]+)% increased Attack Speed$", y["text"])))
                 p["dps"] += (size(own["text"]) - size(x["text"])) / 2 * (1 + speed / 100) * weapon(r)["rate"]
                 x.update({k: own[k] for k in ("text", "good", "floor", "bought") if k in own})
+    at_ = {p["n"]: p for p in r["places"]}
+    rest = {}   # what the results too rare to be saved bring, as the finder had it: counted as nothing, a step with a third of them was worth 17 div on the page and 27 in its own list of a reveal (2027-01-01)
+    for p in r["places"]:
+        if p.get("use") and (left := sum(q for n, q in p["to"] if n not in at_)) > 0.001:
+            rest[p["n"]] = left, max((p["worth"] + (p["cost"] or 0) - sum(q * (at_[n]["worth"] if at_[n].get("use") else at_[n]["sells"]) for n, q in p["to"] if n in at_)) / left, 0.0)
     for l in groups.values():
         points = [(d, v, p["met"] / len(rolls) + 1e-6) for p in l for rolls in [p.get("rolled") or [(p["dps"], p["sells"])]] for d, v in rolls]
         if len(points) < 6:
@@ -470,7 +475,7 @@ def one_price(r: dict) -> None:
         for _ in range(400):
             most = 0.0
             for p in reversed(steps):
-                new = sum(q * (at[n]["worth"] if at[n].get("use") else at[n]["sells"]) for n, q in p["to"] if n in at) - (p["cost"] or 0)
+                new = sum(q * (at[n]["worth"] if at[n].get("use") else at[n]["sells"]) for n, q in p["to"] if n in at) + rest.get(p["n"], (0, 0))[0] * rest.get(p["n"], (0, 0))[1] * share - (p["cost"] or 0)
                 most, p["worth"] = max(most, abs(new - p["worth"])), new
             if most < 1e-6:
                 break

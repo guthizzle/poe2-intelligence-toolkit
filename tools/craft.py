@@ -359,11 +359,12 @@ def route(craft: str) -> dict:
     def met(places: list[dict]) -> list[dict]:
         on = visits(places)[places[0]["n"]]
         return [p | {"met": round(on.get(p["n"], 0.0), 4)} for p in places if on.get(p["n"], 0.0) > 1e-7]
+    blind = lambda p: sum(q for n, q in p["to"] if n in at) < 0.5   # noqa: E731   # a step whose results are mostly too rare to be saved leaves the owner with an item and no instruction
     places = idling(places)
     for _ in range(4):   # an item that sells for more than going on brings, at the prices as they are shown, is sold
         places = stronger_dearer(places)
         shown = brought_down(r, places)
-        now = {p["n"] for p in shown if p["use"] and p["use"] != "Reveal" and p["n"] != shown[0]["n"] and p["sells"] >= p["worth"] and p["looks"] and not r.get("finish")}
+        now = {p["n"] for p in shown if p["use"] and p["use"] != "Reveal" and p["n"] != shown[0]["n"] and (p["sells"] >= p["worth"] or p["sells"] > 0 and blind(p)) and p["looks"] and not r.get("finish")}
         if not now:
             break
         places = met([sold(p) if p["n"] in now else p for p in places])
@@ -425,10 +426,12 @@ def brought_down(r: dict, places: list[dict]) -> list[dict]:
     if r.get("finish") or not places or not r["promised"] or not any(p["use"] for p in places):
         return places
     on, cost, sells = visits(places), {p["n"]: p["cost"] or 0.0 for p in places}, {p["n"]: p["sells"] for p in places}
-    ends, lost = {p["n"] for p in places if not p["use"]}, {p["n"]: max(0.0, 1 - sum(q for _, q in p["to"])) for p in places if p["use"]}
+    ends, lost = {p["n"] for p in places if not p["use"]}, {p["n"]: max(0.0, 1 - sum(q for n, q in p["to"] if n in sells)) for p in places if p["use"]}
     first = on[places[0]["n"]]
-    usual = sum(t * sells[n] for n, t in first.items() if n in ends) / (sum(t for n, t in first.items() if n in ends) or 1)   # results that aren't saved bring what the others do
-    brings = lambda n, k=1.0: sum(t * (k * sells[m] if m in ends else lost[m] * k * usual - cost[m]) for m, t in on[n].items())  # noqa: E731
+    usual = sum(t * sells[n] for n, t in first.items() if n in ends) / (sum(t for n, t in first.items() if n in ends) or 1)   # results that aren't saved bring what the others do,
+    had = {p["n"]: p["worth"] if p["use"] else p["sells"] for p in places}   # or what the finder had for them after this step: a good step's rare results are good ones
+    rest = {p["n"]: max((p["worth"] + cost[p["n"]] - sum(q * had[n] for n, q in p["to"] if n in had)) / lost[p["n"]], 0.0) if lost[p["n"]] > 0.02 and p["worth"] else usual for p in places if p["use"]}
+    brings = lambda n, k=1.0: sum(t * (k * sells[m] if m in ends else lost[m] * k * rest[m] - cost[m]) for m, t in on[n].items())  # noqa: E731
     paid = sum(t * cost[m] for m, t in first.items() if m not in ends)
     made = brings(places[0]["n"]) + paid
     share = (min(r["profit"], r["promised"]) + r["start_cost"] + paid) / made if made > 0 else 1.0
