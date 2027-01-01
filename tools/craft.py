@@ -30,7 +30,6 @@ import math
 import re
 import random
 import secrets
-import shlex
 import statistics
 import subprocess
 import sys
@@ -709,6 +708,9 @@ def priced_bases() -> list[str]:
     return sorted((b for b in bases if counts[b] >= route_finder.ENOUGH), key=lambda b: zlib.crc32(b.encode()))
 
 
+LONG, DEEP = 1500, 3   # places, and how many starts are searched once more alone: about five minutes a base
+
+
 def cmd_sweep(a) -> int:
     """Looks through every base there are prices for, on equal terms: a short search of each, in an order that says nothing, then a long one of the best."""
     counts, bases = saved_counts()
@@ -722,13 +724,13 @@ def cmd_sweep(a) -> int:
 
     gain = lambda r: r["profit"]
 
-    def one(base: str, places: int, aim: route_finder.Aim | None = None) -> tuple[str, dict | None]:
-        t, wants = time.time(), shlex.split(aim.args()) if aim else []
-        got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), "--fresh", str(a.fresh), *wants], capture_output=True, text=True, encoding="utf-8")
+    def one(base: str, places: int, deep: int = 0) -> tuple[str, dict | None]:
+        t = time.time()
+        got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), "--fresh", str(a.fresh), *(["--deep", str(deep)] if deep else [])], capture_output=True, text=True, encoding="utf-8")
         with turn:
-            rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(aim or "")] if not got.returncode else []
+            rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if not r["aim"]] if not got.returncode else []
             r = max(rows, key=gain, default=None)
-            print(f"{base}{f' with {aim}' if aim else ''}: " + (f"{money(r['profit'])} div each, {length(r)}, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + ([x for x in got.stderr.strip().splitlines() if not x.startswith("WARNING: this copy")] or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
+            print(f"{base}: " + (f"{money(r['profit'])} div each, {length(r)}, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + ([x for x in got.stderr.strip().splitlines() if not x.startswith("WARNING: this copy")] or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
         return base, r
 
     def known(base: str) -> tuple[str, dict | None]:
@@ -741,12 +743,13 @@ def cmd_sweep(a) -> int:
     with ThreadPoolExecutor(a.workers) as pool:
         first = {} if a.openings_only else dict(pool.map(known, can))
         import craft_targets
-        opened = craft_targets.best(can, craft_rules.goal("craft"), a.bank)[:a.openings]   # a search without an aim settles for the first small profit, so the dear finished items get one of their own
-        print(f"\nThe {len(opened)} widest openings (tools/craft_targets.py):", flush=True)
-        list(pool.map(lambda o: one(o["base"], route_finder.SHORT, craft_targets.aim_of(o)), opened))
-        best = sorted((b for b, r in first.items() if r and r["profit"] > 0), key=lambda b: -gain(first[b]))[:a.deep]
+        # The bases whose finished items ask most over what making one should cost. Searched without an aim: with one, a miss counts as the cheapest thing with its lines, and so the staff that pays came out as a loss (2027-01-01)
+        opened = list(dict.fromkeys(o["base"] for o in craft_targets.best(can, craft_rules.goal("craft"), a.bank)))[:a.openings]
+        print(f"\nThe {len(opened)} bases with the widest openings (tools/craft_targets.py), each searched for long:", flush=True)
+        wide = dict(pool.map(lambda b: one(b, LONG, DEEP), opened))
+        best = sorted((b for b, r in first.items() if r and r["profit"] > 0 and b not in wide), key=lambda b: -gain(first[b]))[:a.deep]
         print(f"\nLonger searches of the best {len(best)}:", flush=True)
-        list(pool.map(lambda b: one(b, 1500), best))
+        list(pool.map(lambda b: one(b, LONG, DEEP), best))
     return 0
 
 
@@ -1279,7 +1282,7 @@ def main() -> int:
     e.add_argument("--bank", type=float, required=True)
     e.add_argument("--quick", type=int, default=300, help="places looked at for each base")
     e.add_argument("--deep", type=int, default=16)
-    e.add_argument("--openings", type=int, default=40, help="how many dear finished items (tools/craft_targets.py) get a search that aims at them")
+    e.add_argument("--openings", type=int, default=20, help="how many bases get a long search first because their finished items ask far more than making one should cost (tools/craft_targets.py)")
     e.add_argument("--keep", type=float, default=0, help="bases searched in the last so many hours keep what was found then: to go on after a stop")
     for q in (e, f):
         q.add_argument("--fresh", type=float, default=0, metavar="HOURS", help="only half-finished items of the very base that were for sale in the last so many hours, after a new search for them (craft_starts.py): most crafts fell because their start was gone")
