@@ -8,5 +8,5 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-runs = [subprocess.Popen(["node", str(HERE / name)]) for name in ("test_crafts.js", "test_listings.js", "test_sim.js", "test_plan.js", "test_weapon.js")]
+runs = [subprocess.Popen(["node", str(HERE / name)]) for name in ("test_crafts.js", "test_listings.js", "test_sim.js", "test_plan.js", "test_weapon.js", "test_bench.js", "test_screens.js")]
 sys.exit(any([r.wait(timeout=120) for r in runs]))

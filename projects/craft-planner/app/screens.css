@@ -1,0 +1,25 @@
+/* The screens a craft is made on (screens.js), inside the Crafts view. They go by the room the view has, not by the window: the menu beside it takes some. */
+.crafting{container:crafting/inline-size}
+.crafting .ok{color:var(--ok)}.crafting .warn:not(.chip){color:var(--warn)}.crafting h1{font-size:clamp(26px,3.2vw,34px)}.crafting .stack{display:grid;gap:14px;align-content:start}
+.crafting .hand .line{padding-inline:0}.crafting .line .btn{flex:none}
+/* what to craft: a table with room, cards without */
+.crafting .crafts{padding-block:8px}.crafting .crafts .top,.crafting .crafts .craft{display:grid;grid-template-columns:minmax(230px,1fr) 88px 88px 88px 116px 72px 80px;gap:8px 18px;align-items:center}.crafting .crafts .top{color:var(--dim);font-size:14px;font-weight:600;align-items:end;padding:8px 0}
+.crafting .crafts .craft{border-top:1px solid var(--line);padding:14px 0}.crafting .crafts .who{display:grid;gap:5px;justify-items:start}.crafting .crafts .who>span:not(.chip){color:var(--dim)}.crafting .cell small{display:none}.crafting .cell b{white-space:nowrap;font-size:17px}
+@container crafting (max-width:919px){.crafting .crafts .top{display:none}.crafting .crafts .craft{grid-template-columns:repeat(5,minmax(0,1fr)) 80px;align-items:end}.crafting .crafts .who{grid-column:1/-1;grid-template-columns:auto auto;justify-content:start;column-gap:12px;align-items:center}.crafting .crafts .who>span:not(.chip){grid-row:2;grid-column:1/-1}.crafting .cell small{display:block;line-height:1.3}}
+@container crafting (max-width:620px){.crafting .crafts .craft{grid-template-columns:1fr 1fr}.crafting .crafts .who,.crafting .crafts .craft>.btn{grid-column:1/-1}}
+/* buying */
+.crafting .pair{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.crafting form.row label{display:inline-flex;align-items:center;gap:8px}.crafting form.row{margin:10px 0}
+.crafting .says{background:var(--ok-soft);border-radius:var(--r);padding:14px 18px;display:grid;gap:2px}.crafting .says>b{color:var(--ok);font-size:18px}.crafting .says.bad{background:var(--warn-soft)}.crafting .says.bad>b{color:var(--warn)}.crafting .says.flat{background:var(--panel)}.crafting .says.flat>b{color:inherit}
+.crafting .count{display:flex;align-items:center;gap:10px;margin-bottom:6px}.crafting .count>b{font-size:20px;min-width:1.5em;text-align:center}
+.crafting .tick{display:flex;align-items:center;gap:12px;min-height:44px}.crafting .tick>input{flex:none;padding:0}.crafting .tick>span{flex:1}.crafting .need .tick{border-top:1px solid var(--line)}.crafting .need .tick>.num{min-width:64px;text-align:end}.crafting .need .tick:has(:checked)>*{color:var(--dim)}
+/* making */
+.crafting .make{display:grid;gap:14px;grid-template-columns:280px minmax(0,1fr);align-items:start}.crafting .batch{padding:16px 8px;display:grid;gap:4px}.crafting .batch>h2,.crafting .batch>p,.crafting .batch>.row{margin:0;padding-inline:12px}.crafting .batch>.row{margin-top:8px}.crafting .batch>h2{padding-bottom:8px}
+.crafting .batch>a{display:grid;gap:1px;padding:9px 12px;border-radius:var(--r-s);color:inherit;text-decoration:none}.crafting .batch>a:hover{background:var(--go-soft)}.crafting .batch>a[aria-current]{background:var(--raise)}
+.crafting .which{display:none;align-items:center;justify-content:space-between;gap:12px}.crafting .big>p{margin:4px 0}.crafting .big>h1{margin:2px 0 8px;text-wrap:balance}.crafting .big>.btn{margin-top:8px}.crafting .paste summary,.crafting .lines summary{font-size:15px;font-weight:600;color:var(--dim)}.crafting .paste details[open]>summary{margin-bottom:8px}.crafting .lines ul{list-style:none;padding:0}.crafting .lines li{padding:4px 0}
+.crafting .ask,.crafting .got{display:grid;gap:8px;margin:0}.crafting .ask button:not(.quiet),.crafting .taps button{justify-content:flex-start;text-align:start}.crafting .ask button>small{margin-left:auto}.crafting .ask{outline:2px solid var(--go)}
+.crafting .guide td,.crafting .guide th[scope=row]{font-size:18px;border-top:1px solid var(--line)}.crafting .guide th[scope=row]{color:var(--ink);white-space:nowrap}.crafting .guide th[scope=row].ok{color:var(--ok)}.crafting .guide thead th{vertical-align:bottom}.crafting .taps,.crafting .guide .slim{display:none}
+@container crafting (max-width:760px){.crafting .make{grid-template-columns:190px minmax(0,1fr)}.crafting .guide td,.crafting .guide th[scope=row]{font-size:16px;padding-right:8px}.crafting .pair{grid-template-columns:minmax(0,1fr)}}
+@container crafting (max-width:590px){.crafting .make{grid-template-columns:minmax(0,1fr)}.crafting .batch{order:2}.crafting .which{display:flex}}
+/* a phone has no Ctrl+V: what landed is pressed */
+@media(pointer:coarse){.crafting .guide .table,.crafting .paste>p{display:none}.crafting .taps{display:grid;gap:6px;margin-top:6px}.crafting .taps h3{margin-top:8px;font-size:16px}.crafting .guide .slim{display:block}}
+@container crafting (max-width:520px){.crafting .guide .table{display:none}.crafting .taps{display:grid;gap:6px;margin-top:6px}.crafting .taps h3{margin-top:8px;font-size:16px}.crafting .guide .slim{display:block}}

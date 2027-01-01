@@ -1,0 +1,33 @@
+// What the making screen needs beside the engine: which of the items being made a pasted one is, and a reveal as a short guide, best first, in the rolls the game shows.
+// It needs no page and knows no craft: it works on lines and on what the engine says they are worth. It also runs in Node.
+const Bench = (() => {
+const clean = t => t.replace(/\(-?[\d.]+--?[\d.]+\)/g, "").replace(/\s+/g, " ").trim(), veiled = x => /unrevealed|^desecrated (prefix|suffix)/i.test(x.text);
+/* What changed from one list of lines to the next: { kept, fresh, gone }. A line is the same one when its text is, rolls too. */
+function change(was, now) { const left = [...was], kept = [], fresh = []; for (const x of now) { const i = left.findIndex(y => veiled(x) ? veiled(y) && y.side === x.side : clean(y.text) === clean(x.text)); if (i < 0) fresh.push(x); else { kept.push(x); left.splice(i, 1); } } return { kept, fresh, gone: left }; }
+/* Whether these lines can be that item one step on. due: { adds: how many lines its next step brings, takes: how many it can take off, marks: the only ones it can take, if known }. */
+function follows(was, now, due = {}) { const { kept, fresh, gone } = change(was, now), lost = gone.filter(x => !veiled(x)), shown = gone.length - lost.length;
+  if (!fresh.length && !gone.length) return "same"; if (!kept.length) return null;
+  const may = due.marks ? lost.every(x => due.marks.some(t => clean(t) === clean(x.text))) : lost.length <= (due.takes || 0);
+  return may && fresh.length <= (due.adds ?? 1) + shown + (due.marks ? 0 : lost.length) ? "next" : null; }
+/* Whose lines these are. items: [{ id, mods: its lines when last pasted, or null, due, hint: the start of its line, typed in by hand }], the one on the screen first. Of one that went on by presses only some lines are
+   known for sure: { sure: [texts], most: how many lines it can have by now } in place of due; with none of them known it is only what's left when nothing else fits.
+   { id, how: "next" | "same" | "first" }, { ask: [ids] } when more than one can be it, or {} when none can. */
+function whose(items, now) { const has = t => now.some(y => clean(y.text) === clean(t)), how = items.map(x => [x.id, !x.mods ? null : x.sure ? x.sure.length && x.sure.every(has) && now.length <= x.most ? "next" : null : follows(x.mods, now, x.due), x]), same = how.filter(x => x[1] === "same"), next = how.filter(x => x[1] === "next");
+  const fresh = items.find(x => !x.mods && !x.hint); if (same.length) return fresh || next.length ? { ask: [same[0][0], ...next.map(x => x[0]), ...(fresh ? [fresh.id] : [])] } : { id: same[0][0], how: "same" };   // bases can be twins: one not pasted yet may be the same again, and two can become alike
+  if (next.length) { const kept = x => x[2].sure ? x[2].sure.length : change(x[2].mods, now).kept.length, most = Math.max(...next.map(kept)), best = next.filter(x => kept(x) === most); return best.length === 1 ? { id: best[0][0], how: "next" } : { ask: best.map(x => x[0]) }; }
+  const new_ = items.find(x => x.hint && now.some(y => clean(y.text).startsWith(x.hint))) || items.find(x => !x.mods && !x.hint) || items.find(x => x.sure && !x.sure.length && now.length <= x.most) || items.find(x => !x.mods); return new_ ? { id: new_.id, how: "first" } : {}; }
+
+const mean = t => { const n = (t.split(" / ")[0].match(/\d+(\.\d+)?/g) || []).map(Number); return n.length ? n.reduce((a, b) => a + b) / n.length : 0; };
+/* A reveal as price levels, best first: [{ lo, hi, least: [{ kind, text: the lowest roll that is worth this, top: no roll of it is worth more }], rest: all else }].
+   points: every line that can come, at several of its rolls: [{ kind, text, v: what the item brings with it }]. No more than `most` levels, so it can be read at the Well. */
+function guide(points, most = 5) { if (!points.length) return []; const kinds = new Map(); for (const x of points) kinds.set(x.kind, [...(kinds.get(x.kind) || []), { ...x, n: mean(x.text) }]);
+  for (const l of kinds.values()) { let up = 0; l.sort((a, b) => a.n - b.n || a.v - b.v); for (const x of l) x.by = up = Math.max(up, x.v); }   // a better roll never stands lower
+  const all = [...kinds.values()].flat().sort((a, b) => b.by - a.by), base = all.at(-1).by, low = x => x.by <= base + Math.max(.5, .1 * base), good = all.filter(x => !low(x)), rest = all.filter(low);
+  let levels = []; for (let r = .85; ; r -= .05) { levels = []; for (const x of good) { const l = levels.at(-1); if (l && (x.by >= r * l[0].by || l[0].by - x.by < .8)) l.push(x); else levels.push([x]); } if (levels.length < most || r < .1) break; }
+  const ends = l => ({ lo: Math.min(...l.map(x => x.by)), hi: Math.max(...l.map(x => x.by)) }), seen = new Set();
+  return [...levels.map(l => ({ ...ends(l), least: [...kinds].flatMap(([kind, k]) => { const mine = k.filter(x => l.includes(x)); if (!mine.length) return []; const top = !seen.has(kind); seen.add(kind); return [{ kind, text: mine[0].text, top, any: mine[0] === k[0] }]; }) })), ...(rest.length ? [{ ...ends(rest), least: [], rest: true }] : [])]; }
+/* The level an offered line stands in, 0 the best: what somebody reads off the guide. */
+const level = (g, kind, text) => { const i = g.findIndex(l => l.least.some(x => x.kind === kind && mean(text) >= mean(x.text) - 1e-9)); return i < 0 ? g.length - 1 : i; };
+return { change, follows, whose, guide, level, mean };
+})();
+if (typeof module !== "undefined") module.exports = Bench;
