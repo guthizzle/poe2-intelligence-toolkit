@@ -15,7 +15,7 @@ import re
 import statistics
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import craft_rules
@@ -404,12 +404,13 @@ def white(base: str, level: int, junk: list[float]) -> tuple[float, str, int]:
     return WHITE, "assumed: what a white Sekhema Sandals of item level 82 asks, the one much crafted base with saved white listings", level
 
 
-def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=None, pairs: list[dict] = (), pool: list[dict] = (), most: dict | None = None, worth=None) -> list[dict]:
+def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=None, pairs: list[dict] = (), pool: list[dict] = (), most: dict | None = None, worth=None, fresh: float = 0) -> list[dict]:
     """What a craft can start from: {"rarity", "lines", "runes", "sockets", "ilvl", "cost", "listed", "seen", "why"}. A white base comes first. Then half-finished
     ones: for every set of good lines a saved listing has, the second cheapest listing with at least those, that very item at its own ask, as many as NEAR for each
     rarity and number of good lines. (Magic and rare counted together, spoiled rares for 0.2 divines hid the magic one for 2 that was the best craft of its base. A better roll at the price of a worse one made a spear of 600 damage cost what one of 500 did, and swapping a worthless line "earned" 50 divines.)
     With too few of this base, other bases of the slot tell the price, when all their lines are in this base's `pool`. Listings of the last days (FRESH) come first.
     aim: what is wanted; a listing that already is that is no start. most: places().
+    fresh: only half-finished ones of this very base that were for sale in the last so many hours.
     worth: what engine items sell for on this base. An ask borrowed from another base never counts for less, as some bases are dear by themselves."""
     most = most or places([])
     rolls = {shape(m["text"]) for m in pool} if most == places([]) else set()   # a base that holds more or fewer lines is a market of its own
@@ -436,8 +437,10 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
             offers.append({"shown": shown, "own": r["base"] == base, "div": r["div"], "time": r["time"], "item": item, "good": good, "like": (item["rarity"], stuck, tuple(item["runes"]), item["sockets"] > 1, band(item["ilvl"])),
                            "dps": r.get("features", {}).get("dps", 0), "bare": strength(shown.get("bare", shown)).get("dps", 0), "sides": tuple(sum(x[1] == s for x in shown["lines"]) for s in ("prefix", "suffix")),
                            "rest": frozenset((x[4], x[3]) for x in shown["lines"] if ASIDE.search(x[0]))})
+    if fresh:
+        offers = [o for o in offers if o["own"] and datetime.now(timezone.utc) - o["time"] <= timedelta(hours=fresh)]
     cost, why, least = white(base, level, junk)
-    out = [{"rarity": "normal", "lines": [], "ilvl": least, "cost": cost, "listed": 0, "seen": None, "why": why}]
+    out = [{"rarity": "normal", "lines": [], "ilvl": least, "cost": cost, "listed": 0, "seen": None, "why": why}] if not fresh else []
     newest = max((r["time"] for r in rows), default=None)
     new = lambda l: [o for o in l if (newest - o["time"]).days < FRESH]  # noqa: E731
     live = lambda o: newest - o["time"] <= timedelta(hours=LIVE)  # noqa: E731

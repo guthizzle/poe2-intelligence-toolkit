@@ -654,7 +654,7 @@ def cmd_find(a) -> int:
         raise SystemExit("--start needs --start-cost: what it asks, in divines")
     if aim:
         aim.left_out = f"{'; '.join(short)}: {a.short}" if short else ""
-    f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True), own=(a.start, a.start_cost) if a.start else None, rarity=a.rarity, deep=a.deep)
+    f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True), own=(a.start, a.start_cost) if a.start else None, rarity=a.rarity, deep=a.deep, fresh=a.fresh)
     if not found:
         f.close()
         print(f"{a.base}: no {a.rarity} start on sale")
@@ -704,13 +704,16 @@ def cmd_sweep(a) -> int:
     """Looks through every base there are prices for, on equal terms: a short search of each, in an order that says nothing, then a long one of the best."""
     counts, bases = saved_counts()
     can = priced_bases()
+    if a.fresh:
+        here = {i["base"] for i in item_value.saved(None) if not i["corrupted"] and datetime.now(timezone.utc) - i["time"] <= timedelta(hours=a.fresh)}
+        can = [b for b in can if b in here]
     print(f"{len(can)} bases have {route_finder.ENOUGH} saved listings or more. {len(bases) - len(can)} have fewer and can't be priced: {sum(0 < counts[b] < route_finder.ENOUGH for b in bases)} of them have some.", flush=True)
 
     turn = threading.Lock()   # the threads share one connection to the records, and that answers one at a time
 
     def one(base: str, places: int, aim: route_finder.Aim | None = None) -> tuple[str, dict | None]:
         t, wants = time.time(), shlex.split(aim.args()) if aim else []
-        got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), *wants], capture_output=True, text=True, encoding="utf-8")
+        got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), "--fresh", str(a.fresh), *wants], capture_output=True, text=True, encoding="utf-8")
         with turn:
             rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(aim or "")] if not got.returncode else []
             r = max(rows, key=hourly, default=None)
@@ -1119,6 +1122,8 @@ def main() -> int:
     e.add_argument("--deep", type=int, default=16)
     e.add_argument("--openings", type=int, default=40, help="how many dear finished items (tools/craft_targets.py) get a search that aims at them")
     e.add_argument("--keep", type=float, default=0, help="bases searched in the last so many hours keep what was found then: to go on after a stop")
+    for q in (e, f):
+        q.add_argument("--fresh", type=float, default=0, metavar="HOURS", help="only half-finished items of the very base that were for sale in the last so many hours, after a new search for them (craft_starts.py): most crafts fell because their start was gone")
     e.add_argument("--openings-only", action="store_true", help="only those: the bases were searched already")
     e.add_argument("--workers", type=int, default=3)
     k = sub.add_parser("fracture", help="can a copied item get a locked line, with what odds, and is it worth it")

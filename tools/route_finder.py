@@ -747,13 +747,13 @@ class Finder:
             p.pool.shutdown(cancel_futures=True)
 
 
-def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, keep: int = 4, dears: tuple[float, ...] = (0.0,), say=print, aim: Aim | None = None, own: tuple[str, float] | None = None, rarity: str = "", deep: int = 0) -> tuple[Finder, list[dict]]:
+def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, keep: int = 4, dears: tuple[float, ...] = (0.0,), say=print, aim: Aim | None = None, own: tuple[str, float] | None = None, rarity: str = "", deep: int = 0, fresh: float = 0) -> tuple[Finder, list[dict]]:
     """The best plans for a base, judged, best first. own: a start named by its lines and its cost, instead of what saved listings offer. rarity: only starts of this kind.
     deep: so many of the best starts are searched once more, each alone."""
     f = Finder(base, level, say, aim=aim)
-    starts, done = [f.named(*own)] if own else market.starts(f.engine.look, f.rows, base, bank, level, aim, f.pairs, f.lines, f.places, lambda shown: [p for p, _ in f.prices(shown)]), []
-    if rarity and not (starts := [s for s in starts if s["rarity"] == rarity]):
-        f.note(f"no {rarity} start on sale")
+    starts, done = [f.named(*own)] if own else market.starts(f.engine.look, f.rows, base, bank, level, aim, f.pairs, f.lines, f.places, lambda shown: [p for p, _ in f.prices(shown)], fresh), []
+    if not (starts := [s for s in starts if rarity in ("", s["rarity"])]):
+        f.note(f"no {rarity} start on sale" + f" in the last {fresh:g} hours" * bool(fresh))
         return f, []
     if aim:
         starts = f.nearest(starts)
