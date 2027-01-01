@@ -1,6 +1,6 @@
 // The Crafts view in the companion app, in Chromium, with a made-up craft and store: node projects/craft-planner/tests/test_crafts.js
 const assert = require("node:assert"), fs = require("node:fs"), path = require("node:path"), zlib = require("node:zlib"), { chromium } = require("playwright");
-const ROOT = path.join(__dirname, "..", ".."), DIRS = ["craft-planner/app", "app/page"].map(d => path.join(ROOT, d)), pass = t => console.log("PASS " + t);
+const ROOT = path.join(__dirname, "..", ".."), DIRS = ["craft-planner/app", "craft-planner", "app/page"].map(d => path.join(ROOT, d)), pass = t => console.log("PASS " + t);
 const Crafts = require("../app/crafts.js"), now = new Date().toISOString();
 
 const fire = ["Adds 90 to 100 Fire Damage", "prefix", "roll", 0, "Adds 80 to 90 Fire Damage", "another good line"], cold = ["Adds 95 to 105 Cold Damage", "prefix", "roll", 0, "Adds 80 to 90 Cold Damage", "another good line"], levels = ["+4 to Level of all <i>Melee</i> Skills", "suffix", "roll", 0, "+4 to Level of all <i>Melee</i> Skills", "+4"],

@@ -140,6 +140,7 @@ FINE: dict[str, str] = {
     "tools/characters.py:account": "takes in a file of an older version once",
     "tools/characters.py:save": "reads a file somebody hands to it",
     "tools/craft_market.py:once": "a result it worked out itself, with a fingerprint of what it was made from",
+    "tools/craft_plan.py:told": "one plan as the route finder made it, thousands of rows that only the page's own program reads, always whole",
     "tools/database_page.py:before": "writes a page's file and compares it with the one there",
     "tools/database_page.py:put": "writes a page's file and compares it with the one there",
     "tools/fight_rows.py:key": "the build itself is a file",

@@ -1,0 +1,10 @@
+// A craft that comes with its whole plan, played thousands of times by the page's own file (app/plan.js), for tools/craft_page.py: every figure at the top of its page is from here.
+// Reads one JSON object: { craft: as the page gets it, tries, seed }. Writes { sums, needs: [[material, average, enough 9 times in 10, 99 in 100]], ends: [[share, sells, [lines that count]]], missed }.
+"use strict";
+const P = require("./app/plan.js"), t = JSON.parse(require("fs").readFileSync(0, "utf8")), c = t.craft, E = P.of(c), tries = t.tries || 4000, o = P.odds(c, E.start(), tries, t.seed || 1, true);
+const up = l => [...l].sort((a, b) => a - b), r = x => +x.toFixed(4), net = o.ends.map(([, v, paid]) => v - paid - c.cost), line = up(net), at = q => line[Math.min(tries - 1, Math.floor(q * tries))];
+const needs = [...o.need].map(([n, l]) => { const all = up([...l, ...Array(tries - l.length).fill(0)]); return [n, +(l.reduce((a, b) => a + b, 0) / tries).toFixed(2), all[Math.floor(.9 * tries)], all[Math.floor(.99 * tries)]]; });
+const by = new Map(); for (const [it, v] of o.ends) { const k = E.K.looks(E.K.keyOf(it)), x = by.get(k); if (x) x[0]++; else by.set(k, [1, v, it]); }
+const words = it => it.mods.filter(m => P.counts(c, m)).map(m => P.called([m.range || m.text]) + (m.locked ? ", fractured" : "")), lost = o.ends.filter(([, v, paid]) => v < .8 * (paid + c.cost));
+process.stdout.write(JSON.stringify({ sums: { mean: r(net.reduce((a, b) => a + b, 0) / tries), middle: r(at(.5)), loses: net.filter(x => x < 0).length / tries, lost: r(at(.1)), spent: r(o.spent + c.cost), bad: r(o.paid + c.cost), worst: r(o.worst + c.cost), brings: r(o.ends.reduce((a, x) => a + x[1], 0) / tries), steps: +o.steps.toFixed(2), said: r(E.value(E.start()) - c.cost) },
+  needs, ends: [...by.values()].map(([n, v, it]) => [+(n / tries).toFixed(5), r(v), words(it)]).sort((a, b) => b[0] - a[0]), missed: lost.length >= .1 * tries ? [lost.length / tries, r(lost.reduce((a, x) => a + x[1], 0) / lost.length), r(lost.reduce((a, x) => a + x[2], 0) / lost.length + c.cost)] : null }));

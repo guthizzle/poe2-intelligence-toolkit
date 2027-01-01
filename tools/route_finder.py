@@ -100,6 +100,39 @@ def by_hits(effect: dict, more: dict) -> dict:
     return {k: math.exp(power * x) for k, x in more.items()} if power > 0 else {}
 
 
+def mids(text: str) -> float:
+    """How high a line rolls: the sum of its numbers, the middle of each range."""
+    return sum((float(a) + float(b)) / 2 if b else float(a or c) for a, b, c in re.findall(r"\((-?[\d.]+)-(-?[\d.]+)\)|(-?\d+(?:\.\d+)?)", text))
+
+
+def never_less(sell: dict[str, float]) -> dict[str, float]:
+    """The prices with each item at least as dear as the same one with a worse line in one place: a class of a line is its kind and how much it is worth (P13 over P12 over x), and a few listings
+    can't make the better item the cheaper one."""
+    part = re.compile(r"([PSv]\d?)(\d+)((?:\.\d+)?)$")
+
+    def plain(k: str) -> tuple:
+        head, *sides = k.replace("_", "").split("|")
+        return head, tuple(tuple(sorted(s.split(","))) for s in sides)
+    at: dict[tuple, float] = {}
+    for k, v in sell.items():
+        at[plain(k)] = max(at.get(plain(k), 0.0), v)
+    sizes = sorted({(m[1], int(m[2]), m[3]) for head, sides in at for side in sides for x in side if (m := part.match(x.rstrip("!~")))})
+    lower = {f"{a}{n}{e}": ["x", *(f"{b}{o}{g}" for b, o, g in sizes if b == a and o < n and (e or "0") >= (g or "0"))] for a, n, e in sizes}
+
+    def high(key: tuple) -> int:
+        return sum(1 + int(m[2]) for side in key[1] for x in side if (m := part.match(x.rstrip("!~"))))
+    for key in sorted(at, key=high):
+        head, sides = key
+        for s, side in enumerate(sides):
+            for i, x in enumerate(side):
+                name = x.rstrip("!~")
+                for worse in lower.get(name, ()):
+                    for marks in {x[len(name):], x[len(name):].replace("~", "")}:
+                        other = head, (*sides[:s], tuple(sorted((*side[:i], worse + marks, *side[i + 1:]))), *sides[s + 1:])
+                        at[key] = max(at[key], at.get(other, 0.0))
+    return {k: at[plain(k)] for k in sell}
+
+
 def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict], pool: list[dict], level: int, pairs: list[dict], room: dict[str, int], odd: tuple[str, ...] = ()) -> dict:
     """Which of the pool's modifiers matter: {"classes": {modifier: class}, "names": {class: words}}. Each one is put on up to six good listings in place of
     their worst line on that side, or of the line of the same kind."""
@@ -146,6 +179,12 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
         if t[3] is not None and weak[t[:3]] and s["dps"][1] > weak[t[:3]] and market.HITS.search(t[3]):
             hits[t[1], t[3]].append(math.log(s["dps"][1] / weak[t[:3]]))
     effect |= by_hits(effect, {k: statistics.median(v) for k, v in hits.items()})
+    for (side, _), found in kinds.items():   # a higher roll of a line is never worth less: +57 to Spirit stood in a class under +47, as few listings have it
+        for shape in {market.shape(t) for t in found}:
+            most = 0.0
+            for t in sorted((t for t in found if market.shape(t) == shape), key=mids):
+                if (side, t) in effect:
+                    most = effect[side, t] = max(most, effect[side, t])
     best = {k: max(effect.get((k[0], t), 1) for t in found) for k, found in kinds.items()}
     named = {}
     for side in ("prefix", "suffix"):
@@ -791,6 +830,44 @@ class Finder:
         first = out[0]["key"] if out else ""
         return sorted(out, key=lambda p: (p["key"] != first, -p["met"]))
 
+    def whole(self, i: int, least: float, spent: float) -> dict:
+        """The whole plan for the page (projects/craft-planner/app/plan.js): every kind of item it knows, with its worth, its price and its step. Worked out once more with the prices the test came to, so
+        that the steps, the worth of each item and the profit on top all rest on the same prices. Call it after judged(). least: the lower of the two profits found, which the plan may not beat: picking the best
+        step at prices that are each a little off always looks better than it is."""
+        was, sell = self.sell, {}
+        met = {k: statistics.fmean(b for b, _ in got) for k, got in self.ended.items() if len(got) >= SHOWS}
+        share = min(1.0, statistics.median(v / was[k] for k, v in met.items() if was.get(k))) if any(was.get(k) for k in met) else 1.0
+        sell = {k: met.get(k, v * share) for k, v in was.items()} | met
+        start = self.starts[i]
+        key = self.engine.look([start])[0]["key"]
+
+        def solved() -> tuple[dict, float]:
+            plan = self.engine("solve", sell=sell, starts=[key], anew=True, least=GAIN, time=craft_rules.goal("use"))["plan"]
+            out = self.engine("table", start=start, plan=plan)
+            return out, out["states"][0][1] - start["cost"]
+        known: set[str] = set()
+        for _ in range(3):   # every item the plan leads to gets the price of items that stand there, by both halves of the listings: one alone had a top line worth nothing at a reveal
+            sell = never_less(sell)
+            out, gain = solved()
+            new = [(k, x) for k, l in out["shows"] if k not in known for x in l]
+            if not new:
+                break
+            by = defaultdict(list)
+            for (k, _), a, b in zip(new, *(self.value(pool, [x for _, x in new]) for pool in (self.judge, self.prices))):
+                by[k].append(math.sqrt(max(a, 0) * max(b, 0)))
+            known |= by.keys()
+            sell |= {k: statistics.fmean(v) for k, v in by.items()}
+        share = 1.0
+        for _ in range(3):
+            sell = never_less(sell)
+            out, gain = solved()
+            if gain <= least + 0.02 * abs(least) or gain + spent <= 0:
+                break
+            less = max(0.5, (least + spent) / (gain + spent))
+            sell, share = {k: v * less for k, v in sell.items()}, share * less
+        out.pop("shows")
+        return out | {"item": start, "share": round(share, 4)}
+
     def sanctified(self, start: dict, tries: int = 300) -> dict | None:
         """The last step an item can take: the Omen of Sanctification with a Divine Orb. What it brings then on average, what that costs, and how often a line of
         +levels goes up or down. Priced like an item that isn't sanctified; None while a line is still to reveal. [crafting/omens]"""
@@ -846,7 +923,7 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
                     if 0 < (share := (r["promised"] + r["spent"]) / (r["brings"] or 1)) < 1:   # the lower profit is the one shown, so the middle and the chance of a loss go with prices as low
                         net = sorted(share * b - s for b, s in f.tested)
                         r |= {"typical": net[len(net) // 2], "loses": sum(x < 0 for x in net) / len(net), "lost_bad": net[len(net) // 10]}
-                done.append(r | {"plan": plan, "dear": dear})
+                done.append(r | {"plan": plan, "dear": dear} | ({"whole": f.whole(i, min(r["profit"], r["promised"]), r["spent"])} if r["profit"] > 0 and plan and not f.costing and not any(p.get("dps") for p in plan) else {}))
                 if aim and aim.own:
                     f.note((f"{r['finish']:.2f} until finished, {r['finish_starts']:.1f} starts" if "finish" in r else "never finished") + f": {words(f.engine.look([starts[i]])[0], f.places)}")
                     continue

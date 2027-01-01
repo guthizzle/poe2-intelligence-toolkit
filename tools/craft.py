@@ -44,6 +44,7 @@ from pathlib import Path
 
 import craft_buyers
 import craft_market as market
+import craft_plan
 import craft_rules
 import craft_sim
 import craft_vaal
@@ -335,8 +336,8 @@ def careful(r: dict) -> float:
 
 
 def route(craft: str) -> dict:
-    """The newest run of a craft with its places, each with "omens" and "to"."""
-    found = asked(NEWEST + " and craft = ?", (craft,)) or asked(NEWEST + " and craft like ? order by profit_day desc", (f"%{craft}%",))
+    """The newest run of a craft with its places, each with "omens" and "to". craft: its name, part of it, or the id of one run."""
+    found = asked("select * from craft_run where id = ?", (craft,)) if "@" in craft else asked(NEWEST + " and craft = ?", (craft,)) or asked(NEWEST + " and craft like ? order by profit_day desc", (f"%{craft}%",))
     if not found:
         raise SystemExit(f"no saved craft {craft!r}. python tools/craft.py best lists them")
     r = found[0]
@@ -668,6 +669,8 @@ def cmd_find(a) -> int:
     rows = [row_of(f, r, a.bank, a.account, now) for r in {craft_id(f.base, r["start"], str(aim or "")): r for r in reversed(pays)}.values()][::-1][:SAVED]   # two starts can share an id: the better one
     f.close()
     if not a.dry:
+        for row, r in ((row, r) for row in rows for r in pays if r.get("whole") and row["start_cost"] == r["start"]["cost"] and craft_id(f.base, r["start"], str(aim or "")) == row["craft"]):
+            craft_plan.save(row["id"], r["whole"])
         save(rows)
         to_app()
     metrics.count(routes=len(found), saved=len(rows))

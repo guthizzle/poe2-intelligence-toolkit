@@ -1,6 +1,6 @@
 // The Listings view in the companion app, in Chromium, with a made-up check and store: node projects/craft-planner/tests/test_listings.js
 const assert = require("node:assert"), fs = require("node:fs"), path = require("node:path"), { chromium } = require("playwright");
-const { Market } = require("../app/listings.js"), ROOT = path.join(__dirname, "..", ".."), DIRS = ["app/page", "craft-planner/app", "my-listings/page"].map(d => path.join(ROOT, d));
+const { Market } = require("../app/listings.js"), ROOT = path.join(__dirname, "..", ".."), DIRS = ["app/page", "craft-planner/app", "craft-planner", "my-listings/page"].map(d => path.join(ROOT, d));
 const ago = h => new Date(Date.now() - h * 36e5).toISOString();
 const divs = (amount, unit = "divine") => ({ amount, unit, text: `${amount} ${unit}` }), copied = (name, base, mods, price = "") => `Item Class: Quarterstaves\r\nRarity: Rare\r\n${name}\r\n${base}\r\n--------\r\nItem Level: 80\r\n--------\r\n${mods}${price && "\r\n--------\r\nNote: ~b/o " + price}`;
 const sale = (id, base, mods, amount, h, more) => ({ id: "live-" + id, base, ilvl: 80, stats: "", mods, price: divs(amount), first: ago(h), prices: [{ at: ago(h), text: `${amount} divine` }], ...more });
