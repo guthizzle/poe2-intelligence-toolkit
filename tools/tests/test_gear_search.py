@@ -157,6 +157,7 @@ class Judging(unittest.TestCase):
         s = gs.Search.__new__(gs.Search)
         s.gear, s.illegal, s.a, s.aims = gs.Rares(82), set(), mock.Mock(no_corrupted=False), aims.Aims()
         raw = "Rarity: RARE\nSearched\nGreatsword\nItem Level: 82\nRune: Fenumus' Rune of Agony\nRune: Adept Rune\nImplicits: 0"
+        s.best_gear = False
         s.worn = {"Weapon 1": gs.Worn(raw), "Weapon 2": gs.Worn(raw)}
         first = s.start("Weapon 1")
         self.assertNotIn(first.runes[0], gs.limits())
@@ -187,6 +188,7 @@ class Judging(unittest.TestCase):
     def test_a_rare_typed_without_sockets_gets_them(self):
         s = gs.Search.__new__(gs.Search)
         s.gear, s.illegal, s.a, s.aims, s.w, s.cheap = gs.Rares(82), set(), mock.Mock(no_corrupted=False), aims.Aims(), SimpleNamespace(level=90), lambda *_: True
+        s.best_gear = False
         s.worn = {"Weapon 1": gs.Worn("Rarity: RARE\nSearched\nGreatsword\nItem Level: 82\nRune: Adept Rune\nImplicits: 0")}
         got = s.start("Weapon 1").runes
         self.assertEqual((len(got), got[0]), (2, "Adept Rune"))
@@ -195,6 +197,20 @@ class Judging(unittest.TestCase):
         s.worn = {"Weapon 1": gs.Worn("Rarity: RARE\nSearched\nReflecting Staff\nItem Level: 82\nImplicits: 0")}
         got = s.start("Weapon 1").base
         self.assertEqual((got["item_class"], got["mod_pool"], got["name"] == "Reflecting Staff", s.illegal), ("Staff", "staves-plain", False, {"Weapon 1"}), "only a unique has that base")
+
+    def test_the_best_gear_takes_iron_runes_where_it_wore_resistance(self):
+        s = gs.Search.__new__(gs.Search)
+        s.gear, s.illegal, s.a, s.aims, s.w, s.cheap = gs.Rares(82), set(), mock.Mock(no_corrupted=False, chaos=50), aims.Aims(), SimpleNamespace(level=95), lambda *_: True
+        s.worn = {"Boots": gs.Worn("Rarity: RARE\nSearched\nRawhide Boots\nItem Level: 82\nRune: Perfect Desert Rune\nImplicits: 0")}
+        s.now = FINE
+        for best, rune in ((False, "Perfect Desert Rune"), (True, "Perfect Iron Rune")):
+            s.best_gear = best
+            self.assertEqual(s.start("Boots").runes[0], rune)
+            self.assertEqual(s.no_rune("Perfect Desert Rune"), best)
+        s.now = FINE | {"fire_res": 60}
+        self.assertFalse(s.no_rune("Perfect Desert Rune"), "a cap is short")
+        s.aims = aims.Aims(keep=["rune: Boots"])
+        self.assertEqual(s.start("Boots").runes[0], "Perfect Desert Rune", "the owner's own keep wins")
 
 
 MAGEBLOOD = """Rarity: UNIQUE

@@ -103,6 +103,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `tree_sets.py`: separate passives for two weapon sets, such as one for maps and one for bosses; it can start from the tree your character has
 - `aims.py`: what every search must keep, never take and aim for, saved under a name
 - `respec_order.py`: the order to give passives back and take new ones, so worn gear keeps its attributes at every step
+- `res_runes.py`: which resistance runes your best gear really needs, and the smallest change that frees the others for Iron Runes
 - `owned_better.py`: gear you own that clearly beats what a loadout wears
 - `stonefist.py`: what gloves turn into on a Martial Artist, and what the build does with them
 - `unique_jewels.py`: every unique jewel on a build, with the lines that do most, in a jewel's place or a new socket, and whether such a copy is for sale

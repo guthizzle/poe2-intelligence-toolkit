@@ -691,6 +691,52 @@ def check_xml(path, only=None):
     return hits
 
 
+def groups_of(ids: set[str], lines: int = 0) -> frozenset[str]:
+    """The groups of these modifiers. lines: how many lines the item shows of it, so that "160% increased Physical Damage" alone isn't taken for one that gives Accuracy as well."""
+    rules = mod_rules()
+    ids = {i for i in ids if i in rules and rules[i][3] == lines} or ids
+    return frozenset(g for i in ids if i in rules for g in rules[i][0])
+
+
+@lru_cache(None)
+def worn_mods(raw: str) -> tuple[list[str], str, list[dict]] | None:
+    """(the item's lines, its base, its modifiers: {"lines": which, "side", "groups", "text"}), None for one this can't change."""
+    lines = [x.strip() for x in raw.strip().split("\n") if x.strip()]
+    if len(lines) < 4 or lines[0] != "Rarity: RARE" or lines[2] not in ob.bases():
+        return None
+    pools = [p for p in ob.bases()[lines[2]] if p]
+    at = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), None)
+    if at is None or not pools:
+        return None
+    start = at + 1 + int(lines[at].split(":")[1])
+    body = body_of(lines[start:])
+    # body_of leaves lines out, so find each one's place again
+    places, k = [], start
+    for tagged, _ in body:
+        while lines[k] != tagged:
+            k += 1
+        places.append(k)
+        k += 1
+    mods = []
+    for rows, kind, side, text, _ in affixes(body, pools, raw):
+        each = [classify(body[i][1], pools, raw)[2] for i in rows]
+        ids = set.intersection(*each) or set().union(*each)   # a modifier of two lines is one that gives both
+        mods.append({"lines": [places[i] for i in rows], "kind": kind, "side": side, "text": text, "groups": groups_of(ids, len(rows))})
+    return lines, lines[2], mods
+
+
+def replaced(lines: list[str], out: list[int], new: tuple[str, ...]) -> str:
+    """The item with the lines at these places taken out and the new ones in the first one's place."""
+    at = min(out) if out else len(lines)
+    kept = [x for i, x in enumerate(lines[:at]) if i not in out]
+    text = [*kept, *new, *(x for i, x in enumerate(lines[at:], at) if i not in out)]
+    return "\n".join(x for x in text if not re.match(r"(Unique ID|Prefix|Suffix):", x))   # another roll is another item
+
+
+def raised(raw: str, ilvl: int) -> str:
+    return re.sub(r"(?m)^Item Level: (\d+)$", lambda x: f"Item Level: {max(int(x[1]), ilvl)}", raw)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build", nargs="?")

@@ -53,11 +53,12 @@ import make_build  # noqa: E402
 import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
+import res_runes  # noqa: E402
 import skill_test  # noqa: E402
 import support_check  # noqa: E402
 import try_out  # noqa: E402
 from formula import BadFormula, Formula, Hold  # noqa: E402
-from gear_search import worn_mods  # noqa: E402
+from affix_check import raised, replaced, worn_mods  # noqa: E402,F401
 from pob_headless import PobError  # noqa: E402
 
 WORTH = 0.002      # a smaller gain in score isn't worth a change
@@ -163,22 +164,10 @@ def after(now: dict, *steps: dict) -> dict:
 
 
 # --- an item as it is worn --------------------------------------------------------
-def replaced(lines: list[str], out: list[int], new: tuple[str, ...]) -> str:
-    """The item with the lines at these places taken out and the new ones in the first one's place."""
-    at = min(out) if out else len(lines)
-    kept = [x for i, x in enumerate(lines[:at]) if i not in out]
-    text = [*kept, *new, *(x for i, x in enumerate(lines[at:], at) if i not in out)]
-    return "\n".join(x for x in text if not re.match(r"(Unique ID|Prefix|Suffix):", x))   # another roll is another item
-
-
 def wearable(name: str) -> int:
     """The highest modifier level a character of the loadout's level can wear (items/level-requirements): 80% of it, rounded down, is asked for. 82 without a level in the name."""
     level = re.search(r"\(lvl (\d+)\)", name or "")
     return min(82, (5 * (int(level[1]) + 1) - 1) // 4) if level else 82
-
-
-def raised(raw: str, ilvl: int) -> str:
-    return re.sub(r"(?m)^Item Level: (\d+)$", lambda x: f"Item Level: {max(int(x[1]), ilvl)}", raw)
 
 
 class Tune:
@@ -356,6 +345,7 @@ class Tune:
         """Another rune in each socket, and one in the first that is empty."""
         base, mine = self.items[slot].strip().split("\n")[2].strip(), affix_check.sockets_of(self.items[slot])
         row = self.gear.bases.get(base)
+        best = res_runes.minmaxed(self.a.loadout, self.w.level or 0)      # a socket of the best gear goes to resistance only while a cap is short
         elsewhere = {gear_search.limits()[r] for s, raw in self.items.items() if s != slot for r in re.findall(r"^Rune: (.+)$", raw, re.M) if r in gear_search.limits()}
         out = []
         for i, old in enumerate(mine if row else [], 1):
@@ -363,7 +353,7 @@ class Tune:
                 continue
             once = elsewhere | {gear_search.limits()[r] for k, r in enumerate(mine, 1) if k != i and r in gear_search.limits()}
             for n in gear_search.rune_names(row, self.w.level or 100):
-                if n != old and not self.aims.no("rune", n) and gear_search.limits().get(n) not in once and (raw := self._runed(slot, self.items[slot], i, n)):
+                if n != old and not self.aims.no("rune", n) and not (best and not res_runes.needed(n, self.w.base)) and gear_search.limits().get(n) not in once and (raw := self._runed(slot, self.items[slot], i, n)):
                     out.append(Move(f"{slot}: rune {old} > {n}", {slot: raw}))
         return out
 
