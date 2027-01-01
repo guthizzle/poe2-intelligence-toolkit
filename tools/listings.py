@@ -598,7 +598,9 @@ def query(s: dict) -> dict:
     price = {k: s[f"{k}_div"] for k in ("min", "max") if f"{k}_div" in s}
     if price:
         filters = search["query"].setdefault("filters", {}).setdefault("trade_filters", {"filters": {}})
-        filters["filters"]["price"] = {"option": "divine", **price}
+        # a currency in the filter shows only what is priced in it; none counts every price in exalted [items/item-value]
+        each = prices.Book().price("currency/exalted orb")
+        filters["filters"]["price"] = {k: round(v / each) for k, v in price.items()} if each else {"option": "divine", **price}
     if s.get("sort", "newest") == "newest":
         search["sort"] = {"indexed": "desc"}
     return search

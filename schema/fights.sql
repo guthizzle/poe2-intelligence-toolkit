@@ -284,7 +284,7 @@ INSERT INTO "fight_setting" VALUES
   ('pack_magic_life', 2, 'times', 'Life of a magic monster against a normal one: not in the client tables, our estimate'),
   ('pack_life_more', 1.3, 'times', 'More monster life in maps, as the strongest tier of that waystone modifier gives [endgame/waystone-modifiers]'),
   ('pack_level', 80, 'area level', 'Maps are cleared at this level at most; before that at the level of the character'),
-  ('pack_screens', 24, 'screens', 'How many are cleared for an answer'),
+  ('pack_screens', 240, 'screens', 'How many are cleared for an answer: with 24 two sets of screens were up to 0.4 s apart'),
   ('screen_wide', 24, 'm', 'What one screen shows from left to right. Our estimate'),
   ('screen_high', 14, 'm', 'What one screen shows from top to bottom. Our estimate'),
   ('strike_reach', 2, 'm', 'How near you go for a melee skill without a dash of its own. Our estimate'),

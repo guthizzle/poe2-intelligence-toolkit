@@ -144,6 +144,15 @@ def pick_scope(rows: list[dict], scope: str) -> list[dict]:
     return tagged or plain or rows
 
 
+@functools.cache
+def base_only() -> frozenset[str]:
+    """The lines a base brings along and no rare can roll, such as a belt's charm slots: the site keeps those apart from a unique's own line in the same words."""
+    lines = {True: set(), False: set()}
+    for kind, text in db.game().execute("select kind, text from modifier where kind in ('implicit', 'prefix', 'suffix') and text is not null"):
+        lines[kind == "implicit"].update(shape(x).lower() for x in text.replace("\\n", "\n").split("\n"))
+    return frozenset(lines[True] - lines[False])
+
+
 def find_stat(spec: str, stats: list[dict], scope: str) -> tuple[list[str], dict, str]:
     """Return (stat ids, value range, trade text) for one mod as written on an item."""
     text, sep, manual = spec.partition("::")
@@ -157,6 +166,8 @@ def find_stat(spec: str, stats: list[dict], scope: str) -> tuple[list[str], dict
         if re.search(rf"\b{word}\b", wanted):
             tries.append((re.sub(rf"\b{word}\b", other, wanted), -1))
             break
+    if (one := re.sub(r"\b(slot|modifier)s\b", r"\1", wanted)) != wanted:     # the site writes the line for one of them
+        tries.append((one, 1))
     for candidate, sign in tries:
         # Fewest '#' first: "for 4 seconds" written into the stat beats a wildcard.
         hits = [(r, m) for r in stats if (m := pattern(r["text"]).fullmatch(candidate)) or candidate == norm(r["text"])]
@@ -170,6 +181,7 @@ def find_stat(spec: str, stats: list[dict], scope: str) -> tuple[list[str], dict
         ids = list(dict.fromkeys(
             ("explicit." if "explicit" in r["kinds"].split(",") else r["kinds"].split(",")[0] + ".") + r["stat"]
             for r in rows))
+        ids += [f"implicit.{r['stat']}" for r in rows if {"explicit", "implicit"} <= set(r["kinds"].split(",")) and shape(r["text"]).lower() in base_only()]
         if sep:
             value = bounds(manual)
         else:

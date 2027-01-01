@@ -299,7 +299,7 @@ def covers(r: dict) -> str:
 
 def report(r: dict) -> str:
     out = [f"{r['skill']} on a screen of packs, area level {r['area_level']}, {r['life']:,} life for a normal monster:",
-           f"  {r['packs_ps']:.2f} packs a second: busy {r['busy']:.1f} s with {r['uses']:.0f} uses, all dead after {r['seconds']:.1f} s" + (f", {r['let_go']:.1f} of the uses let go of Plague Bearer" if r["let_go"] else "") + (f", {r['left']:.1f} still alive" if r["left"] else ""),
+           f"  {r['packs_ps']:.2f} packs a second: busy {r['busy']:.1f} s with {r['uses']:.0f} uses, all dead after {r['seconds']:.1f} s (give or take {r['give_or_take']:.1f})" + (f", {r['let_go']:.1f} of the uses let go of Plague Bearer" if r["let_go"] else "") + (f", {r['left']:.1f} still alive" if r["left"] else ""),
            f"  {r['first']:.0%} of the screen is dead or dying after the first real hit, {(r['packs'] * r['size'] - r['left']) / max(r['uses'], 1):.1f} monsters die for each use; one use covers " + covers(r),
            "  one monster by hits alone: " + ", ".join(f"{k} {n} use{'s' * (n != 1)}" for k, n in r["uses_to_kill_one"].items() if n)
            + (f"; a normal one is Frozen after {r['hits_to_freeze_a_normal_one']} hit{'s' * (r['hits_to_freeze_a_normal_one'] != 1)}" if r["hits_to_freeze_a_normal_one"] else "")

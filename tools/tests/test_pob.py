@@ -390,6 +390,13 @@ class Corrected(unittest.TestCase):
         self.addCleanup(lambda: (self.pob.load(BUILD), self.pob.loadout("Endgame (lvl 90)")))
         return self.pob.loadout("Endgame (lvl 90)")["base"]
 
+    def test_necrotic_poison_of_one_weapon_has_no_limit(self):
+        """Splinter of Lorrata's words since 1.0, which PoB can't read."""
+        raw = "Rarity: UNIQUE\nSplinter of Lorrata\nHardwood Spear\nImplicits: 0\nPoison inflicted with this weapon is Necrotic"
+        self.addCleanup(lambda: (self.pob.load(BUILD), self.pob.loadout("Endgame (lvl 90)")))
+        self.pob.apply(items=[{"slot": "Weapon 1", "raw": raw}])
+        self.assertFalse([u for u in self.pob.unread() if "Necrotic" in u["line"]])
+
     def test_a_cost_in_percent_of_life_is_paid(self):
         """Exsanguinate costs 5% of maximum life, which PoB shows as a percentage and never charges."""
         # PoB finds this one by its id, not by its name alone
