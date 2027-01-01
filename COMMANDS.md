@@ -76,6 +76,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `skill_brief.py`: one page of facts about a skill, with the states its tags lead to
 - `skill_test.py`: a two-minute look at how strong a skill could be, its best enabler included, at endgame or at any level
 - `mechanic.py`: everything in the game that gives, uses or scales a mechanic
+- `engine.py`: what a skill makes a lot of, what pays for that, and which one stat to push to extremes on each class
 - `event_pairs.py`: what makes something happen often, beside what goes off each time it happens
 - `ingame_build.py`: the in-game planner file, also with the whole finished build shown from a level you name
 - `shopping_list.py`: trade links for every item in a build

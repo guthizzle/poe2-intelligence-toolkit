@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Are two builds, or one skill on two classes, compared fairly? It refuses the pair when one side had something the other didn't, before anyone reads a winner off it.
 
-  python tools/fair_compare.py "<build>::<loadout>" "<build>::<loadout>"       [--budget-off "<why>"] [--searched "<which search>"]
+  python tools/fair_compare.py "<build>::<loadout>" "<build>::<loadout>"       [--budget-off "<why>"] [--searched "<which search>"] [--engine "<why>"]
       ends with 0 for a fair pair, 1 for an unfair one
 
 Held side by side: level, passive and ascendancy points, jewels and empty slots, the price of the gear, which searches it went through and how many changes were tried, the boss and
 every condition ticked in PoB, the kind of number, and whether mana lasts. Both numbers come from build_check.py, so they are PoB's Full DPS on both sides; a simulated
-fight counts only when both have one. A class or build choice goes to the owner from here, never from two numbers of different origin.
+fight counts only when both have one. A class whose own engine with this skill (tools/engine.py) isn't on its build wasn't tried yet: refused too. A class or build choice goes to the owner from here, never from two numbers of different origin.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_check  # noqa: E402
 import build_stages  # noqa: E402
+import engine  # noqa: E402
 import metrics  # noqa: E402
 import records  # noqa: E402
 import runlog  # noqa: E402
@@ -61,11 +62,11 @@ def side(build: str, loadout: str | None) -> dict:
             "jewels": len(x["jewels"]), "slots": sorted(s for s, raw in x["items"].items() if raw.strip() and not s.endswith("Swap")), "supports": sum(len(g["gems"]) - 1 for g in x["skills"]),
             "price": sum(p["div"] for p in parts if p["div"] is not None), "class": info["context"]["class"], "ends": {n["id"]: n["name"] for n in view["nodes"] if n["type"] in ("Notable", "Keystone", "Socket") and not tree[n["id"]].get("ascendancyName")},
             "unpriced": [f"{p['slot']}: {p['what']}" for p in parts if p["div"] is None],
-            "tried": tried, "searched": searched, "settings": settings, "custom": sorted(view["custom"] or []),
+            "tried": tried, "searched": searched, "engine": engine.missing(info["context"]["main_skill"] or "", who or "", " ".join([*x["items"].values(), *x["jewels"].values(), *(n["name"] for n in view["nodes"])])), "settings": settings, "custom": sorted(view["custom"] or []),
             "mana": next((f["what"] for f in fails if f["id"].split("@")[0].startswith("mana")), ""), "void": [f"{f['id'].split('@')[0]}: {f['what']}" for f in fails if f["id"].split("@")[0].split(":")[0] in VOID]}
 
 
-def unfair(a: dict, b: dict, budget_off: str = "", searched: str = "") -> tuple[list[str], list[str]]:
+def unfair(a: dict, b: dict, budget_off: str = "", searched: str = "", engine_off: str = "") -> tuple[list[str], list[str]]:
     """(why the pair says nothing about which is better, what to say beside it all the same)."""
     out, beside = [], []
     me = lambda x: x["who"] if a["who"] != b["who"] else x["name"]  # noqa: E731
@@ -95,6 +96,9 @@ def unfair(a: dict, b: dict, budget_off: str = "", searched: str = "") -> tuple[
     if a["class"] != b["class"] and a["ends"] and b["ends"] and (same := a["ends"].keys() & b["ends"].keys()) and len(same) >= ONE_TREE * min(len(a["ends"]), len(b["ends"])):
         (beside if searched else out).append(f"two classes with one tree: {len(same)} of the {min(len(a['ends']), len(b['ends']))} notables and jewel sockets are on both ({', '.join(sorted({a['ends'][i] for i in same})[:6])}). "
                                              + (searched if searched else "One was made from the other, and starts elsewhere: tree_weights.py optimise --from-nothing on each, or --searched \"<how each was searched from an empty tree>\""))
+    for x in (a, b):
+        if a["who"] != b["who"] and x.get("engine"):
+            (beside if engine_off else out).append(x["engine"] + (f" ({engine_off})" if engine_off else ". So this isn't what that class can do: build on it first (python tools/engine.py), or --engine \"<why it can't work here>\""))
     few, many = sorted((a["tried"], b["tried"]))
     if few < FEW and many > HARDER * max(few, 1):
         out.append(f"changes tried for this skill on this class: {both('tried', '{:,}')}. The one with fewer is a draft, not a result")
@@ -136,13 +140,14 @@ def main() -> int:
     p.add_argument("builds", nargs=2)
     p.add_argument("--budget-off", default="", metavar="WHY", help="why budgets that differ, or that nobody can sum up, are all right here")
     p.add_argument("--searched", default="", metavar="WHICH", help="gear and tree of both were searched, though the logs don't show it")
+    p.add_argument("--engine", default="", metavar="WHY", help="why a class's own engine, which tools/engine.py finds, can't work here")
     a = p.parse_args()
     try:
         with ProcessPoolExecutor(2, initializer=metrics.worker) as pool:   # each its own process: the tree is read as the class it is on
             one, two = pool.map(side, *zip(*((b, name or None) for b, _, name in (x.partition("::") for x in a.builds))))
     except (PobError, BadPlan, ValueError, OSError) as e:
         sys.exit(f"could not compare: {e}")
-    out, beside = unfair(one, two, a.budget_off, a.searched)
+    out, beside = unfair(one, two, a.budget_off, a.searched, a.engine)
     print(told(one, two, out, beside))
     return 1 if out else 0
 

@@ -7,17 +7,16 @@ multiplies it, spreads it over a pack, or keeps you alive. Facts and numbers com
 
 ## 1. Find an engine
 
-Ask these of every skill, unique, passive and downside.
+**Start from `engine.py "<skill>"`**: what one use makes, what pays per one, which one stat to push, by class. A piece tried alone on
+a draft looks weak, as the stat is small there. So write two or three concepts (stat, refill, payoff), put all of one on a draft at once,
+push the stat in every slot, then compare them. Only then search. It reads words, so ask these yourself:
 
-- **Who answers this event?** Pair something that happens very often with something that goes off each time. Hits on
-  yourself, costs, dodge rolls, pickups, a freeze, pin or stun are events too. `event_pairs.py`
-- **Which one stat do two rules read?** Best when it gives both a flat and an increased part.
+- **Who answers this event?** Hits on yourself, costs, dodge rolls, pickups, a freeze or stun are events too. `event_pairs.py`
 - **What if the downside is the fuel?** A cost, self-hit or drain can fill charges, Rage, Glory, flasks or recovery. Or cancel
   it: something you are immune to, or a penalty you already paid once, is free.
-- **What holds a strong bonus back?** A cooldown, chance, cap or requirement. Look for the piece that removes it: a chance
-  pushed past 100%, a full stack converted into something without a limit, a requirement lowered to one enemy.
+- **What holds a strong bonus back?** A cooldown, chance, cap or requirement: find the piece that removes it, such as a chance pushed past 100%.
 - **Which state can be always on?** One item that makes a condition permanent, then every line that names the condition.
-- **Can I skip to the good part, or copy it?** Only the last strike of a combo; copies that each carry the whole engine.
+- **Can I skip to the good part, or copy it?** A combo's last strike; copies that carry the engine.
 - **Where does the base damage live?** If not on the weapon, that slot is free for levels and utility.
 
 Then the ascendancy: name the scarce thing it supplies (fuel, a slot, a state, an immunity), against the next best. **A choice of class or build

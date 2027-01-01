@@ -64,6 +64,7 @@ import ledger  # noqa: E402
 import whats_left  # noqa: E402
 import build_stages  # noqa: E402
 import builds  # noqa: E402
+import engine  # noqa: E402
 import fight_average  # noqa: E402
 import fight_rows  # noqa: E402
 import gear_search  # noqa: E402
@@ -759,6 +760,14 @@ def two_weapons(w: Work) -> str:
             ". PoB counts the hits of both weapons by itself, so its count stays 1")
 
 
+def own_engine(plan: dict, skill: str) -> list[str]:
+    """What the class alone could do with this skill and the build doesn't (tools/engine.py)."""
+    x, nodes = plan["loadouts"][0], make_build.tree_data()["nodes"]
+    worn = " ".join([*x["items"].values(), *x["jewels"].values(), *(str((nodes.get(i) or nodes.get(str(i)) or {}).get("name")) for i in x["passives"])])
+    why = engine.missing(skill, plan.get("ascendancy") or "", worn)
+    return [f"ITS OWN ENGINE IS MISSING: {why}. A search doesn't find that by itself, and its pieces look weak one at a time. Put them all on at once (python tools/engine.py \"{skill}\" --class \"{plan['ascendancy']}\")."] if why else []
+
+
 def tricks(skill: str, ascendancy: str) -> list[str]:
     """The checked combinations task.py start couldn't show yet: the job named neither the skill nor the ascendancy it became."""
     told, asc = ledger.named_in((jobs.current() or {}).get("job", ""))
@@ -840,9 +849,10 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
         print("\n".join(f"- {s['new']}: {s['dps_pct']:+.0f}%" for s in d.waiting))
     if found := tricks(a.skill, w.plan["ascendancy"]):
         print(f"\nSaved tricks and pairings with {a.skill} or {w.plan['ascendancy']} (try them, trust none that isn't proven):\n" + "\n".join(f"- {textwrap.shorten(x, 420, placeholder=' ...')}" for x in found))
+    print("\n".join(["", *engine.made(a.skill), *engine.table(a.skill, n=5), *own_engine(w.plan, a.skill)]))
     print("\n".join([*hidden, "", *beyond(a.out, w.title, w.skill)]))
     print(f"\nWrote {a.out}. The tree and gear still belong to another skill, so the number is no verdict on {a.skill}.\n"
-          f"Next, what makes {a.skill} strong: python tools/skill_brief.py \"{a.skill}\", then your ideas side by side with\n"
+          f"Next, the engine: python tools/engine.py \"{a.skill}\". Write two or three concepts, put every piece of each on a copy of this draft as ONE idea, and hold those side by side with\n"
           f"  python tools/try_out.py \"{a.out}\" --loadout \"{w.title}\" \"<idea>\" \"<idea>\" --best idea.xml\n"
           f"and python tools/quick_build.py search idea.xml -o \"<build> - dev.xml\"")
     return 0
@@ -1039,6 +1049,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     metrics.quality(dps_against_start=round(w.now["dps"] / began_at, 3) if began_at else 0, check_failures=sum(f["level"] == "fail" for f in r["findings"]))
     print("\n".join(beyond(a.out, w.title, w.skill, a.boss)))
     print("\n".join([*want.told(first, w.now), ""]) if want.own_goal or want.holds else weaker(began_at, w.now["dps"]), end="")
+    print("".join(f"{line}\n" for line in own_engine(w.plan, w.skill)), end="")
     for line in w.notes:
         print(line)
     if tried := getattr(w, "tried", []):

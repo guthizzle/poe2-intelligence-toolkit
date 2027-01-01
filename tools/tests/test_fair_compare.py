@@ -33,7 +33,7 @@ class Fair(unittest.TestCase):
     def test_each_thing_only_one_side_had_makes_it_unfair(self):
         for change, word in (({"level": 80}, "level"), ({"unspent": 9}, "points"), ({"ascended": 6}, "ascendancy"), ({"slots": ["Boots"]}, "Helmet"), ({"price": 90}, "div"),
                              ({"unpriced": ["Belt: Mageblood"]}, "Mageblood"), ({"searched": []}, "untuned draft"), ({"tried": 300}, "a draft"), ({"settings": {}}, "enemy"),
-                             ({"custom": ["10% more damage"]}, "by hand"), ({"mana": "runs dry at 6 s"}, "runs dry"), ({"void": ["class: no such ring"]}, "no such ring")):
+                             ({"custom": ["10% more damage"]}, "by hand"), ({"mana": "runs dry at 6 s"}, "runs dry"), ({"void": ["class: no such ring"]}, "no such ring"), ({"engine": "Shaman alone gets half of it back"}, "build on it first")):
             out, _, said = pair(**change)
             self.assertEqual(len(out), 1, change)
             self.assertIn(word, out[0])

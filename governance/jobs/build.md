@@ -8,6 +8,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 |---|---|---|
 | `builds.py list`, `show <build>` | **Every build made here**, numbers that hold; save `status`, `withdraw`, `tested` | PoB only |
 | `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick`). Repair its list only. **Changing a finished build: `search --from-worn`**, all lines at once, not gear and tree by turns. `beside`: a clear skill too | Ideas: yours |
+| `engine.py "<skill>"`, `--class`, `--stat` | **Before any search: the concept.** What one use makes, the stat to push for each class, what refills it, what it pays | Words, not worth: build the best two or three |
 | `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one plan, the `.build` file; a changed copy | Chooses nothing |
 | `skill_test.py "<skill>"` | First look, its best enabler included; `--at 45`: levelling. `skill_brief.py`: its facts, and the states its tags lead to | A start, no verdict |
 | `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings` | Rough rare prices |

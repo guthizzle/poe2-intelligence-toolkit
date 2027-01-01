@@ -366,11 +366,15 @@ def start(a) -> int:
         if rows or none:
             print(f"\n## {title}\n" + ("\n".join(f"- {shorten(r)}" for r in rows) or none))
     if a.kind == "build":
+        import engine
         import gem_page
         import skill_brief
+        import tree_path
 
         for name in gem_page.skills_in(job)[:2]:
             print("\n" + skill_brief.brief(name))
+            if tree_path.here():
+                print("\n".join(["\n## The engine of " + name + f" (every piece with its text: python tools/engine.py \"{name}\")", *engine.made(name), *engine.table(name)]))
     print("\n" + job_guide.job_prompt(a.kind))
     if pob:
         said = pob.communicate()[0].strip()

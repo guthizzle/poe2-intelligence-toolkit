@@ -54,9 +54,13 @@ def named() -> dict[str, list[str]]:
 
 
 def skills_in(text: str) -> list[str]:
-    """The active skills a sentence names, longest names first, so "Ice Shot" isn't also "Shot"."""
+    """The active skills a sentence names, longest names first, so "Ice Shot" isn't also "Shot". One that only an item or ascendancy gives counts when no gem is named."""
+    return _named(text, "comes_from = 'gem'") or _named(text, "comes_from <> 'gem' and length(name) > 7")
+
+
+def _named(text: str, where: str) -> list[str]:
     out, left = [], f" {text.lower()} "
-    for name, in db.game().execute("select name from gem where kind = 'active' and comes_from = 'gem' order by length(name) desc, rowid"):
+    for name, in db.game().execute(f"select name from gem where kind = 'active' and {where} order by length(name) desc, rowid"):
         p = re.compile(rf"(?<![\w']){re.escape(name.lower())}(?![\w'])")
         if p.search(left):
             out.append(name)
