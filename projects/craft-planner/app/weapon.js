@@ -22,9 +22,9 @@ function solver(c) {
   const P = L.filter(l => l.side === 0), S = L.filter(l => l.side === 1 && !l.bone), B = P.filter(l => l.bone), R = P.filter(l => !l.bone);
   const damage = (flat, inc, el, speed) => ((phys + flat) * (1 + (inc + W.runes) / 100) * 1.2 + el + other) * (1 + speed / 100) * W.rate;
   const power = it => { let f = 0, i = 0, e = 0, s = 0; for (const x of it.p) { f += x.l.flat; i += x.l.inc; e += x.l.el; } for (const x of it.s) s += x.l.speed; return damage(f, i, e, s); };
-  // The price by the damage: the finder's curve, and never above the cheapest as strong a weapon with the same +levels on sale now.
+  // The price by the damage: the finder's curve, and never above what the cheapest as strong a weapon with the same +levels asks now, nor half above the strongest it beats: one bow at a mirror made every bow above the next one worth half a mirror (2027-01-01).
   const top = K.asks.length ? K.asks.at(-1)[0] : 0, table = new Float64Array(2400); { let i = 0, a = 0; for (let d = 0; d < table.length; d++) { while (i < K.curve.length && K.curve[i][0] <= d) i++; while (a < K.asks.length && K.asks[a][0] < d) a++;
-    const [x, v] = K.curve[Math.max(0, i - 1)], [y, u] = K.curve[Math.min(i, K.curve.length - 1)], mine = y > x ? v + (u - v) * (d - x) / (y - x) : v; table[d] = Math.min(mine, a < K.asks.length ? K.asks[a][1] * K.under : Infinity); } for (let d = table.length - 2; d >= 0; d--) table[d] = Math.min(table[d], table[d + 1]); }
+    const [x, v] = K.curve[Math.max(0, i - 1)], [y, u] = K.curve[Math.min(i, K.curve.length - 1)], mine = y > x ? v + (u - v) * (d - x) / (y - x) : v; const beats = a ? Math.max(10, 1.5 * K.asks[a - 1][1]) : Infinity; table[d] = Math.min(mine, K.under * Math.min(beats, a < K.asks.length ? K.asks[a][1] : Infinity)); } for (let d = table.length - 2; d >= 0; d--) table[d] = Math.min(table[d], table[d + 1]); }
   const price = d => table[Math.max(0, Math.min(table.length - 1, Math.round(d)))];
   const sells = it => price(power(it));
   const taken = l => l.reduce((m, x) => m | x.l.mask, 0), pools = new Map();
@@ -79,7 +79,7 @@ function solver(c) {
 
 // --- results as rows a person can read ---
 const LOW = low;
-const ELEMENT = /^Adds .* (Fire|Cold|Lightning) Damage$/, avg = l => l.el || l.flat, near = (a, b) => Math.min(a, b) >= .8 * Math.max(a, b) || Math.abs(a - b) < 1;
+const ELEMENT = /^Adds .* (Fire|Cold|Lightning) Damage$/, avg = l => l.el || l.flat, near = (a, b) => Math.min(a, b) >= .7 * Math.max(a, b) || Math.abs(a - b) < 1;
 /* A run of tiers of one kind in words, from its number up to the next better run's: "Added Fire or Cold Damage averaging 50 to 76", "110 to 154% increased Physical Damage". from 0: every weaker one too; to null: every better one. */
 function called(l, from, to) { const k = kindOf(l[0]), what = k === "flat" ? "Physical" : [...new Set(l.map(x => x.text.match(ELEMENT)?.[1]).filter(Boolean))].sort().join(", ").replace(/, (?=[^,]*$)/, " or "), none = !from && to == null;
   if (k === "inc") return none ? "Any increased Physical Damage" : !from ? `Increased Physical Damage under ${to}%` : to == null ? `${from}% or more increased Physical Damage` : `${from} to ${to - 1}% increased Physical Damage`;

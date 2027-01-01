@@ -89,12 +89,11 @@ def rune(r: dict) -> str:
 
 def weapon(r: dict) -> dict | None:
     """What the page needs to work out a weapon's damage from its lines, as the finder does: its own hit and attack rate, and what runes in all its sockets add."""
-    has = dict(db.game().execute("select p.name, coalesce(p.high, p.low) from item_base b join base_property p on p.base_id = b.id where b.name = ?", (r["base"],)))
-    if "physical_damage_max" not in has or "attack_time" not in has or not rune(r):
+    base = craft_sim.bases().get(r["base"].lower()) or {}   # not base_property: its physical damage of a base that also hits with an element holds both together
+    if not base.get("hit") or not base.get("rate") or not rune(r):
         return None
     adds, sockets = db.game().execute("select (select grants from socketable where name = ? and target = 'Martial Weapon'), c.sockets from item_base b join craft_class c on c.class = b.class where b.name = ?", (route_finder.RUNE, r["base"])).fetchone()
-    return {"hit": {kind.title(): [has[f"{kind}_damage_min"], has[f"{kind}_damage_max"]] for kind in ("physical", "fire", "cold", "lightning", "chaos") if f"{kind}_damage_max" in has},
-            "rate": round(1000 / has["attack_time"], 2), "runes": sum(map(float, re.findall(r"([\d.]+)% increased Physical Damage", adds or ""))) * sockets}
+    return {"hit": base["hit"], "rate": round(base["rate"], 2), "runes": sum(map(float, re.findall(r"([\d.]+)% increased Physical Damage", adds or ""))) * sockets}
 
 
 def an(name: str) -> str:

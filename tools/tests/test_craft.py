@@ -756,7 +756,7 @@ class Followed(unittest.TestCase):
         return {f["kind"].split(",")[0].split(":")[0]: f["lost"] for f in found}
 
     def test_faults(self):
-        item = lambda worth: {"worth": worth, "lines": []}  # noqa: E731
+        item = lambda worth: {"worth": worth, "lines": [{"text": str(worth), "locked": 0}]}  # noqa: E731
         end = {"n": 2, "item": item(20.0), "asks": 20.0, "said": "Finished", "text": "Finished", "power": 0, "like": 2}
         self.assertEqual(self.judged({"item": item(5.0)}, end), {})
         self.assertEqual(self.judged({"item": item(30.0)}, end), {"the page goes on with an item that brings more sold now": 20.0})
