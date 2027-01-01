@@ -862,6 +862,18 @@ class NewWarnings(unittest.TestCase):
         self.assertEqual(found(worn, ()), [])
         self.assertEqual(found({k: v for k, v in worn.items() if k != "Jewel 5"}), [])
 
+    def test_a_corrupted_amulet_that_still_needs_its_anoint_is_named(self):
+        raw = "Rarity: RARE\nX\nGold Amulet\n{}Implicits: 1\n{}+50 to Spirit\n{}"
+        def found(catalyst="", anoint="", end=""):
+            out = bc.Findings()
+            bc.corrupted_checks("Late", {"Amulet": raw.format(catalyst, anoint, end)}, out)
+            return [f["what"] for f in out]
+        quality = "Catalyst: " + next(iter(bc.affix_check.CATALYST_TAGS)) + "\nCatalystQuality: 20\n"
+        self.assertEqual(len(found(quality, "{enchant}Allocates Cooked\n", "Corrupted")), 1)
+        self.assertIn("the anoint Cooked", found("", "{enchant}Allocates Cooked\n", "Corrupted")[0])
+        self.assertEqual(found(quality, "{enchant}Allocates Cooked\n"), [])
+        self.assertEqual(found(end="Corrupted"), [])
+
     def test_a_hazard_that_lies_there_gets_no_attack_speed(self):
         parts = [{"name": "Runemark", "group": 1, "counted": True, "triggered": True, "plain": 9.0, "count": 7}]
         def found(quick):

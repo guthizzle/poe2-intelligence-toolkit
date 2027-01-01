@@ -177,6 +177,20 @@ class Packages(unittest.TestCase):
         worse, curse = one(skill="Despair", hope=0.1), one(skill="Enfeeble", hope=0.2)      # two skills for one state would take both searches
         self.assertEqual(r.worth_trying([worse, near, curse]), [curse, near])
 
+    def test_a_unique_goes_in_the_weapon_set_the_skill_uses(self):
+        """The Empty Roar went in the first set while the skill fired the crossbow in the second, and its Empowered counted."""
+        import skill_test
+        for lower, end in (("Weapon 1 Swap", " Swap"), ("Weapon 1", "")):
+            pob = mock.Mock()
+            pob.view.return_value = {"items": [{"slot": "Weapon 1"}, {"slot": "Weapon 1 Swap"}]}
+            pob.swap.side_effect = lambda items: {"dps": 1.0 if items[0]["slot"] == lower else 9.0}
+            self.assertEqual(skill_test.in_hand(pob, {"dps": 10.0}), end)
+            r = packages.Rank.__new__(packages.Rank)
+            r.end, r.hands, r.texts = end, {}, {}
+            with mock.patch.object(skill_test, "put_on", return_value=[{"slot": "Weapon 1", "raw": "Rarity: UNIQUE\nX\nY"}]), mock.patch.object(packages, "best_roll", lambda raw, _: raw):
+                self.assertEqual([i["slot"] for i in r.wear(pob, "X", "Weapon 1", "Maces")], ["Weapon 1" + end])
+            self.assertEqual(r.held("Ring 1"), "Ring 1")
+
     def test_the_builds_own_hits_are_an_enabler(self):
         """A build that shocks by itself never had what waits for Shocked counted: nobody had to buy anything for it."""
         r = packages.Rank.__new__(packages.Rank)
