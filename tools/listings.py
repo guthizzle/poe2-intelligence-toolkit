@@ -244,6 +244,13 @@ def at_20(stats: dict[str, float]) -> dict[str, float]:
     return out | ({"dps": out.get("pdps", 0) + out.get("edps", 0)} if "pdps" in out or "edps" in out else {})
 
 
+def in_the_book(text: str) -> list[str]:
+    """What the saved poe.ninja prices say of a unique or lineage support with this name: it can have a price without one saved listing."""
+    book = prices.Book()
+    return [f"The price book has {r['key'].partition('/')[2]}: {book.price(k):.3g} div, the cheapest copy at any roll" + (f", {int(r['listed']):,} for sale" if str(r["listed"]).isdigit() else "") + f" ({r['status']}, {r['time']:%Y-%m-%d})"
+            for k, r in book.rows.items() if text and re.match("unique-|lineage-", k) and text.lower() in k.partition("/")[2]][:5]
+
+
 def cmd_find(a) -> None:
     out, flags = [], {"yes": True, "no": False}
     for i in saved(a.max_age):
@@ -264,6 +271,8 @@ def cmd_find(a) -> None:
         print(f"WARNING: {prices.Book().empty()}, so only prices in divines can be read: run python tools/prices_refresh.py", file=sys.stderr)
     if not out:
         print("no saved listing matches: loosen it, or plan a search")
+        for line in in_the_book(a.text):
+            print(line)
         return
     out.sort(key=lambda i: i["div"])
     for i in out[: a.show]:

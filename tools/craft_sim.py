@@ -76,7 +76,7 @@ def additions(pool: str, way: str) -> list[tuple]:
 
 def socketables() -> list[tuple[str, str, str]]:
     """(name, target, what it grants) of every rune."""
-    return db.game().execute("select name, target, grants from socketable where type = 'Rune' order by rowid").fetchall()
+    return db.game().execute("select name, target, grants from socketable where type = 'Rune' and obtainable != 'no' order by rowid").fetchall()
 
 
 def fits(target: str, kind: str, class_name: str) -> bool:

@@ -124,6 +124,7 @@ class Judging(unittest.TestCase):
         self.assertEqual(gs.limits()["Rabbit Idol"], "Rabbit Idol")
         self.assertEqual(gs.limits()["Kurgal's Gaze"], gs.limits()["Tecrod's Gaze"])
         self.assertNotIn("Perfect Body Rune", gs.limits())
+        self.assertFalse([n for n in gs.rune_names({"class_name": "Bows", "item_class": "Bow"}) + gs.rune_names({"class_name": "Boots", "item_class": "Boots"}) if n.endswith(("Vision Rune", "Tempered Rune"))], "gone from the game")
 
     def test_a_rune_needs_its_level_and_an_anoint_its_recipe(self):
         boots = {"class_name": "Boots", "item_class": "Boots"}
@@ -378,6 +379,25 @@ class Whole(unittest.TestCase):
             s.uniques()
         asked.assert_called_with(s.w.level)
 
+    def test_a_jewel_with_chosen_lines_is_tried_in_a_socket_further_on(self):
+        """Megalomaniac was only tried where a jewel was worn: a player had to name it, and the socket two points away that did more."""
+        args = mock.Mock(rarity=0, chaos=0, minutes=1, ilvl=82, keep=[], ban=[], goal="", hold=[], aims=None, life=0, max_divines=5, max_mods=6, no_corrupted=False, best_rolls=False)
+        p, build = plan(), self.folder / "more passives.xml"
+        p["loadouts"][0]["passives"] += ["Pure Energy", "Arcane Intensity", "Lightning Rod"]
+        make_build.make(p, build)
+        s = gs.Search(build, NAME, args)
+        self.addCleanup(s.w.close)
+        raw = gs.unique_copies.with_lines(s.pob.item_text(unique="Megalomaniac")["raw"], ["Allocates Repeating Explosives"])
+        asked, real = [], s.w.map
+        with mock.patch.object(s.w, "map", lambda jobs: asked.extend(jobs) or real(jobs)), mock.patch.object(gs, "FURTHER", 12):
+            m, said = s.further("Megalomaniac", raw)
+        self.assertGreater(m["dps"], 0)
+        self.assertRegex(said, r"new jewel socket \d+ points? away \((\d+)\), for which .+ goes")
+        self.assertTrue(asked)
+        for job in asked:
+            self.assertGreaterEqual(len(job["remove"]), len(job["add"]), "it costs no point the build doesn't have")
+            self.assertEqual(job["items"][0]["slot"], f"Jewel {job['add'][-1]}")
+
     def test_an_item_whose_skill_the_build_uses_stays(self):
         p = plan()
         p["loadouts"][0]["items"]["Weapon 1"] = {"base": "Omen Sceptre", "mods": []}
@@ -516,6 +536,7 @@ class Whole(unittest.TestCase):
             s.got = [{"dps": 100 + sum(int(n) for x in {**s.worn, **c}.values() for n in re.findall(r"gives (\d+)", x.raw)), "ehp": 1} for c in changes]
             return [m["dps"] / 100 for m in s.got]
         s.tries, s.now, s.best = tries, {"dps": 130, "ehp": 1}, 1.3
+        s.further = lambda name, raw: None
         s.take = lambda change: s.worn.update(change)
         with mock.patch.object(gs, "score", lambda m, need: m["dps"] / 100), mock.patch.object(uc, "PICKED", ("Heart of the Well",)):
             yield s
@@ -525,6 +546,9 @@ class Whole(unittest.TestCase):
             s.picked_jewels()
             self.assertEqual(s.offers, ["Heart of the Well in Jewel 2, its lines one by one: gives 30: +19% damage, +0% effective life; gives 20: +35% damage, +0% effective life"])
             self.assertEqual(s.worn["Jewel 2"].raw, "gives 5", "said, not worn: nobody knows what such a copy asks")
+            s.further = lambda name, raw: ({"dps": 300, "ehp": 1}, "in a new jewel socket 2 points away")
+            s.picked_jewels()
+            self.assertEqual([x.partition(":")[0] for x in s.offers], ["Heart of the Well with its best line", "Heart of the Well with all 2 lines", "Heart of the Well in Jewel 2, its lines one by one"])
             s.a.pick_lines = 1
             s.picked_jewels()
             self.assertEqual(s.worn["Jewel 2"].raw.split("\n")[3:], ["Implicits: 0", "gives 30"])

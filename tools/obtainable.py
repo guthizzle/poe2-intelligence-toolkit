@@ -607,7 +607,7 @@ def check_name(name):
         proper = next((u["name"] for u in db.rows(ROOT / "data/uniques/uniques.jsonl") if u["name"].lower() == key), name)
         out.append(("unique", proper, "FAIL" if key in dead else "OK", "Path of Building marks it as no longer obtainable" if key in dead else ""))
     for b in {b["name"]: b for b in db.rows(ROOT / "data/item-bases/bases.jsonl") if b["name"].lower() == key}.values():
-        why = "removed by the 1.0.0 notes" if removed_base(b["name"]) else "no rare or magic item can have it: " + never_rare()[b["name"]] if b["name"] in never_rare() else ""
+        why = "gone from the game in 1.0" if removed_base(b["name"]) else "no rare or magic item can have it: " + never_rare()[b["name"]] if b["name"] in never_rare() else ""
         out.append(("base", b["name"], "FAIL" if why else "OK", why))
     if notable := next((n for n in tree()[1] if n.lower() == key), None):
         whose = sorted({w for n in tree_path.load_tree().values() if isinstance(n, dict) and n.get("name") == notable
@@ -657,7 +657,7 @@ def gone():
     out += [("unique", name, "Path of Building marks it as no longer obtainable") for name in uniques()[1]]
     for b in db.rows(ROOT / "data/item-bases/bases.jsonl"):
         if removed_base(b["name"]):
-            out.append(("base", b["name"], "removed by the 1.0.0 notes"))
+            out.append(("base", b["name"], "gone from the game in 1.0"))
         elif b["release_state"] != "released":
             out.append(("base", b["name"], "only as part of a unique" if b["release_state"] == "unique_only" else f"client says {b['release_state']}"))
         elif b["name"] in never_rare():
