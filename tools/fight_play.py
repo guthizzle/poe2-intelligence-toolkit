@@ -490,7 +490,7 @@ class Pool:
         self.charges, self.uses, self.left = (flask or {}).get("charges", 0), 0, 0.0
         self.caught = caught
         self.siphon = siphon
-        self.first_dry, self.waited = None, 0.0
+        self.first_dry, self.waited, self.held = None, 0.0, 0.0
 
     def pass_time(self, seconds: float, extra: float = 0.0) -> None:
         """extra: mana that comes back spread over these seconds."""
@@ -515,6 +515,7 @@ class Pool:
             self.left -= h
             self.t += h
             self.low = min(self.low, self.mana)
+            self.held += self.mana * h
 
     def pay(self, cost: float) -> bool:
         """Wait until the use can be paid, then pay it. False when that never happens."""
@@ -531,7 +532,7 @@ class Pool:
 
     def result(self, killed: bool) -> dict:
         return {"killed": killed, "time_s": round(self.t, 1), "first_dry_s": None if self.first_dry is None else round(self.first_dry, 1),
-                "waited_s": round(self.waited, 1), "lowest_mana": round(self.low), "mana_left": round(self.mana), "flask_uses": self.uses}
+                "waited_s": round(self.waited, 1), "lowest_mana": round(self.low), "average_mana": round(self.held / self.t if self.t else self.size), "mana_left": round(self.mana), "flask_uses": self.uses}
 
 
 class Presses:

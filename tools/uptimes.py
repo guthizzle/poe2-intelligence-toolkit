@@ -29,7 +29,7 @@ from pob_headless import Pob, PobError  # noqa: E402
 
 LEAST = 0.02          # less of the damage than this isn't worth a row
 SKIP = re.compile(r"^(enemy(?!Multiplier)|misc_|skill_number|resistancePenalty|Disable|ignore|presetBoss|repeatMode|resourceGain|customMods|summon|boss|multiplierChannelling$|\w*Stage)", re.I)
-YOURS = {"conditionMoving", "conditionStationary", "multiplierNearbyEnemies", "multiplierNearbyRareOrUniqueEnemies", "conditionHitRecently", "conditionAttackedRecently",
+YOURS = {"conditionMoving", "conditionStationary", "conditionEnemyIsolated", "multiplierNearbyEnemies", "multiplierNearbyRareOrUniqueEnemies", "conditionHitRecently", "conditionAttackedRecently",
          "conditionCastSpellRecently", "conditionUsedSkillRecently", "conditionEnemyRareOrUnique"}     # true as long as you fight that way
 HELD = {"conditionEnemyPinned": ("pin",), "conditionEnemyHeavyStunned": ("heavy stun",), "conditionEnemyImmobilised": ("freeze", "electrocute", "pin", "heavy stun"),
         "conditionEnemyFrozen": ("freeze",), "conditionEnemyElectrocuted": ("electrocute",)}

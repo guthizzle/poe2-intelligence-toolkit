@@ -178,7 +178,7 @@ FELT = 0.01          # a ticked setting counts when DPS or effective life moves 
 BIG = 0.20           # and is called out when DPS leans on it by more than this
 
 SETUP = re.compile(r"^(enemy(?!Multiplier)|misc_|skill_number|resistancePenalty|Disable|ignore|presetBoss|repeatMode|resourceGain|customMods)", re.I)
-UP_TO_YOU = {"conditionMoving", "conditionStationary", "conditionSprinting", "multiplierNearbyEnemies",
+UP_TO_YOU = {"conditionMoving", "conditionStationary", "conditionSprinting", "conditionEnemyIsolated", "multiplierNearbyEnemies",
              "multiplierNearbyRareOrUniqueEnemies", "conditionHitRecently", "conditionAttackedRecently",
              "conditionCastSpellRecently", "conditionUsedSkillRecently", "conditionBeenHitRecently"}
 GAINS = r"\b(gain|grant|generat|remnant)(?:(?!\b(?:when|if|per|for each)\b|consum)[^.\n])*?"   # not "Recover Mana when you consume a ..."

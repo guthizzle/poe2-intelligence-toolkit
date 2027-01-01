@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -162,6 +163,24 @@ def remnants(groups: list[dict], lines: list[str], hits_ps: float, crits_ps: flo
     return out
 
 
+def overflow(size: float, cost: float, own_ps: float, seconds: float) -> str:
+    """What Mana Remnants' overflow is worth [keyword/overflow]: only their own mana goes past the maximum, up to 1.5 times it. cost and seconds: one use of the
+    skill held down. own_ps: what these Remnants alone give a second."""
+    top = f"Overflow: Mana Remnants alone can lift the pool to {1.5 * size:,.0f}, everything else stops at {size:,.0f}"
+    if cost <= 0 or own_ps * seconds >= cost:
+        return f"{top}; on a boss it builds up, as they give more than the skill costs"
+    return f"{top}; one use costs {cost:,.0f}, so {math.ceil(0.5 * size / cost)} uses take a full one away, and on a boss they give back only {own_ps * seconds:,.0f} between two: count on it between packs, not on a boss"
+
+
+def tough_at(pob: Pob, levels: list[float]) -> list[dict]:
+    """Effective life and the biggest physical hit survived with this much mana left: PoB only says it for a full pool, and with Mind Over Matter the throw just
+    paid for is missing from it. A straight line through two sizes of pool, as mana counts one for one."""
+    full, less = pob.with_settings(), pob.with_settings({"customMods": "-500 to maximum Mana"})
+    span = full["mana"] - less["mana"]
+    at = lambda k, m: full[k] - (full[k] - less[k]) * (full["mana"] - m) / span if span > 0 else full[k]  # noqa: E731
+    return [{"mana": round(m), "ehp": round(at("ehp", m)), "phys_max_hit": round(at("phys_max_hit", m))} for m in levels]
+
+
 def remnants_of(pob: Pob, info: dict, lines: list[dict]) -> dict:
     """What Remnants give the loadout PoB is on, against the juiced boss. lines: charge_budget.lines_of's rows."""
     told = pob.gem_text()["groups"]
@@ -260,6 +279,8 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
         bleeds = any(x["life"] for x in cycle)
         run = lambda pool, life=None: fight_play.play_cycle(pool, cycle, need_s, life)
         how = text + ("" if plan.get("cycle") else " all the time (no cycle given)")
+        if (own := found["mana"] - found["scrap_mana"]) > 0 and (most := max(cycle, key=lambda c: c["cost"], default=None)):
+            found["said"] = [*found["said"], overflow(size, most["cost"], own, most["seconds"])]
     siphon, fits = drain["flask_siphon"], fight_rows.setting("flask_fits")
     mana = lambda flask=None, **how: Pool(size, gain, flask, siphon=siphon and bool(flask), refill_at=fits, longest=longest, **how)  # noqa: E731
     lost = min(0.0, base["life_regen"])     # a build that loses life by itself loses all of it: only what comes back is cut
@@ -339,6 +360,8 @@ def main() -> int:
                 print("PoB gives this loadout no damage", file=sys.stderr)
                 return 2
             r = fight(pob, info, boss, t, plan)
+            if any(n["name"] == "Mind Over Matter" for n in pob.view()["nodes"]):
+                r["tough"] = tough_at(pob, [r["pool"], r["clear"]["average_mana"], r["clear"]["lowest_mana"]])
     except (PobError, ValueError, OSError) as e:
         print(f"could not fight with {a.build.name}: {e}", file=sys.stderr)
         return 2
@@ -357,6 +380,8 @@ def main() -> int:
     print(f"  clear of the drain:     {said(r['clear'])}" if r["caught"] else f"  the fight:              {said(r['clear'])}")
     if r["caught"]:
         print(f"  caught until empty ({r['caught']['seconds_to_empty']} s): {said(r['caught'])}")
+    for when, x in zip(("full", "on average while you attack", "at the lowest, right after a use"), r.get("tough") or []):
+        print(f"  Mind Over Matter, mana {when} ({x['mana']:,}): {x['ehp']:,} effective life, biggest plain physical hit {x['phys_max_hit']:,}")
     if r["skills_survived"]:
         print("  biggest boss skill survived, as % of its plain hit (if it crits): "
               + ", ".join(f"{k} {v['pct']}% ({v['crit_pct']}%)" for k, v in r["skills_survived"].items()))
