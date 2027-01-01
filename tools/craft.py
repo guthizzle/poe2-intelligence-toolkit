@@ -48,7 +48,6 @@ import craft_rules
 import craft_sim
 import craft_vaal
 import item_value
-import last_read
 import listings
 import metrics
 import paths
@@ -945,6 +944,8 @@ def cmd_review(a) -> int:
     """Save what one reader said, or print what a reader gets: what to ask of it, and the craft without the finder's reasons."""
     r = route(a.craft)
     if not a.verdict:
+        import last_read   # it reads receipts, which read crafts
+
         print("\n\n".join(f"What a reader of the {part} gets first:\n{last_read.brief(part)}\n{asks}" for part, asks in ASKS.items() if a.part in (None, part)) + "\n")
         print(r["name"] + "\n" + "\n".join(bought_words(r) + steps(r)) + f"\nClaimed: {money(min(r['profit'], r['promised']))} div profit on average, {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time, spends {money(r['spent'])} and 1 in 10 over {money(r['spent_bad'])}")
         return 0
