@@ -490,6 +490,24 @@ class Words(unittest.TestCase):
         with self.assertRaises(try_out.BadChange):
             try_out.change_level(y, "Sunder = high")
 
+    def test_new_passives_are_paid_with_the_worst_branches(self):
+        """What a cluster is worth was judged by dropping notables by hand."""
+        nodes = try_out.tree_path.load_tree()
+        big = [i for i, n in nodes.items() if isinstance(n, dict) and n.get("isNotable") and not n.get("ascendancyName")][:3]
+        one, two, three, nine = [i for i, n in nodes.items() if isinstance(n, dict) and try_out.tree_path.kind(n) == "small"][:4]
+        on = mock.Mock(tree={*big, one, two, three}, big=lambda gone: f"branch of {len(gone)}")
+        order = [[(0.1, {big[0], one}, big[0]), (0.5, {big[1], two}, big[1]), (0.0, {big[2], three}, big[2])]]
+        pob = mock.Mock(loadout=lambda name: {"context": {"class": "Monk"}}, view=lambda: {"nodes": []})
+        plan = {"loadouts": [{"name": "A", "passives": [*big, nodes[big[0]]["name"], two], "attributes": {"str": [one, nine]}}], "pay": "dps", "said": ["old"], "spent": (10, {*big[:2], one, two})}
+        rows = lambda scores, graph, start, tree, ends, offers: (sorted((b for b in order[0] if b[1] <= tree), key=lambda b: b[0]), [])  # noqa: E731
+        with mock.patch("small_passives.OnBuild", return_value=on), mock.patch("small_passives.weakest", rows), mock.patch.object(try_out, "measure", return_value={"points": 9}):
+            try_out.paid(pob, plan, {"points": 11}, "")
+            self.assertEqual(plan["loadouts"][0]["passives"], [big[1], big[2], two], "the new branch stays although it gives least")
+            self.assertEqual(plan["loadouts"][0]["attributes"], {"str": [nine]})
+            self.assertEqual(plan["said"], ["Paid with the branches that give a point least: branch of 2 (2). 1 points are left over"])
+            with self.assertRaisesRegex(try_out.BadChange, "no branch without the new"):
+                try_out.paid(pob, plan, {"points": 30}, "")
+
     def test_skill_groups(self):
         def x(*groups):
             return {"items": {}, "skills": [{"gems": list(g), "full_dps": i == 0, "level": 19, "quality": 5} for i, g in enumerate(groups)]}

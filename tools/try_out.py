@@ -27,7 +27,8 @@ Each quoted text is one variant. Parts of a variant are separated by "; ":
   item: SLOT + LINE          add a modifier line;              item: SLOT - TEXT  drops the lines that contain the text
   base: SLOT = BASE          another base under the rare worn there: modifiers, runes and enchantments stay, attributes are mended
   rune: SLOT N = RUNE        in the slot's Nth socket, uniques too
-  passive: +NAME, -NAME      a name or an id; what joins it to the tree comes along
+  passive: +NAME, -NAME      a name or an id; what joins it to the tree comes along. --pay gives back the worst branches for it, so the numbers are
+                             what it is worth at the points the build has
   attributes: mend           turn attribute passives until gear and gems can be worn
   config: NAME = VALUE       one of PoB's own settings
   custom: +LINE, -TEXT       a modifier line typed in, or the typed lines with that text taken out
@@ -67,7 +68,7 @@ import tree_path  # noqa: E402
 from formula import BadFormula, Formula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
-OWN = ("said", "mend", "lost", "ascended")   # what this tool notes in a plan, which make_build.py doesn't know
+OWN = ("said", "mend", "lost", "ascended", "spent", "pay")   # what this tool notes in a plan, which make_build.py doesn't know
 
 
 TRIED = "tried"   # the name of a typed line that a variant added
@@ -498,10 +499,36 @@ def tried(pob: Pob, plan: dict, text: str, folder: str) -> tuple[dict, dict]:
             x["attributes"].setdefault(b, []).append(i)
         m = measure(pob, plan, folder)
         plan["said"].append(turned(turns))
+    if plan.get("pay") and m["points"] > plan["spent"][0]:
+        m = paid(pob, plan, m, folder)
     here = {n for g in before["loadouts"][0]["skills"] for n in skills_in(g)}
     if new := {n for g in x["skills"] for n in skills_in(g)} - here:
         plan["said"] += [alone(row) for row in pob.costs() if row["name"].lower() in new]
     return plan, m
+
+
+def paid(pob: Pob, plan: dict, m: dict, folder: str) -> dict:
+    """Give back what this build's worst branches are, whole and with their way, until the new passives cost no point. Changes the plan; the numbers after it."""
+    import small_passives
+    info, x, (most, had), nodes = pob.loadout(plan["loadouts"][0]["name"]), plan["loadouts"][0], plan["spent"], tree_path.load_tree()
+    on = small_passives.OnBuild(pob, nodes, info["context"]["class"], {n["id"] for n in pob.view()["nodes"] if not n.get("granted")}, plan["pay"])
+    ends = {i for i in on.tree if tree_path.kind(nodes[i]) in tree_path.WHOLE}
+    over, tree, out = m["points"] - most, set(on.tree), []
+    while over > 0:
+        branches = [b for b in small_passives.weakest(on.scores, on.graph, on.start, tree, ends & tree, [])[0] if b[1] <= had]
+        if not branches:
+            raise BadChange(f"{over} points too many, and no branch without the new passives is left to give back")
+        gone = branches[0][1]
+        tree, over = tree - gone, over - len(gone)
+        out.append(f"{on.big(gone)} ({len(gone)})")
+        for i in gone:
+            names = {str(i)} | (set() if tree_path.kind(nodes[i]) == "small" else {str(n.get("name", "")).lower() for n in (nodes[i], tree_path.view(nodes[i]))})
+            x["passives"] = [p for p in x["passives"] if str(p).lower() not in names]
+            x["attributes"] = {k: [j for j in v if j != i] if isinstance(v, list) else v for k, v in x["attributes"].items()}
+    plan["said"] = []     # what PoB leaves out of the larger tree is said again where it still holds
+    m = measure(pob, plan, folder)
+    plan["said"].append(f"Paid with the branches that give a point least: {', '.join(out)}" + (f". {most - m['points']} points are left over" if m["points"] < most else ""))
+    return m
 
 
 def alone(row: dict) -> str:
@@ -546,7 +573,10 @@ def measure(pob: Pob, plan: dict, folder: str) -> dict:
         plan.setdefault("said", []).append(f"PoB doesn't use the typed line {'; '.join(map(repr, typed))}")
     if other := [f"{u['line']!r} ({u['where']})" for u in new if u["kind"] != "custom modifier"]:
         plan.setdefault("said", []).append(f"PoB leaves out, so the numbers say nothing of it: {'; '.join(other)}")
-    points = pob.view()["points"]
+    view = pob.view()
+    points = view["points"]
+    if plan.get("pay") and "spent" not in plan:
+        plan["spent"] = points["used"], {n["id"] for n in view["nodes"] if not n.get("granted")}     # of the build as it is, which comes first
     if points["ascendancy"] > plan.setdefault("ascended", max(points["ascendancy"], make_build.ASCENDANCY_POINTS)):
         raise BadChange(f"that takes {points['ascendancy']} ascendancy points, and a character has {make_build.ASCENDANCY_POINTS}: take another one out in the same change")
     return {**m, "points": points["used"], "gone": cannot_be_had(f.name)}
@@ -682,6 +712,7 @@ def main() -> int:
     ap.add_argument("--loadout", action="append", help="can be left out when the file has only one; with --apply it may repeat, and left out it means all")
     ap.add_argument("--best", type=Path, metavar="FILE")
     fight_average.option(ap)
+    ap.add_argument("--pay", action="store_true", help="a variant that takes passives gives back the branches that do least for --goal, until it costs no more points than the build has")
     ap.add_argument("--keep", nargs=2, metavar=("N", "FILE"))
     ap.add_argument("--pile", type=Path, metavar="FILE", help="put every variant that adds damage on top of the others, the best first, and write that")
     ap.add_argument("--apply", type=Path, metavar="FILE", help="make the one variant in every loadout named and write the whole build")
@@ -715,7 +746,7 @@ def main() -> int:
         print(f"NOTHING TRIED OR WRITTEN: {target} exists already, and this never writes over a build", file=sys.stderr)
         return 2
     try:
-        plan = one_loadout(a.build, a.loadout)
+        plan = {**one_loadout(a.build, a.loadout), **({"pay": a.goal or "dps"} if a.pay else {})}
     except (make_build.BadPlan, OSError) as e:
         print(e, file=sys.stderr)
         return 1
