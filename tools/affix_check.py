@@ -668,6 +668,8 @@ def main():
     ap.add_argument("--set", help="only item sets / trees whose title contains this")
     ap.add_argument("--item", help="check one PoB item text file")
     a = ap.parse_args()
+    if a.build and a.build.lower().endswith(".txt"):   # an item's text given where a build goes
+        a.item, a.build = a.build, None
     if a.item:
         text = Path(a.item).read_text(encoding="utf-8")
         edited = [("UNCONFIRMED", r) for r in check_against_owned([text]).values()]
