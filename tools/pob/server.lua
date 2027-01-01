@@ -217,6 +217,19 @@ local function once_a_landing(calcs)
 	error("PoB's list of triggers wasn't found")
 end
 corrected["Modules/Calcs"] = function(calcs)
+	-- Runic Ward takes what would bring life below 1. With part of each life loss prevented (Grasping Wounds), PoB first cuts a hit to what life
+	-- can take, so the ward lost 1 a hit and held for dozens more, up to 50 times the effective life. The cut part goes to the ward here.
+	local reduce = calcs.reducePoolsByDamage
+	calcs.reducePoolsByDamage = function(...)
+		local left = reduce(...)
+		local over = left.OverkillDamage or 0
+		if left.Life > 0 and over > 0 then
+			local held = math.min(over, left.Ward or 0)
+			left.Ward, left.OverkillDamage, left.hitPoolRemaining = (left.Ward or 0) - held, over - held, left.hitPoolRemaining - held
+			if over > held then left.Life = 0 end
+		end
+		return left
+	end
 	once_a_landing(calcs)
 	local inner = calcs.offence
 	local offence = function(env, actor, activeSkill)
@@ -1182,6 +1195,16 @@ local function change(c)
 			end
 			undo[#undo + 1] = function() slot.selItemId = oldId if item then tab.items[id] = nil end end
 			slot.selItemId = id
+			-- The new item gives the same skill as the old one: the skill goes on with its supports and settings. PoB would start it again bare.
+			for _, skill in ipairs(item and item.grantedSkills or {}) do
+				for _, group in ipairs(build.skillsTab.socketGroupList) do
+					local first, from = group.gemList[1], group.source
+					if first and first.skillId == skill.skillId and group.slot == slot.slotName and from and from:match("^Item:") then
+						undo[#undo + 1] = function() group.source = from end
+						group.source = skill.source
+					end
+				end
+			end
 		end
 		local spec = build.spec
 		for _, a in ipairs(c.attributes or {}) do
