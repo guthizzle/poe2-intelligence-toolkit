@@ -165,7 +165,7 @@ def weapons(made: dict, starts: list[dict], f: route_finder.Finder, tries: int, 
         good = False
         say("  FAULT: done as the page says, it doesn't come to what the page promises")
     if statistics.fmean(finder) < 0.9 * mean - 2 * error:
-        # Two prices for one item: the one held beside the owner's own sales of it wins (craft_weapon.counted), as the finder's was a third under 12 hammers sold.
+        # Two prices for one item: the one held beside the owner's own sales of it wins (craft_weapon.counted).
         if "you sold with the same +levels" in craft_weapon.counted(c["base"], craft_sim.bases()[c["base"].lower()]["pool"], c["calc"]["levels"])[1]:
             say("  The finder's own prices bring less, but the page's are held to what the owner's own sales of these brought.")
         else:

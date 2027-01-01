@@ -304,9 +304,17 @@ def reviewed(run: str) -> str:
         said[r["part"], r["reviewer"]] = r["verdict"]
     pages = [k for k in said if k[0] == "page"]   # the page is made anew by today's code: after a fix fresh readers judge it, and the readers of the old one no longer count. A fail of the craft itself stands
     said = {k: v for k, v in said.items() if k not in pages[:-PASSED["page"]]}
+    crafts = [k for k in said if k[0] == "craft"]
+    if "fail" in [said[k] for k in crafts] and {said[k] for k in crafts[-PASSED["craft"]:]} == {"pass"} and len(crafts) > PASSED["craft"] and by_damage(run):   # its figures and steps are made anew by today's code too
+        said = {k: v for k, v in said.items() if k not in crafts[:-PASSED["craft"]]}
     if "fail" in said.values():
         return "failed"
     return "passed" if all(sum(part == p for p, _ in said) >= n for part, n in PASSED.items()) else "waiting"
+
+
+def by_damage(run: str) -> bool:
+    """Whether it is a weapon that sells by its damage, whose page works the craft out itself (craft_weapon.py): only its start is from the saved run."""
+    return bool(asked("select 1 from craft_place where run = ? and dps is not null limit 1", (run,)))
 
 
 def best(bank: float = math.inf, slot: str = "", most: int = 15, state: str = "passed") -> list[dict]:
@@ -948,9 +956,12 @@ def cmd_review(a) -> int:
         return 0
     if not (a.reviewer and a.part and a.why):
         raise SystemExit("--verdict needs --part, --reviewer and --why")
+    was = reviewed(r["id"])
     records.add("craft-reviews", {"run": r["id"], "at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}", "reviewer": a.reviewer, "part": a.part, "verdict": a.verdict, "why": a.why})
-    to_app()
-    print(f"saved. {r['craft']}: {reviewed(r['id'])}")
+    now = reviewed(r["id"])
+    if "passed" in (was, now) and was != now:   # the app shows passed ones alone, and writing them takes a minute
+        to_app()
+    print(f"saved. {r['craft']}: {now}")
     return 0
 
 

@@ -534,7 +534,7 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         if craft_weapon.can(r):
             crafts[-1] = craft_weapon.onto(crafts[-1], r)
     says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}
-    return {"openers": sorted(openers()), "tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
+    return {"openers": sorted(openers()), "tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": sorted(crafts, key=lambda c: (c["proof"] == "guess", -c["sure"])), "tries": tries}
 
 
 def packed(made: dict) -> bytes:

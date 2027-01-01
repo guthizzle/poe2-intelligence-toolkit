@@ -37,7 +37,7 @@ NEAR = 1.8        # asks within this factor of each other are about as dear
 CHEAP = (10, 20)  # below and above these asks an own sale says something of its own kind only
 LATELY = 6        # hours: a start seen longer before the newest one is taken for sold
 PAYS = 3          # a weaker start is named only where it brings this much on average at the most to pay
-UNKNOWN = 0.57    # of the cheapest ask as strong, for a slot without own sales: the worse of the two slots there are sales of (one-handers, 2027-01-01)
+UNKNOWN = 0.57    # of the cheapest ask as strong, for a slot without own sales: a careful guess
 MELEE = "to Level of"
 ECHO = "Omen of Abyssal Echoes"   # the three lines of a reveal once more
 # Every step that changes the damage lines, all weighed on every item: [material, kind, the omen that keeps it to the prefixes].
@@ -114,12 +114,12 @@ def sold(pool: str) -> list[tuple[float, float, str]]:
 @lru_cache(None)
 def share(pool: str) -> tuple[list[list[float]], int, str]:
     """What the owner's own weapons really brought of what the cheapest ones about as strong asked in those days: ([[ask, its share]], how many sales, in words), in between by a straight line. Apart, as the
-    cheap one-handers brought half and the dear ones nine tenths (2027-01-01). By sums, so that the dear ones count as much as they bring; few sales are drawn to UNKNOWN, and so are asks over twice the dearest one of them; never above UNDER."""
+    cheap ones can bring a far smaller part than dear ones. By sums, so that the dear ones count as much as they bring; few sales are drawn to UNKNOWN, and so are asks over twice the dearest one of them; never above UNDER."""
     pairs = sold(pool)
     mean = lambda l: min((sum(a for a, *_ in l) + UNKNOWN * CHEAP[1]) / (sum(b for _, b, _ in l) + CHEAP[1]), UNDER)  # noqa: E731
     low, high = (mean([p for p in pairs if (p[1] < sum(CHEAP) / 2) == cheap]) for cheap in (True, False))
     if len(pairs) < FEW:
-        return [[1, min(low, high)]], len(pairs), f"you have sold {len(pairs) or 'none'} of these, so they count at {min(low, high):.0%} of what the cheapest ones about as strong ask, as your one-handers brought no more than that on the whole"
+        return [[1, min(low, high)]], len(pairs), f"you have sold {len(pairs) or 'none'} of these, so they count at {min(low, high):.0%} of what the cheapest ones about as strong ask, a careful guess"
     how = f"{low:.0%} of it is counted" if abs(low - high) < 0.02 else f"{low:.0%} is counted of asks up to {CHEAP[0]} div and {high:.0%} of those from {CHEAP[1]}"
     most = max(b for _, b, _ in pairs)
     return [[CHEAP[0], low], [CHEAP[1], high], [max(most, CHEAP[1] + 1), high], [2 * max(most, CHEAP[1] + 1), min(high, UNKNOWN)]], len(pairs), f"{len(pairs)} of your own sales brought {sum(a for a, *_ in pairs) / sum(b for _, b, _ in pairs):.0%} of what the cheapest ones about as strong asked then. {how[0].upper() + how[1:]}, and less above {most:.0f} div, the dearest of those asks, down to {min(high, UNKNOWN):.0%}"
@@ -268,8 +268,8 @@ def onto(made: dict, r: dict) -> dict:
             *([["a lord’s omen", "assumed", "all three lines it offers are that lord’s: the omen’s text promises one of them"]] if out["calc"]["lords"] else []),
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
     keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
-    day = s["sure"] * min(made["sells"], 10)
-    return made | {k: round(s[k], 4) for k in ("sure", "middle", "loses", "lost", "spent", "bad", "worst", "brings")} | {"profit": round(s["sure"], 4), "day": round(day if not made["day"] else s["sure"] * made["day"] / max(made["sure"], 0.01), 4), "uses": round(s["uses"]), "third": None if made["third"] is None else round(s["third"], 2),
+    day = s["sure"] * min(made["sells"], 10, listed.get("listed") or 10)
+    return made | {k: round(s[k], 4) for k in ("sure", "middle", "loses", "lost", "spent", "bad", "worst", "brings")} | {"profit": round(s["sure"], 4), "day": round(min(day, s["sure"] * made["day"] / max(made["sure"], 0.01) if made["day"] else day), 4), "uses": round(s["uses"]), "third": None if made["third"] is None else round(s["third"], 2),
                    "backed": round(1 - s["beyond"], 4), "needs": made["needs"] | {"orb": cost.get("Artificer's Orb"), "list": [[n, a, b, cost.get(n), c] for n, a, b, c in out["needs"] if a >= 0.05], "rare": [[n, cost.get(n)] for n, a, _, _ in out["needs"] if a < 0.05], "rounds": None},
                    "rests": mine + keep, **listed, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
 
@@ -343,7 +343,8 @@ def told(r: dict) -> str:
     now = next((t for t, *_ in c["calc"]["start"] if average([{"text": t}])), None) if c.get("example") else None
     got, n = work_out(json.loads(json.dumps(bought(c, now) if now else c)), started(r, now) if now else r, 0, plan=True), lambda x: f"{x:.0f}" if abs(x) >= 10 else f"{x:.1f}"
     shown, out = c["calc"]["asks"], [c["name"], f"    {c['id']}"]
-    out.append(f"    {c['length'].capitalize()}, {c['uses']} materials used on average. {n(c['sure'])} div profit a craft on average, {n(c['middle'])} in the middle. {c['loses']:.0%} lose money{f"; 1 in 10 loses {n(-c['lost'])} or more" if c['lost'] < 0 else ''}. It costs {n(c['spent'])} on average with the base, {n(c['bad'])} or less 9 times out of 10, and sells for {n(c['brings'])} on average.")
+    bad = f"; 1 in 10 loses {n(-c['lost'])} or more" if c["lost"] < 0 else ""
+    out.append(f"    {c['length'].capitalize()}, {c['uses']} materials used on average. {n(c['sure'])} div profit a craft on average, {n(c['middle'])} in the middle. {c['loses']:.0%} lose money{bad}. It costs {n(c['spent'])} on average with the base, {n(c['bad'])} or less 9 times out of 10, and sells for {n(c['brings'])} on average.")
     if c["third"] is not None:
         out.append(f"    Unproven: the prices come from listings. If all of them sell for a third less, each craft makes {n(c['third'])} div.")
     out += [f"    {c['buyer']}", "", f"Buy: {c['rarity']} {c['base']}, item level {c['level']} or higher, not corrupted, with " + (", ".join(w for w in c["buy"]["want"] if "Level of" in w) + f" and added Fire, Cold or Lightning Damage. Every figure here is for one that averages {c['example'][0]} at {n(c['example'][1])} div, the middle one of the {c['listed']} on sale that pay, last seen {c['seen']}." if c.get("example") else "; ".join(w if "Level of" in w else w + " or better" for w in c["buy"]["want"]) + f". About {n(c['cost'])} div, never more than {c['buy']['most']['amount']} {c['buy']['most']['unit']}. {c['listed']} like it listed, last seen {c['seen']}."),
