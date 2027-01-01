@@ -79,6 +79,36 @@ class Play(unittest.TestCase):
         self.assertLessEqual(spreads["uses"], burns["uses"])
         self.assertNotIn("Ash", go(Skill(**HIT), [ash])["by"])    # a hit that only just kills leaves nothing to burn with
 
+    def test_what_was_lit_explodes_and_sets_off_the_next(self):
+        one = {**HIT, "hit": 2000.0, "crit_hit": 2000.0}
+        ash = Burst("Ash", "burn", 1.0, 1.5, share=0.5)
+        death = Burst("Death", "explode", 1.0, 2.0, share=1.2, needs="ignite", lit="Ash")
+        self.assertNotIn("Death", go(Skill(**one), [death])["by"], "nothing lit them")
+        chained = go(Skill(**one), [ash, death])
+        self.assertIn("Death", chained["by"])
+        self.assertLessEqual(chained["seconds"], go(Skill(**one), [ash])["seconds"])
+        mine = Burst("Death", "explode", 1.0, 2.0, share=1.2, needs="ignite", lit="hit")
+        self.assertLess(go(Skill(**one, ignite=10.0, ignite_chance=1.0, ignite_s=5.0), [mine])["uses"], 5)
+        self.assertEqual(go(Skill(**one), [mine])["uses"], 5, "a skill that doesn't ignite sets nothing off")
+
+    def test_a_blast_has_its_own_damage_and_the_skills_own_ignite_kills(self):
+        small, large = (go(Skill(**HIT), [Burst("Ice", "blast", 1.0, 1.5, needs="hit", flat=x, flat_crit=x)]) for x in (1.0, 100.0))
+        self.assertEqual((small["uses"], large["by"]["Ice"] > 0), (5, True))
+        self.assertLess(large["uses"], 5)
+        weak = {**HIT, "hit": 50.0, "crit_hit": 50.0}
+        burnt = go(Skill(**weak, ignite=30.0, ignite_chance=1.0, ignite_s=5.0))
+        self.assertIn("ignite", burnt["by"])
+        self.assertLess(burnt["uses"], go(Skill(**weak))["uses"])
+
+    def test_an_explosion_is_as_large_as_path_of_building_says(self):
+        pob = mock.Mock(parts=lambda **_: [{"id": "EnemyExplode", "name": "Boom", "part": "This Source Only, Ignoring Chance", "plain": 300.0, "crit_hit": 300.0, "crit": 0, "foe_life": 1000.0}], costs=lambda: [{"name": "Boom", "detail": {"radius": 2.5}}])
+        b = {"name": "Explosive Impact", "does": "explode", "needs": None, "chance": 0.05, "life_share": 0.1, "radius_m": 2, "radius_basis": "estimate", "pob_id": None, "line": "x"}
+        (got,) = pc.sized(pob, b, [], "Spark", 0.5)
+        self.assertEqual((got["life_share"], got["radius_m"]), (0.15, 2.5))
+        fiery = {**b, "name": "Fiery Death", "needs": "ignite", "line": "Enemies Ignited by Supported Skills have #% chance to explode on death"}
+        said = [{"from": "Fiery Death", "line": "Enemies Ignited by Supported Skills have 60% chance to explode on death", "inside": ["Herald of Ash", "Spark"]}]
+        self.assertEqual([(x["lit"], x["chance"]) for x in pc.sized(pob, fiery, said, "Spark", 1.0)], [("Herald of Ash", 0.6), ("hit", 0.6)])
+
     def test_what_a_leap_sets_off_is_judged_when_it_hits_harder(self):
         class Two:
             def parts(self):

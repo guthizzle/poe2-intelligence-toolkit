@@ -7,7 +7,9 @@ detour has to say, and which owned gear counts as better (owned_better.py). Need
 import sys
 import unittest
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
@@ -567,6 +569,29 @@ class Owned(unittest.TestCase):
         import inspect
         self.assertIn("a jewel with a radius", inspect.getsource(rc.idle_lines))
         self.assertIn("a jewel with a radius changes the tree", (Path(rc.__file__).parent / "pob/server.lua").read_text(encoding="utf-8"), "the words the check waits for")
+
+
+class DearRunes(unittest.TestCase):
+    def test_a_legacy_rune_costs_its_unique_and_the_rune_that_makes_it(self):
+        """A delivered plan had left about 220 div out: nobody sells these, so no price was saved."""
+        when = {"time": datetime(2027, 1, 1), "key": ""}
+        price = {"runes/aldur's legacy": 220.0, "unique-armours/northpaw": 0.5, "runes/perfect iron rune": 1.5}
+        book = SimpleNamespace(rows={k: {**when, "key": k} for k in price}, price=price.get)
+        self.assertEqual(rc.obtainable.rune_price(book, "Legacy of Northpaw")[0], 220.5)
+        self.assertEqual(rc.obtainable.rune_price(book, "Perfect Iron Rune")[0], 1.5)
+        self.assertIsNone(rc.obtainable.rune_price(book, "Legacy of Trampletoe"), "its unique has no price")
+
+    def test_a_dear_rune_that_a_cheap_one_matches_is_named(self):
+        cost = {"Legacy of Wanderlust": (220.0, "x"), "Perfect Iron Rune": (1.5, "x"), "Perfect Body Rune": (40.0, "x")}
+        pob = mock.Mock(unread=lambda: [], socket_item=lambda raw, runes: {"raw": runes[0]}, swap_all=lambda changes: [dict(base) for _ in changes])
+        base = {"dps": 1e6, "ehp": 2e4, "move": 1.0}
+        said = []
+        with mock.patch.object(rc.obtainable, "rune_price", lambda book, n: cost.get(n)), mock.patch.object(rc.res_runes, "keeps", lambda m, b: True), mock.patch.object(rc.prices, "Book"):
+            for rune in ("Legacy of Wanderlust", "Perfect Iron Rune"):
+                rc.dear_runes(pob, "End", {"Boots": f"Rarity: RARE\nMud\nRough Greaves\nItem Level: 82\nRune: {rune}\nImplicits: 0"}, base, 90, SimpleNamespace(add=lambda *a: said.append(a)))
+        self.assertEqual(len(said), 1)
+        self.assertIn("Legacy of Wanderlust", said[0][3])
+        self.assertIn("> Perfect Iron Rune (1.5 div)", said[0][3])
 
 
 if __name__ == "__main__":

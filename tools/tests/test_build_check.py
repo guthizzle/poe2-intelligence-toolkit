@@ -842,6 +842,12 @@ class NewWarnings(unittest.TestCase):
         self.assertEqual(got("Cyclone")["multiplierChannelling"][0], 2)
         self.assertEqual(got("Sunder"), {})
 
+    def test_a_spirit_skill_can_empower(self):
+        """Align Fate empowers the next cast of the same spell, and a quick build turned the setting off as if nothing did."""
+        words = next(b for a, b, _ in bc.SUPPLY if a.search("conditionEmpowered"))
+        self.assertTrue(words.search("your next cast of the same Spell aligns your fate, Empowering that Spell"))
+        self.assertFalse(words.search("Empowered Attacks deal 16% increased Damage"))
+
     def test_what_the_build_always_meets_is_supplied(self):
         ailing = {"enemy": {"bleed": {"by": ["Rake"], "share": 0.9}, "shock": {"by": ["Arc"], "share": 0.2}, "chill": {"by": [], "share": 0.0}}}
         got = bc.supplied_settings({"groups": [row("Rake", full_dps=True), row("Trinity", full_dps=False)]}, [], ailing)

@@ -614,7 +614,7 @@ def dear_runes(pob: Pob, name: str, items: dict[str, str], base: dict, level: in
                     and all(m[k] >= base[k] * (1 - SAME_WORTH) for k in ("dps", "ehp", "move"))]
             if good:
                 m, new, p = max(good, key=lambda x: (res_runes.worth(x[0]), -x[2]))
-                found.append(f"{slot}: {rune} (about {paid:,.0f} div) > {new} ({p:.2g} div), damage {m['dps'] / max(base['dps'], 1) - 1:+.1%}, effective life {m['ehp'] / max(base['ehp'], 1) - 1:+.1%}")
+                found.append(f"{slot}: {rune}, "{grants_of(rune)}" (about {paid:,.0f} div) > {new} ({p:.2g} div), damage {m['dps'] / max(base['dps'], 1) - 1:+.1%}, effective life {m['ehp'] / max(base['ehp'], 1) - 1:+.1%}")
     if found:
         out.add("dear-rune", "warn", name, f"cheap runes give the same numbers or better: {'; '.join(found)}. Take the cheap one, or say what the dear one does that Path of Building has no number for", "PoB result and saved prices", "gear")
 
