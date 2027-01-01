@@ -62,6 +62,9 @@ COLUMNS = {"cls": "class", "sub": "summary", "art": "picture", "c": "colour", "d
 
 
 # ---------------------------------------------------------------- reading
+LIVE = " - Live.xml"      # how the player names the import of a build they play
+
+
 def asked(query: str, args: tuple = (), kinds: tuple = ("builds", "build-receipts", "build-status", "build-withdrawn", "build-game", "owner-bars", "verdicts")) -> list[dict]:
     with records.ONE_AT_A_TIME:
         cur = records.connect(*kinds).execute(query, args)
@@ -144,6 +147,11 @@ def playing(ids: set[str] | None = None) -> list[dict]:
     """The builds the owner plays now, of these."""
     states = newest("build_status")
     return [e for e in entries() if (ids is None or e["id"] in ids) and states.get(e["id"], {}).get("status") == "playing"]
+
+
+def live_of(folder: str | Path) -> Path | None:
+    """The player's own import of a build, as last copied into its folder (build_place.py live): what they really wear and have allocated."""
+    return next(iter(sorted(paths.private(*Path(folder).parts).glob(f"*{LIVE}"))), None)
 
 
 def find(name: str) -> dict:
@@ -338,6 +346,8 @@ def cmd_show(a) -> int:
         print(f"  The owner's boss fights, {r}")
     print("Files: " + ", ".join(f["path"] for f in e["files"]) if e["files"] else "No file: an idea only.")
     for folder in sorted({f["path"].rpartition("/")[0] for f in e["files"]}):
+        if live := live_of(folder):
+            print(f"THEIR LIVE CHARACTER in this build, hold yours against it before you change or price anything: {live} (a newer one on their computer? build_place.py live)")
         if (notes := paths.private(*folder.split("/"), "working-notes.md")).exists():
             print(f"Working notes, older than the numbers above: {notes}")
     return 0

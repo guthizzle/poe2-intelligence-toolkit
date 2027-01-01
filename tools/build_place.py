@@ -2,6 +2,7 @@
 """Where a build's files go, in the private folder, in the player's Path of Building and in the game, and which of ours lie in the wrong place.
 
   python tools/build_place.py where "<build, or its file>"      the folder and name for each of its files, from its class and status
+  python tools/build_place.py live "<their - Live.xml>" [--build "<build>"]   which build it is an import of; with --build a copy goes in that build's folder
   python tools/build_place.py check [--pc <list>] [--moves]     files in the wrong place. Private folder only, or with --pc also the player's computer
 
 <list> is a text file, one line a file, made on the computer in the folder that holds both (the md5 tells our untouched copies from files the player changed):
@@ -11,6 +12,7 @@
 
 The player's Path of Building, in Builds/<version>/:
   <Class>/                            their own files, and the one "<build name> - dev.xml" of a build they picked or play
+                                      "<name> - Live.xml" is their import of the character: it never moves, and our file of that build stands beside it as "<name> - dev.xml"
   Waiting for your verdict/<Class>/   every other build we made, one file each: a newer copy replaces the older one
   zz Archive (old and rejected)/      rejected and withdrawn builds, and older copies
 In the game: BuildPlanner/ holds one "<build name>.build" for each build; those of rejected and withdrawn ones go in "BuildPlanner withdrawn builds/".
@@ -19,6 +21,7 @@ In the private folder: builds/<Class>/<Build>/ for a build with its guide and li
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import hashlib
 import re
 import shlex
@@ -55,10 +58,42 @@ def wrong(file: Path) -> str:
     return "" if folder_of(path) else f"{path} isn't in builds/<Class>/<Build>/ (classes: {', '.join(CLASSES)})"
 
 
-def on_pc(name: str, cls: str, status: str) -> tuple[str, str]:
-    """(Path of Building file, in-game file) on the player's computer."""
-    top = f"{ARCHIVE}/" if status in GONE else f"{cls}/" if status in THEIRS else f"{WAITING}/{cls}/"
-    return f"Builds/{VERSION}/{top}{name} - dev.xml", f"{OFF if status in GONE else PLANNER}/{name}.build"
+def on_pc(name: str, cls: str, status: str, live: str = "") -> tuple[str, str]:
+    """(Path of Building file, in-game file) on the player's computer. live: what the player calls their import of this build."""
+    top = f"{ARCHIVE}/" if status in GONE else f"{cls}/" if status in THEIRS or live else f"{WAITING}/{cls}/"
+    return f"Builds/{VERSION}/{top}{live if live and status not in GONE else name} - dev.xml", f"{OFF if status in GONE else PLANNER}/{name}.build"
+
+
+def base(path: str) -> str:
+    return re.sub(r" - dev$", "", PurePosixPath(path).stem)
+
+
+def called(path: str, states: dict[str, dict]) -> str:
+    """The player's name for this build, from their import in its folder. '' without one, and when another build has that very name."""
+    home = folder_of(path)
+    live = builds.live_of(PurePosixPath(path).parents[len(PurePosixPath(path).parts) - 4]) if home else None
+    name = live.name.removesuffix(builds.LIVE) if live else ""
+    return "" if any(base(p).lower() == name.lower() and (folder_of(p) or ("", ""))[0] == home[0] and folder_of(p) != home for p in states) else name
+
+
+def nearest(file: Path) -> list[tuple[float, str, str]]:
+    """(0 to 1, build, its file) for the builds of this import's ascendancy: the share of its gems and passives they hold. It says what fits, not what is played."""
+    import xml.etree.ElementTree as ET
+
+    def parts(f: Path) -> tuple[str, set, list[set]]:
+        root = ET.parse(f).getroot()
+        return (root.find("Build").get("ascendClassName", ""), {g.get("nameSpec") for g in root.iter("Gem")} - {None, ""},
+                [set((s.get("nodes") or "").split(",")) - {""} for s in root.iter("Spec")])
+    cls, gems, trees = parts(file)
+    tree, out = trees[0] if trees else set(), []
+    for path, x in builds.standing().items():
+        f = paths.private(*PurePosixPath(path).parts)
+        if f.suffix != ".xml" or not f.exists():
+            continue
+        other, has, specs = parts(f)
+        if other == cls:
+            out.append((len(gems & has) / max(1, len(gems)) / 2 + max((len(tree & s) for s in specs), default=0) / max(1, len(tree)) / 2, x["id"], path))
+    return sorted(out, reverse=True)
 
 
 def where(what: str) -> str:
@@ -76,12 +111,16 @@ def where(what: str) -> str:
         root = ET.parse(file).getroot().find("Build") if file.suffix.lower() == ".xml" else None
         cls, name = root.get("className", "<Class>") if root is not None else "<Class>", re.sub(r" - dev$", "", file.stem)
     elif path:
-        cls, name = PurePosixPath(path).parts[1], re.sub(r" - dev$", "", PurePosixPath(path).stem)
+        cls, name = PurePosixPath(path).parts[1], base(path)
     else:
         cls, name = "<Class>", mine["name"]
     status = (states.get(path) or {}).get("status", "waiting") if path else "waiting"
-    pob, game = on_pc(name, cls, status)
-    return (f"{name} ({status}):\n  private folder: {f'{PurePosixPath(path).parent}/' if path else f'builds/{cls}/{name}/'}\n  Path of Building: {pob}\n  in the game: {game}\n"
+    pob, game = on_pc(name, cls, status, called(path, states) if path else "")
+    live = builds.live_of(PurePosixPath(path).parent) if path else None
+    theirs = f"\n  their own import: Builds/{VERSION}/{cls}/{live.name}, never moved or changed. Hold yours against our copy of it: {live}" if live else ""
+    if live and live.name.removesuffix(builds.LIVE) != base(pob):
+        theirs += f"\n  Another build has the name {live.name.removesuffix(builds.LIVE)!r}, so ours keeps its own: tell the owner which of the two their import belongs to."
+    return (f"{name} ({status}):\n  private folder: {f'{PurePosixPath(path).parent}/' if path else f'builds/{cls}/{name}/'}\n  Path of Building: {pob}\n  in the game: {game}{theirs}\n"
             "One file of each kind: a part of the build (some levels, a cheaper set) is a loadout in it, not a file beside it. A copy that the player changed is never overwritten: compare md5 first.")
 
 
@@ -101,7 +140,11 @@ def ours() -> tuple[dict[str, str], dict[str, dict]]:
         alone = homes.get(near, set())     # two builds in one folder: the status of one says nothing about a file of the other
         status = beside["status"] if beside else next(iter(alone)) if len(alone) == 1 else None
         sums[hashlib.md5(f.read_bytes()).hexdigest()] = str(path)
-        names.setdefault(f.name, {"path": str(path), "status": status})
+        main = next((p for p in states if str(PurePosixPath(p).parent) == near), "")
+        live, own = called(main, states) if main and status and status not in GONE else "", base(main) if main else ""
+        to = live + f.name[len(own):] if live and f.suffix == ".xml" and f.name.startswith(own) else f.name
+        for n in {f.name, to}:
+            names.setdefault(n, {"path": str(path), "status": status, "name": to, "live": live})
     return sums, names
 
 
@@ -118,6 +161,11 @@ def misplaced(lines: list[str], sums: dict[str, str], names: dict[str, dict]) ->
         known = next((x for x in names.values() if x["path"] == path), None) or names.get(parts[-1]) or names.get(PurePosixPath(path or "").name)
         if parts[0] == "Builds" and (len(parts) < 3 or parts[1] != VERSION) or ARCHIVE in parts or parts[0] not in ("Builds", "Game") or OFF in parts:
             continue
+        if parts[0] == "Builds" and at.endswith(builds.LIVE):       # theirs: it only has to be known
+            if not path:
+                known = names.get(parts[-1])
+                leave.append(f"{at}: their import, {'newer than our copy' if known else 'joined to no build'}. Copy it here, then build_place.py live \"<file>\" --build \"<build>\"")
+            continue
         if BAD in at and path:      # a withdrawn copy marked by hand
             known = {"path": path, "status": "withdrawn"}
         if not known or not known["status"]:
@@ -131,6 +179,8 @@ def misplaced(lines: list[str], sums: dict[str, str], names: dict[str, dict]) ->
             to, why = (f"Builds/{VERSION}/{ARCHIVE}/{name}", "an older in-game file") if (path or "").startswith("archive/") else (f"Game/{OFF if status in GONE else PLANNER}/{name}", "an in-game file, no Path of Building file")
         elif status in GONE:
             to = f"Builds/{VERSION}/{ARCHIVE}/{name}"
+        elif known.get("live") and not (path or "").startswith("archive/"):
+            to, why = f"Builds/{VERSION}/{cls}/{known['name']}", f"beside {known['live']}{builds.LIVE}"
         elif status not in THEIRS and WAITING not in parts:
             to = f"Builds/{VERSION}/{WAITING}/{cls}/{name}"
         elif WAITING in parts and parts[-2] != cls:
@@ -157,6 +207,27 @@ def strays() -> list[str]:
     return out + [f"builds/{d.name}/: no class. A finished build goes in its class, a trial in archive/" for d in sorted(top.iterdir()) if d.is_dir() and d.name not in CLASSES] if top.is_dir() else out
 
 
+def cmd_live(a) -> int:
+    if not a.build:
+        print("Nearest builds of that ascendancy, by shared gems and passives (it can't see which one they play: that is yours to say):")
+        print("\n".join(f"  {share:.0%} {ident}: {path}" for share, ident, path in nearest(a.file)[:5]) or "  none")
+        print('Join them: the same command with --build "<build>"')
+        return 0
+    path = next((f["path"] for f in builds.find(a.build)["files"] if folder_of(f["path"])), None)
+    if not path or not a.file.name.endswith(builds.LIVE):
+        raise SystemExit("its build has no file in builds/<Class>/<Build>/ yet" if not path else f"an import is called \"<name>{builds.LIVE}\"")
+    home = PurePosixPath(path).parent
+    new, old = a.file.read_bytes(), builds.live_of(home)
+    if old and old.read_bytes() != new:       # what they wore before shows how far they came
+        kept = paths.private("archive", "live imports", f"{old.stem}, until {dt.date.today()}.xml")
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(old.read_bytes())
+        old.unlink()
+    paths.private(*home.parts, a.file.name).write_bytes(new)
+    print(where(a.build))
+    return 0
+
+
 def cmd_check(a) -> int:
     lost, moves, leave = strays(), [], []
     if a.pc:
@@ -177,6 +248,9 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     x = sub.add_parser("where")
     x.add_argument("build")
+    x = sub.add_parser("live")
+    x.add_argument("file", type=Path)
+    x.add_argument("--build")
     x = sub.add_parser("check")
     x.add_argument("--pc", type=Path, metavar="LIST")
     x.add_argument("--moves", action="store_true")
@@ -184,7 +258,7 @@ def main() -> int:
     if a.cmd == "where":
         print(where(a.build))
         return 0
-    return cmd_check(a)
+    return cmd_live(a) if a.cmd == "live" else cmd_check(a)
 
 
 if __name__ == "__main__":
