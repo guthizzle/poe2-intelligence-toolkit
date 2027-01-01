@@ -150,7 +150,9 @@ def orders(c: dict, reveals: list[dict], price, scale: float, tries: int) -> tup
 
 def weapons(made: dict, starts: list[dict], f: route_finder.Finder, tries: int, say) -> bool:
     """A weapon craft, whose page works out the item in hand. What the page says an item brings is held beside the next screen, and the money beside the finder's own prices."""
-    c, got, price, good = made["crafts"][0], follow(made, starts, tries, "paste"), Prices(f), True
+    c, price, good = made["crafts"][0], Prices(f), True
+    first = starts[0] | {"lines": [x | {"text": now[0]} for x, now in zip(starts[0]["lines"], c["calc"]["start"], strict=True)]}   # the start the page's figures are for
+    got = follow(made, [first], tries, "paste")
     for x in got["faults"]:
         good = False
         say(f"  FAULT: {x['kind']}, {x['times']} times. {x['says']}")
