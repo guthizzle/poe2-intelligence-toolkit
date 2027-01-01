@@ -10,7 +10,9 @@
   no-recovery     no life comes back but by a pressed flask
   rests-on        damage that holds only at one distance, or while stacks are full that a hit takes away
   enablers        an endgame build whose enablers nobody looked at with their payoffs (packages.py)
-  owner-bar       what the owner asked of a finished build and it misses, by the build's own numbers (tools/builds.py bar)
+  owner-bar       what the owner asked of a finished build and it misses, by the build's own numbers and the played-out fight (tools/builds.py bar)
+  fires-too-fast  a skill with a limit whose effects need time to go off, held so fast that the limit takes them away first
+  charm-slots     more charms worn than there are slots
   set-defence     defensive passives in one weapon set only: the other set's skills are used without them (the owner, 2026-12-30). Effective life with each set in hand
   gear-changes    a campaign that asks for a new belt, amulet or pair of gloves more than twice
   spare-spirit    Spirit that nothing reserves, with room for another skill
@@ -217,14 +219,36 @@ def enablers(path: Path, late: dict[str, str], out) -> None:
         out.add("enablers", "info", None, f"the best enabler at the last look was {best['best']}, {best['gain']:+.0%} damage with its state at {best['share']:.0%} of the fight, which is {best['unproven']}", "the package_look table", "best")
 
 
-def under_bar(name: str, base: dict, out, build: str | None = None, speed: float | None = None) -> None:
-    """The owner's minimums for best gear and for any finished build, beside what this one has."""
-    has = {("effective life", ""): base["ehp"], ("item rarity", ""): base["rarity"], ("damage", "half a mirror"): base["dps"]}
+def too_fast(name: str, parts: list[dict], out) -> None:
+    """A skill with so many effects at once that each needs its time to go off: with the button held a new one pushes the oldest out (keyword/limit), so none goes off when a full
+    set is fired in less than that time. PoB and the played-out fight count the best pace, which a held button doesn't keep."""
+    for r in parts:
+        most = r.get("burst_uses") or (int(r["limit"] / max(1, r["projectiles"])) if r.get("limit") else 0)
+        each, needs = r.get("held_cast") or r.get("cast") or 0.0, r.get("detonation") or 0.0
+        if r.get("minion") or r.get("triggered") or not (r.get("counted") and most and each and needs) or most * each >= needs * 0.999:
+            continue
+        out.add("fires-too-fast", "fail", name, f"with {r['name']} held, {most:g} uses take {most * each:.2f} s, and each needs {needs:.2f} s to go off: the limit takes the oldest away first, so almost none does. "
+                f"The damage told is that of a player who waits {needs - most * each:.2f} s after every {most:g}. Slow it until it holds ({1 - most * each / needs:.0%} less attack speed; speed above that gives nothing), "
+                "or say in the reply, the notes and the in-game file when to let go", "keyword/limit and PoB's rate (tools/pob/server.lua)", r["name"])
+
+
+def charm_slots(name: str, view: dict, base: dict, out) -> None:
+    """More charms than the belt and the rest give slots for: PoB leaves the last ones out, and the game can't wear them."""
+    worn, slots = sum(i["slot"].startswith("Charm") for i in view["items"]), base.get("charm_slots")
+    if slots is not None and worn > slots:
+        out.add("charm-slots", "fail", name, f"wears {worn} charms, but has {slots:g} charm slots: the last ones do nothing and can't be put on. Take them out, or find the slot", "PoB result")
+
+
+def under_bar(name: str, base: dict, out, build: str | None = None, speed: float | None = None, fight: float | None = None) -> None:
+    """The owner's minimums for best gear and for any finished build, beside what this one has. fight: its average over a played-out boss fight, which counts when it is the lower one:
+    a build was handed over on PoB's 10.4M that played out at 9.9M, and every reader failed it."""
+    has = {("effective life", ""): base["ehp"], ("item rarity", ""): base["rarity"], ("damage", "half a mirror"): min(base["dps"], fight or base["dps"])}
     if speed:
         has["travel speed", ""] = speed
     miss = [f"{what} {has[what, gear]:,.{0 if has[what, gear] >= 100 else 1}f} of {bar:,.0f}" + (f" (asked for on {gear})" if gear else "") for what, gear in has if (bar := builds.least(what, gear, build)) and has[what, gear] < bar]
     if miss:
-        out.add("owner-bar", "warn", name, "under what the owner asked of a finished build: " + "; ".join(miss) + ". Say so with the result, and what makes up for it", "tools/builds.py bar")
+        out.add("owner-bar", "warn", name, "under what the owner asked of a finished build: " + "; ".join(miss) + ". Say so with the result, and what makes up for it"
+                + (f". Damage is the average of the played-out fight (tools/fights.py); PoB shows {base['dps']:,.0f}" if fight and fight < base["dps"] else ""), "tools/builds.py bar")
 
 
 def gear_changes(worn: list[tuple[str, int, dict]], out) -> None:
@@ -245,7 +269,7 @@ BETTER_ANOINT = math.log(1.10)                            # as much as 10% more 
 
 STANDING = {     # what holds for every build, so the maker settles it at every stage before anybody reads it: mended, or a reason in the reasons file (last_read.py pack)
     "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint",
-    "costly-or-narrow", "planner-stale", "swap-key", "banner-set"}
+    "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar"}
 MOST_SKILLS = 9          # skill gems that fit in the skill panel
 AURA = 30                # the least Spirit that buys another skill: most persistent buffs ask 30
 SHIELD = 0.5             # mana under this share of life takes too little of a hit to be a shield: our choice

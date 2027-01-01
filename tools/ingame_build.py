@@ -53,6 +53,7 @@ from collections import deque
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import affix_check  # noqa: E402
 import build_order_check  # noqa: E402
 import levelling_tree  # noqa: E402
 import obtainable  # noqa: E402
@@ -469,10 +470,19 @@ def told_to_wait(wait: dict[str, int], plans: list[dict], nodes: dict) -> list[s
 
 
 def needs(item: dict) -> int:
-    """The level an item can be worn at. A rare also asks for 80% of its highest modifier's level; its item level bounds that, unless its text says the level."""
+    """The level an item can be worn at. A rare also asks for 80% of its highest modifier's level, unless its text says the level: read from its lines, and its item level
+    bounds it. A planned rare says item level 82 whatever stage it is for, so the item level alone would keep it out of every stage below level 65."""
     own = int(item.get("needs") or 1)
     rare = item.get("rarity") in ("RARE", "MAGIC") and not item.get("level_said")
-    return max(own, 1, int(0.8 * item["item_level"]) if rare and item.get("item_level") else 1)
+    top = item.get("item_level") or 0
+    if rare and top and item.get("raw"):
+        top = min(top, affix_check.highest_modifier(item["raw"]) or top)
+    return max(own, 1, int(0.8 * top) if rare else 1)
+
+
+def item_name(item: dict) -> str:
+    """Its name and base, as the file's text has them."""
+    return ", ".join([t for t in re.sub(r"<rgb\([^)]*\)>|<b>|[{}]", "", item.get("additional_text") or "").split("\n") if t.strip()][:2])
 
 
 def merge_items(kept: list[dict], stages: list[tuple[int, list[dict]]], first: int) -> list[dict]:
@@ -498,7 +508,7 @@ def merge_items(kept: list[dict], stages: list[tuple[int, list[dict]]], first: i
                 worn["level_interval"][1] = min(lo - 1, end)
             if lo > end:
                 continue
-            worn = {k: v for k, v in item.items() if k not in ("needs", "rarity", "item_level", "level_said")} | {"level_interval": [lo, end]}
+            worn = {k: v for k, v in item.items() if k not in ("needs", "rarity", "item_level", "level_said", "raw")} | {"level_interval": [lo, end]}
             out.append(worn)
     return with_slots(out, stages)
 
@@ -811,11 +821,17 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
         if show_all_from:
             passives, still = all_at_once(passives, roads[-1][0], roads[-1][1], show_all_from, ascended)
             told.append(f"from level {show_all_from} the whole finished build shows; {len(still)} of its passives come later and say when")
+        wrong_gear: list[str] = []
         for start, title, _ in stages:
             late = [i for i in got[title]["plan"]["inventory_slots"] if needs(i) > start]
+            until = min((n - 1 for n, _, _ in stages if n > start), default=TOP)
+            if never := [i for i in late if needs(i) > until]:
+                (wrong_gear if (level_in(title) or 0) <= until else told).extend(f"'{title}' wears {item_name(i)} ({i['inventory_id']}), which needs level {needs(i)}, and the stage ends at {until}: the file would never show it" for i in never)
             if late and len(stages) > 1:
                 told.append(f"'{title}' starts at {start}, but {len(late)} of its items need up to level {max(map(needs, late))}: until then they are mixed with the "
                             "older set, which nothing here measures. Start it at that level unless the mix is fine")
+        if wrong_gear:
+            raise BadPlan("; ".join(wrong_gear))
         wrong, why, left = [], receipt.reasons(dev), {}
         with tempfile.TemporaryDirectory() as tmp:
             on_the_road(dev, {title: tree_of(part) for part in parts for _, title, gear in part if gear}, stages[-1][1], picks or {}, Path(tmp) / dev.name)

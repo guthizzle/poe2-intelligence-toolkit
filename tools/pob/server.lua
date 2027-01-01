@@ -199,7 +199,7 @@ local function shards_due(actor, skill)
 	local bolts = math.max(1, skill.skillData.boltCount or 16)
 	local fired = bolts / (bolts / (hand.AttackRate * 4.5 * calcLib.mod(list, cfg, "Speed")) + (hand.ReloadTime or 0.8) / calcLib.mod(list, cfg, "ReloadSpeed", "Speed"))
 	local shards = math.min(fired * each, most / lives)
-	skill.skillData.hitTimeOverride, skill.skillData.shardLives, skill.skillData.shardMost = 1 / shards, lives, most
+	skill.skillData.hitTimeOverride, skill.skillData.shardLives, skill.skillData.shardMost, skill.skillData.shardHeld = 1 / shards, lives, most, 1 / fired
 	for seconds, name in pairs({ [4] = "Four", [8] = "Eight" }) do   -- a clip is loaded again only when its bolts are due
 		list:ReplaceMod("Multiplier:BoltsReloadedPast" .. name .. "Seconds", "OVERRIDE", shards / each * seconds, "Config")
 	end
@@ -687,7 +687,7 @@ local function fight_part(o, ms, env)
 	if ms.skillData.shardLives and row.hits_ps > 0 then   -- bolts as fast as the shards allow, each shard going off when it has lived
 		row.speed = row.hits_ps / math.max(1, row.projectiles)
 		row.burst, row.burst_uses = row.cast, math.floor(ms.skillData.shardMost / math.max(1, row.projectiles))
-		row.cast, row.detonation = 1 / row.speed, ms.skillData.shardLives
+		row.cast, row.detonation, row.held_cast = 1 / row.speed, ms.skillData.shardLives, ms.skillData.shardHeld   -- held_cast: seconds a bolt with the button held, reload in it
 	end
 	row.lands = lands_with(ms)
 	row.crossbow, row.strike, row.sustained, row.supports = ms.skillTypes[SkillType.CrossbowSkill] and true or false, ms.skillTypes[SkillType.Strike] and true or false, ms.skillTypes[SkillType.Sustained] and true or false, {}
@@ -2195,7 +2195,7 @@ local function planner(name)
 						local said = tonumber((item.raw or ""):match("LevelReq: (%d+)") or (item.raw or ""):match("Requires:? Level (%d+)"))
 						entry.level_said = said ~= nil and said > (item.base and item.base.req and item.base.req.level or 0)
 						entry.charms = item.charmLimit
-						entry.rarity, entry.item_level = item.rarity, item.itemLevel
+						entry.rarity, entry.item_level, entry.raw = item.rarity, item.itemLevel, item:BuildRaw()
 						local runes = {}
 						for _, rune in ipairs(item.runes or {}) do if rune ~= "None" then table.insert(runes, rune) end end
 						if runes[1] then

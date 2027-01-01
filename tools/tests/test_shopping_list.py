@@ -104,6 +104,14 @@ class PoorestCopies(unittest.TestCase):
         self.assertEqual(sl.gives(["+12% to Fire Resistance"])["fire_res"], 12)
 
 
+class NamedBases(unittest.TestCase):
+    def test_a_link_that_names_a_base_lets_it_be_worn(self):
+        item = sl.parse(rare("Runeforged Viper Cap", "+30 to maximum Life", "+20% to Fire Resistance"), PLANNER.bases)
+        got = PLANNER.rare(None, "Helmet", item, 21)
+        self.assertEqual(got["job"]["f"]["lvl"], PLANNER.base_level("Runeforged Viper Cap"))
+        self.assertGreater(got["need"], 21)
+
+
 class Jewels(unittest.TestCase):
     def link(self, raw: str) -> tuple[dict, str]:
         e = entry("Jewel 1", raw, [0], kind="rare")
