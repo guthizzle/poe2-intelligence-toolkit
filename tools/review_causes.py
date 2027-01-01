@@ -12,7 +12,7 @@ Two sorts. A `bug` has no deeper cause and takes a couple of lines: fix it with 
 where it comes from, and holds up the next review of that work until `mend` shows it. A bug that a later review names again counts as `source`. Whatever came back holds up EVERY review of its kind, as
 the next one would only name it again.
 mend runs the proof on every earlier failure, not only the newest one: --gone "<words>": made anew, none of them prints these words; --caught "<words>|<or these>": a check prints them for each, so that no reader is needed for it
-again. {} is the failed build as its reader had it, the craft's run, or the round's name; {reply} the reply's text, {asked} what was asked. No command can see it? Then a fresh agent looks at each of them as they are now.
+again. {} is the failed build as its reader had it, the craft's name, whose newest run is taken, or the round's name; {reply} the reply's text, {asked} what was asked. No command can see it? Then a fresh agent looks at each of them as they are now.
 The reader names the cause, not the maker: they get the known ones after their verdict. Rows of the table review_cause, in the private folder. Stdlib only.
 """
 from __future__ import annotations
@@ -195,7 +195,7 @@ def handle(review: str, folder: Path) -> tuple[str, str, str]:
     """(what stands for {}, the files for {reply} and {asked}) of an earlier failure."""
     read = next((r for r in records.kept("last-reads") if r["id"] == review), None)
     if not read:
-        return review, "", ""
+        return review.partition("~")[0].partition("@")[0], "", ""      # a craft goes by its name, which shows its newest run
     had = sorted(paths.private("last-reads", review).glob("*.xml"))
     reply, asked = folder / f"{review}.md", folder / f"{review}.asked.md"
     reply.write_text(read.get("message") or "", encoding="utf-8")
