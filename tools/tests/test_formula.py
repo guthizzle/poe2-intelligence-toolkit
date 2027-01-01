@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from formula import BadFormula, Formula, Hold  # noqa: E402
+from formula import NUMBERS, BadFormula, Formula, Hold  # noqa: E402
 
 M = {"dps": 100.0, "life_leech": 30.0, "life_cost_ps": 20.0, "speed": 0, "skills": {"Living Bomb": {"hit": 5.0, "ignite_s": 4.0}, "Spark": None}}
 
@@ -34,6 +34,15 @@ class Formulas(unittest.TestCase):
         self.assertEqual(Hold("dps <= 50").short(M), 1)
         with self.assertRaises(BadFormula):
             Hold("dps")
+
+
+class Numbers(unittest.TestCase):
+    def test_every_number_a_formula_may_name_is_one_pob_sends(self):
+        import re
+        said = (Path(__file__).resolve().parents[1] / "pob/server.lua").read_text(encoding="utf-8")
+        made = set(re.findall(r"\b(\w+) = ", said)) | {"area"}   # area comes from the skill's radius in Python
+        self.assertEqual([n for n in NUMBERS if n not in made], [])
+        self.assertIn("ward_regen", NUMBERS, "a search couldn't hold Runic Ward or Deflect")
 
 
 if __name__ == "__main__":

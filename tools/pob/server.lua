@@ -758,7 +758,7 @@ local function metrics(o, override)
 		ehp = math.min(unhit, hit), ehp_unhit = unhit, ehp_hit = hit, charm_slots = num(o.CharmLimit), third_ring = build.calcsTab.mainEnv and build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot") and 1 or 0, life = num(o.Life), es = num(o.EnergyShield),
 		phys_max_hit = num(o.PhysicalMaximumHitTaken), fire_max_hit = num(o.FireMaximumHitTaken),
 		cold_max_hit = num(o.ColdMaximumHitTaken), lightning_max_hit = num(o.LightningMaximumHitTaken), chaos_max_hit = num(o.ChaosMaximumHitTaken),
-		armour = num(o.Armour), evasion = num(o.Evasion),
+		armour = num(o.Armour), evasion = num(o.Evasion), deflect_chance = num(o.DeflectChance), ward = num(o.Ward), ward_regen = num(o.WardRegenRecovery),
 		mana = num(o.Mana), spirit = num(o.Spirit),
 		fire_res = num(o.FireResist), cold_res = num(o.ColdResist),
 		lightning_res = num(o.LightningResist), chaos_res = num(o.ChaosResist),

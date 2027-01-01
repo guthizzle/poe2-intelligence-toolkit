@@ -14,7 +14,7 @@ import math
 import operator
 import re
 
-NUMBERS = ("dps", "hit_dps", "dot_dps", "ehp", "ehp_unhit", "ehp_hit", "life", "es", "phys_max_hit", "fire_max_hit", "armour", "evasion", "mana", "mana_cost", "mana_cost_ps", "mana_regen",
+NUMBERS = ("dps", "hit_dps", "dot_dps", "ehp", "ehp_unhit", "ehp_hit", "life", "es", "phys_max_hit", "fire_max_hit", "armour", "evasion", "deflect_chance", "ward", "ward_regen", "mana", "mana_cost", "mana_cost_ps", "mana_regen",
            "mana_leech", "mana_unreserved", "life_cost_ps", "life_regen", "life_leech", "spirit_unreserved", "fire_res", "cold_res", "lightning_res",
            "chaos_res", "rarity", "move", "area", "speed", "crit", "crit_multi", "duration", "ignite_dps", "ignite_s", "poison_one", "poison_s", "str", "dex", "int",
            "minion_life", "minion_ehp", "minion_fire_res", "minion_cold_res", "minion_lightning_res", "minion_chaos_res", "accuracy", "spirit", "stun_threshold", "ailment_threshold")
