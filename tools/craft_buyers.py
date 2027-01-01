@@ -108,6 +108,7 @@ UNKNOWN = "most of its income is from items better than anything on sale, so wha
 
 LUCKY = 3    # good lines on a start from which only a few exist. On 2026-12-30 a search for one saved two days before, the base of the best craft of the day, found none
 FRESH = 24   # hours
+HALF_DONE = 0.25   # share of the income from items with two open places or more, above which a craft counts as half a craft
 
 
 def moment(text: str) -> datetime:
@@ -125,7 +126,8 @@ def spare(r: dict) -> dict | None:
         return None
     levels = lambda t: next(iter(re.findall(r"\+(\d) to Level of all (?:Melee|Projectile|Attack)", t)), "0")  # noqa: E731
     have = max((levels(x["text"]) for p in ends for x in of[p["n"]]), default="0")
-    rows = [x for x in market.saved(r["pool"]) if x["features"].get("dps") and x["base"] == r["base"] and not x["corrupted"] and x["div"] >= 1 and abs(int(levels(x["mods"])) - int(have)) <= 1]
+    rows = [x for x in market.saved(r["pool"]) if x["features"].get("dps") and not x["corrupted"] and x["div"] >= 1 and abs(int(levels(x["mods"])) - int(have)) <= 1]
+    rows = mine if len(mine := [x for x in rows if x["base"] == r["base"]]) >= 40 else rows   # the damage has the base in it, so other bases of the slot say the same where this one has few
     if len(rows) < 40:
         return None
     by: dict[str, list[dict]] = defaultdict(list)
@@ -202,14 +204,12 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
             out.append("no top player read wears even half of its lines on one item: " + ", ".join(sorted(kinds(own))))
     top = max(sold, key=lambda p: p["met"] * p["sells"], default=None)
     backed = any(b["what"] == "why it stops with room left" and b["basis"] == "market" for b in r.get("basis", ()))   # going on was worked out as worse, and saved items with as much room ask as much
-    if top and 0 < len(of[top["n"]]) < full and not backed and not (len(of[top["n"]]) == full - 1 and (left := spare(r)) and not left["more"]):   # with one line open, none of that side is known to raise the price
+    income = lambda l: sum(p["met"] * p["sells"] for p in l)  # noqa: E731
+    early = top and income(p for p in sold if 0 < len(of[p["n"]]) < full - 1) > HALF_DONE * income(sold)   # one lucky end in a hundred, best of a hundred ends, put a craft out that fills the item in all others (2027-01-01)
+    if top and 0 < len(of[top["n"]]) < full and not backed and (early or not ((left := spare(r)) and not left["more"])):   # with one line open, none of that side is known to raise the price
         out.append(f"it stops half way: what it sells has {len(of[top['n']])} lines and room for more, and neither going on nor saved items with as much room say that stopping is right")
     if slot == "boots" and top and not any("Movement Speed" in x["text"] for x in of[top["n"]]):
         out.append("boots without movement speed: the owner wants it on every pair (2026-12-26)")
-    kinds_used = {p["use"] for p in r["places"] if p["use"]} | {o["omen"] for o in r.get("omens", ())} - {"Reveal"}
-    at_once = craft_rules.together(r["start_rarity"], r["start_cost"], r["start_listed"])
-    if (hourly := r["profit"] * 60 / craft_rules.minutes(r["uses"], len(kinds_used), at_once)) < craft_rules.goal("hour"):
-        out.append(f"an hour of making them brings {hourly:.0f} div, and the owner wants {craft_rules.goal('hour'):.0f}")
     if len(goods(1)) >= (2 if r["start_rarity"] == "magic" else LUCKY) and r.get("start_seen") and (old := (moment(r["at"]) - moment(r["start_seen"])).total_seconds() / 3600) > FRESH:
         out.append(f"what it starts from is a lucky find, last seen for sale {old:.0f} hours ago: look whether one can be bought before anybody counts on it")
     if any(b["what"] == "start price" and "on other bases" in b["says"] for b in r.get("basis", ())):

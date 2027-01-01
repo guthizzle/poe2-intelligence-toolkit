@@ -5,10 +5,10 @@ crafts and no note is a source (decision 0047).
 
 ## Workflow
 
-1. `python tools/craft.py best --bank <divines>`: routes that passed their readers (step 4) and that this money carries through bad luck, most profit for an hour of crafting first.
+1. `python tools/craft.py best --bank <divines>`: routes that passed their readers (step 4) and that this money carries through bad luck, most profit a craft first, with how long each is.
    Older than 3 days: find them again. Agents: `get_crafts`.
 2. **What to craft?** `python tools/craft.py sweep --bank <divines>` (hours, in the background): every base with 12 saved listings, on equal terms. One base: `find "<base>" --bank <divines>`. Missing listings: one booked search (`price.md`). Starts over a day old are mostly gone: book the searches of `craft_starts.py` first, rare ones and `--magic`.
-   The bar (table `craft_goal`): 100 divines for an hour of the owner's time, about 20 a craft. `craft_time` says how long a step takes. A start of 5 divines or less counts as made up to five at a time, as many as are listed.
+   A craft is short, medium or long (table `craft_length`, by what it starts from and how much it uses): show that beside its profit, never a profit an hour or minutes. About 10 divines is fine at the lower end of medium, a long one should bring clearly more. Dearest first, and none is left out for a small profit.
    **You know the finished item?** `find "<base>" --want "<line it must have>" --any "<line>" --any "<line>" --least 2`. Each number is the least that will do. On an amulet +4 is
    `--want "+3 to Level of all Spell Skills" --want "+20% to Maximum Quality"`. Your own start: `--start "<line>; <line> (locked)" --start-cost <div>`.
    **To keep it** (own gear)? Add `--own`: the cost until one is finished, failures sold, or not: `--misses-worthless`. Name all six lines, one of them a bone's: the search stops at what is named
@@ -18,10 +18,14 @@ crafts and no note is a source (decision 0047).
 3. `python tools/craft.py show <craft id>`: what to buy, each step, and what every number rests on.
    **Corrupt it or not?** `python tools/craft.py vaal <copied item> [--sacrifice]`.
    **Price links** for the reply: `python tools/craft.py links <craft id>`.
-4. **Have it read before anyone is offered it** (decision 0063). `find` prints NOT OFFERED with the faults it sees. For one without, run `python tools/craft_follow.py <id>` (a minute): it does what the page says to hundreds of real items. Mend what it finds before anybody reads. Then start at least two agents on the craft
-   (`craft.py review <id>` prints what they get) and two on its page (`python tools/craft_page.py --preview <id> --out <file>`), none of whom sees your reasons or each other's findings.
-   Ask them to break it. Only when all have answered, put their findings together, and save each: `craft.py review <id> --part craft|page --reviewer <name> --verdict pass|fail --why "..."`.
-   A fault becomes a check in the finder or on the page. A fixed craft is a new run and is read again.
+4. **Have it read before anyone is offered it** (decision 0063). `find` prints NOT OFFERED with the faults it sees. For one without:
+   - **First the market:** can its start be bought today, and what do finished ones that strong ask? Drop it here if either fails.
+   - `python tools/craft_follow.py <id>` does what the page says to real items and tries every line a reveal can show. Mend what it finds before anybody reads.
+   - A weapon that sells by its damage is worked out by `craft_weapon.py` from the item in hand, and its figures are for the middle start on sale that pays: quote those (`craft_weapon.py <id>`), not the finder's. It doesn't weigh Omen of Whittling (about 3% of a craft) and takes all lines of a lord's omen for that lord's, which is likely, not certain.
+   - Two agents on the craft and two on its page (`craft_page.py --preview <id> --out <file>`), who see neither your reasons nor each other's findings. `craft.py review <id> --part craft|page` prints
+     what to ask: whether it is worth making and does its job first, slips last. Save each answer with `--reviewer <name> --verdict pass|fail --why "..."`.
+   - Put their findings beside all earlier ones yourself. **Two faults of one kind, in one review or over several, are the design:** change that before anybody reads again, and add the check that
+     finds every case. A fixed craft is a new run and is read again.
    **Last, the reply itself** (decision 0064): `python tools/last_read.py pack craft "<what it makes>" --asked "<their words>" --message <reply>`, to one fresh agent.
 5. At every real result: `python tools/craft.py next <copied item>`: go on, change course or sell.
 6. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares. `crafts.py show`: those the screen reader followed by itself.

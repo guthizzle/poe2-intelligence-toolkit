@@ -43,11 +43,6 @@ def tables() -> sqlite3.Connection:
 
 
 @functools.cache
-def seconds() -> dict[str, float]:
-    return dict(tables().execute("select part, seconds from craft_time"))
-
-
-@functools.cache
 def goal(name: str) -> float:
     return tables().execute("select div from craft_goal where name = ?", (name,)).fetchone()[0]
 
@@ -60,10 +55,9 @@ def together(rarity: str, cost: float, listed: int) -> int:
     return 1 if cost > CHEAP else TOGETHER if rarity == "normal" else max(1, min(TOGETHER, listed or 1))
 
 
-def minutes(uses: float, kinds: int, at_once: int = 1) -> float:
-    """The owner's time for one craft: its uses, its start and sale, and its share of buying the materials for `at_once` of them."""
-    s = seconds()
-    return (uses * s["use"] + s["start"] + kinds * s["material"] / at_once) / 60
+def length(rarity: str, uses: float) -> str:
+    """short, medium or long: what it starts from and how many uses of a material it takes on average."""
+    return tables().execute('select name from craft_length where ("from" is null or "from" = ?) and (uses is null or uses >= ?) order by "order"', (rarity, uses)).fetchone()[0]
 
 
 CASTER = {"Wand", "Staff", "Sceptre"}

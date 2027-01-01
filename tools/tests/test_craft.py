@@ -106,6 +106,20 @@ class Engine(unittest.TestCase):
         for p in e("plan", start=start, plan=easy, least=0, most=999):
             self.assertTrue(not p["to"] or abs(sum(q for _, q in p["to"]) - 1) < 1e-6)
 
+    def test_playing_a_plan_leaves_the_chances_exact(self):
+        """A few plays were counted as chances: one lucky hit made 4.8% of a line that comes 0.5% of the time (2027-01-01)."""
+        e = self.opened(classes={"Phys1/roll": "P02", "Speed1/roll": "S0", "Acc1/roll": "P1"}, cost={**COST, "Exalted Orb": 0.02})
+        start = {"rarity": "magic", "lines": [{"text": "22% increased Attack Speed", "side": "suffix"}], "cost": 0.05}
+        seen = e("explore", starts=[start], most=300, seconds=5)
+        plan = e("solve", sell={s["key"]: ("P02" in s["key"]) * 20 + 0.02 for s in seen["items"]}, starts=seen["from"], dear=0)["plan"]
+        first = lambda: dict(e("plan", start=start, plan=plan, least=0, most=999)[0]["to"])  # noqa: E731
+        was = first()
+        e("play", start=start, tries=5, plan=plan, learn=True)
+        now = first()
+        self.assertEqual(was.keys(), now.keys())
+        for k, chance in was.items():
+            self.assertAlmostEqual(chance, now[k], places=6)
+
     def test_what_the_game_refuses_is_never_tried(self):
         found = self.plan(50.0)[1]
         first = self.e("choices", start=found, most=9)
@@ -216,6 +230,12 @@ class Market(unittest.TestCase):
         self.assertGreater(borrowed["cost"], 30, "a dear base is never bought at a cheap one's price")
         self.assertEqual(self.starts("Oak Stick", [("Ash Stick", 2), ("Ash Stick", 5)], most={"prefix": 2, "suffix": 2}), [], "a base with fewer places is a market of its own")
 
+
+    def test_lines_that_add_as_much_damage_are_worth_as_much(self):
+        k = [("prefix", t) for t in ("Cold", "Lightning", "Fire")]
+        got = route_finder.by_hits({k[0]: 1.2, k[1]: 1.6, k[2]: 4.0}, {k[0]: 0.1, k[1]: 0.1, k[2]: 0.3})
+        self.assertAlmostEqual(got[k[0]], got[k[1]])
+        self.assertGreater(got[k[2]], got[k[0]])
 
     def test_a_double_line_counts_as_the_single_one_it_holds(self):
         """A craft threw a line of physical damage and accuracy away as junk, and as a kind of its own it pushed cold damage out."""
@@ -451,10 +471,11 @@ class Buyers(unittest.TestCase):
         self.assertIn("boots without movement speed: the owner wants it on every pair (2026-12-26)", faults([self.MANA], [self.MANA], proof="sales"))
         self.assertNotIn("boots without", " ".join(faults([self.MANA], [self.MANA, "30% increased Movement Speed"], proof="sales")))
 
-    def test_cheap_crafts_share_the_buying_of_their_materials(self):
+    def test_how_long_a_craft_is(self):
+        """The owner's own three examples, 2027-01-01: a bone on a rare with five modifiers, a magic base, rolling for the best lines."""
         rules = craft.craft_rules
+        self.assertEqual([rules.length(*x) for x in (("rare", 2), ("magic", 4), ("rare", 30), ("normal", 60), ("rare", 200), ("magic", 75))], ["short", "medium", "medium", "medium", "long", "long"])
         self.assertEqual([rules.together(*x) for x in (("normal", 0.1, 0), ("magic", 1.0, 3), ("rare", 2.0, 40), ("rare", 40.0, 12), ("magic", 1.0, None))], [5, 3, 5, 1, 1])
-        self.assertAlmostEqual(rules.minutes(10, 12) - rules.minutes(10, 12, 3), 12 * rules.seconds()["material"] * 2 / 3 / 60)
 
     def test_an_item_to_keep_is_named_whole(self):
         """The search stops at what was named, so a short wish gave crafts that stop half way (2026-12-30)."""
@@ -735,7 +756,7 @@ class Followed(unittest.TestCase):
         return {f["kind"].split(",")[0].split(":")[0]: f["lost"] for f in found}
 
     def test_faults(self):
-        item = lambda worth: {"worth": worth, "lines": []}  # noqa: E731
+        item = lambda worth: {"worth": worth, "lines": [{"text": str(worth), "locked": 0}]}  # noqa: E731
         end = {"n": 2, "item": item(20.0), "asks": 20.0, "said": "Finished", "text": "Finished", "power": 0, "like": 2}
         self.assertEqual(self.judged({"item": item(5.0)}, end), {})
         self.assertEqual(self.judged({"item": item(30.0)}, end), {"the page goes on with an item that brings more sold now": 20.0})

@@ -10,6 +10,7 @@ Nothing is assumed to be owned. Not a command. Stdlib only.
 """
 from __future__ import annotations
 
+import bisect
 import functools
 import json
 import math
@@ -63,7 +64,8 @@ KEEP = "for own use: "   # how the words of such an aim begin
 OWN_TRIES = 200    # the same for a piece somebody keeps: how often a try finishes it steers everything there
 USES = (6000, 40000)   # but no more tries once this many uses were played, in a round and in the check: a plan that rolls until it hits takes hundreds each, and nearly every try of it finishes
 EASY = 0.1         # of what it sells for: as much may be lost for a plan with one step for all items that look the same
-APART, SELDOM = 0.75, 0.005   # at a reveal: tiers of one kind that bring this share of the ones above are one row, and so are ones offered less often than this
+MANY = 12000       # crafts played to see what each place ends with, once the test told what damage is worth
+SURELY, CURVE = 30, 100   # test items a place needs before their own average says more than their damage does, and test weapons before damage has a price
 SHOWS = 5          # items that ended at a place in the test before one of them stands for it
 FINISHED = 3       # tries of a round that must finish it before their cost is believed
 PLAIN = 8          # examples an old price of a place is worth beside those a round brings
@@ -88,6 +90,14 @@ class Engine:
 def odd_key(text: str) -> str:
     """How finder.js names a line the base can't roll: sim.js norm()."""
     return "~" + re.sub(r"\s+", " ", re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)|\d+(?:\.\d+)?", "#", text.lower().replace("\n", " / "))).strip()
+
+
+def by_hits(effect: dict, more: dict) -> dict:
+    """What lines of damage are worth, by what they add to it: one power of the damage for all of them. Judged each by its few listings, Cold of 77 to 115 counted one day and the
+    next day it was told to be replaced as worthless, while Lightning that adds as much was kept (2027-01-01)."""
+    total = sum(x * x for x in more.values())
+    power = sum(x * math.log(effect[k]) for k, x in more.items() if k in effect) / total if total else 0
+    return {k: math.exp(power * x) for k, x in more.items()} if power > 0 else {}
 
 
 def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict], pool: list[dict], level: int, pairs: list[dict], room: dict[str, int], odd: tuple[str, ...] = ()) -> dict:
@@ -123,13 +133,19 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
             for text in (None, *found):
                 asked.append({"rarity": "rare", "lines": rest + ([{"text": market.middle(text), "side": side}] if text else [])})
                 tags.append((n, side, family, text))
-    prices = [price(s) for s in engine.look(asked)]
+    seen = engine.look(asked)
+    prices = [price(s) for s in seen]
     bare = {t[:3]: p for t, p in zip(tags, prices) if t[3] is None}
-    effect = defaultdict(list)
+    effect, hits = defaultdict(list), defaultdict(list)
     for t, p in zip(tags, prices):
         if t[3] is not None and bare[t[:3]]:
             effect[t[1], t[3]].append(math.log(p / bare[t[:3]]))
     effect = {k: math.exp(statistics.median(v)) for k, v in effect.items()}
+    weak = {t[:3]: (s.get("dps") or (0, 0))[1] for t, s in zip(tags, seen) if t[3] is None}
+    for t, s in zip(tags, seen):
+        if t[3] is not None and weak[t[:3]] and s["dps"][1] > weak[t[:3]] and market.HITS.search(t[3]):
+            hits[t[1], t[3]].append(math.log(s["dps"][1] / weak[t[:3]]))
+    effect |= by_hits(effect, {k: statistics.median(v) for k, v in hits.items()})
     best = {k: max(effect.get((k[0], t), 1) for t in found) for k, found in kinds.items()}
     named = {}
     for side in ("prefix", "suffix"):
@@ -278,6 +294,27 @@ def twin(key: str) -> str:
     return "|".join([head, *(",".join(sorted(re.sub(r"^x[zy]\d*", "x", re.sub(r"\+.*|[_!~]", "", part)) for part in side.split(","))) for side in sides)])
 
 
+def level(shown: dict) -> tuple:
+    """The +levels of an item: weapons of the same damage with other ones are priced apart."""
+    return tuple(sorted(x[0] for x in shown["lines"] if "to Level of" in x[0]))
+
+
+def smooth(sold: list[tuple[float, float]], near: int = 15):
+    """What a weapon of so much damage sells for: the average of the `near` test weapons on either side of it, never less than a weaker one's."""
+    sold, top, out = sorted(sold), 0.0, []
+    for n in range(0, len(sold), 5):
+        part = sold[max(0, n - near):n + near + 1]
+        top = max(top, statistics.fmean(b for _, b in part))
+        out.append((statistics.fmean(d for d, _ in part), top))
+    def at(hits: float) -> float:
+        n = bisect.bisect([d for d, _ in out], hits)
+        if n in (0, len(out)):
+            return out[min(n, len(out) - 1)][1]
+        (a, x), (b, y) = out[n - 1], out[n]
+        return x + (y - x) * (hits - a) / ((b - a) or 1)
+    return at
+
+
 def by_damage(sold: list[tuple[float | None, float]], most: int = 5) -> list[tuple[int, float]]:
     """What the items of one place sell for by their damage: up to `most` groups of the same size, weakest first, as (damage, price). Nothing when they bring about the same.
     One price for a whole place sold a crossbow with a high lightning roll for 64 div that brings 135 (2026-12-31)."""
@@ -290,34 +327,6 @@ def by_damage(sold: list[tuple[float | None, float]], most: int = 5) -> list[tup
     for i in range(1, n):   # more damage never sells for less: two groups that say so are chance
         out[i] = (max(out[i][0], out[i - 1][0] + 1), max(out[i][1], out[i - 1][1]))
     return out if out[-1][1] >= 1.25 * out[0][1] else []
-
-
-def in_order(lines: list[tuple[str, float, float, bool]], most: int = 8) -> dict | None:
-    """In what order to take the lines a reveal offers: {"take": [(least roll of the line, divines)], "leave": [kinds whose low rolls are worth less than a worthless line], "else": what
-    any other line brings}. lines: (modifier, divines, how often it is on offer, worth nothing by itself) for every tier. Told by the places a reveal leads to, a list sent a 36% increased
-    Physical Damage for 7 div ahead of a worthless line that brought 15, as the place it leads to held rolls up to 57% (2026-12-31)."""
-    dull = [(b, n) for _, b, n, junk in lines if junk] or [min(((b, n) for _, b, n, _ in lines), default=(0.0, 1))]
-    half, usual = sum(n for _, n in dull) / 2, 0.0
-    for b, n in sorted(dull):   # what most worthless lines leave it at: a few of them do harm, and an average made the harmless ones look like a find
-        half, usual = half - n, b
-        if half <= 0:
-            break
-    kinds, take, leave, size = defaultdict(list), [], [], lambda t: sum(sum(x) / 2 for x in market.spans(t.split("\n")[0]))
-    for text, b, n, _ in lines:
-        kinds[market.shape(text)].append((size(text), text, b, n))
-    for of in kinds.values():
-        parts = []
-        for _, text, b, n in sorted(of, reverse=True):
-            if parts and (b > APART * parts[-1]["b"] or b > 1.1 * usual + GAIN and parts[-1]["n"] < SELDOM * sum(x[2] for x in lines)):   # about as good, or the ones above are too rare for a row of their own
-                was = parts[-1]
-                parts[-1] = {"text": text, "b": (was["b"] * was["n"] + b * n) / (was["n"] + n), "n": was["n"] + n}
-            else:
-                parts.append({"text": text, "b": b, "n": n})
-        good = [x for x in parts if x["b"] > 1.1 * usual + GAIN]
-        take += [(re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", x["text"]), x["b"]) for x in good]
-        if harm := sum((usual - x["b"]) * x["n"] for x in parts if x["b"] < 0.9 * usual - GAIN):
-            leave.append((harm, next(iter(of))[1]))
-    return {"take": sorted(take, key=lambda x: -x[1])[:most], "leave": [t for _, t in sorted(leave, reverse=True)[:3]], "else": usual} if lines else None
 
 
 class Finder:
@@ -468,6 +477,8 @@ class Finder:
             return [best[i] if i in best else next(rest) for i in range(len(shown))]
         ready = [market.polished(s, self.cost) for s in shown] if self.kind == "Amulet" else [(s, None) for s in shown]
         found = [p * self.share - (last["cost"] if last else 0) for (p, _), (_, last) in zip(pool([s for s, _ in ready]), ready)]
+        if any(last for _, last in ready):   # a cheap one is sold as it is: made up first it came to less than nothing, and every amulet's search stopped there (2027-01-01)
+            found = [max(f, p * self.share) for f, (p, _) in zip(found, pool(shown))]
         if self.aim:   # a miss brings no more than the second cheapest saved listing with at least the lines it has of the aim: what else is on it is luck, and a plan would live off the prices the model gets wrong
             for i, s in enumerate(shown):
                 if not self.aim.met(s):
@@ -552,7 +563,7 @@ class Finder:
                 self.sell |= dict.fromkeys(done, self.aim.sells)
             costs = []
             with metrics.step("solve"):
-                solved = self.engine("solve", sell=self.sell, starts=self.keys, prize=self.prize(), dear=dear, least=0.02 if self.aim else GAIN, time=craft_rules.seconds()["use"] * craft_rules.goal("hour") / 3600)
+                solved = self.engine("solve", sell=self.sell, starts=self.keys, prize=self.prize(), dear=dear, least=0.02 if self.aim else GAIN, time=craft_rules.goal("use"))
             worth = solved["worth"]
             best = sorted(range(len(starts)), key=lambda i: starts[i]["cost"] - worth[self.keys[i]])
             with metrics.step("play and learn"):
@@ -713,26 +724,62 @@ class Finder:
         runs = sorted(once() for _ in range(2000))
         return {"finish": got["cost"], "finish_error": got["error"], "finish_paid": got["paid"], "finish_typical": runs[1000], "finish_bad": runs[1800], "finish_starts": 1 / got["chance"]}
 
+    def by_hits(self, i: int) -> dict[str, list[tuple[float, dict]]]:
+        """What the weapons that end at each place are worth, from MANY more crafts than the test priced: each by its damage and +levels, as the test's own weapons with about as much sold. A place
+        few of the test's items ended at stood at what two or three examples made of it, and as a plan picks what looks dear, a staff worth 12 div was called worth 17 (2027-01-01)."""
+        known, out = defaultdict(list), defaultdict(list)
+        for l in getattr(self, "ended", {}).values():
+            for b, o in l:
+                if hits := market.strength(o).get("dps"):
+                    known[level(o)].append((hits, b))
+        self.curves = curves = {k: smooth(l) for k, l in known.items() if len(l) >= CURVE}
+        if not curves:
+            return {}
+        for o in self.engine("play", start=self.starts[i], plan=self.plans[i][1], tries=MANY, seed=31, most=LONG)["out"]:
+            if (hits := market.strength(o).get("dps")) and (curve := curves.get(level(o))):
+                out[o["key"]].append((curve(hits), o))
+        return out
+
     def plan(self, i: int, least: float = 0.01) -> list[dict]:
         """The places of a plan, most met first, each with what to do, what it is worth and where it leads."""
         out, paid = self.engine("plan", start=self.starts[i], plan=self.plans[i][1], least=least, most=800), self.starts[i]["cost"]
         new = [p for p in out if not p["do"] and p["item"]["ready"] and p["key"] not in self.sell]   # met only in the test, so nothing priced it: one with 990 damage was shown at 0 (2026-12-30)
         self.sell |= {p["key"]: v for p, v in zip(new, self.value(self.prices, [p["item"] for p in new]) if new else [])}
+        usually = self.by_hits(i) if not self.aim else {}
         for p in out:
-            if not p["do"] and len(got := [x for k in p.get("same", [p["key"]]) for x in getattr(self, "ended", {}).get(k, ())]) >= SHOWS:   # one place holds weapons of 520 and of 620 damage: what it sells for is the average of those met, shown on the one nearest to that
+            keys = p.get("same", [p["key"]])
+            got = [x for k in keys for x in getattr(self, "ended", {}).get(k, ())]
+            if len(got) < SURELY:
+                got = [x for k in keys for x in usually.get(k, ())] or got
+            if not p["do"] and len(got) >= SHOWS:   # one place holds weapons of 520 and of 620 damage: what it sells for is the average of those met, shown on the one nearest to that
                 self.sell[p["key"]] = usual = statistics.fmean(b for b, _ in got)
                 p["item"] = min(got, key=lambda x: abs(x[0] - usual))[1]
                 p["rolled"] = by_damage([(market.strength(o).get("dps"), b) for b, o in got])
             p["sells"], p["looks"] = self.sell.get(p["key"], 0.0), words(p["item"], self.places)
-            if not p["do"] and (last := market.polished(p["item"], self.cost)[1]):
+            if not p["do"] and (last := market.polished(p["item"], self.cost)[1]) and p["sells"] > 2 * last["cost"]:
                 p["looks"] += f"; then {last['times']} {last['use']}s to {last['quality']}% quality, so that +3 counts as +4 ({last['cost']:.1f} div)"
             p.setdefault("worth", p["sells"])   # met only after the plan was made
             p["role"] = "sell" if self.aim and self.aim.own and not p["do"] and self.aim.met(p["item"]) else "salvage" if self.aim and self.aim.own and not p["do"] else "go on" if p["do"] else "sell" if p["sells"] >= paid else "salvage"
+        if usually:   # the steps on the way are worth what those ends make them
+            at = {p["key"]: p for p in out}
+            for p in out:
+                p["worth"] = p["worth"] if p["do"] else p["sells"]
+            for _ in range(400):
+                most = 0.0
+                for p in reversed([p for p in out if p["do"]]):
+                    to = [(at[k]["worth"], q) for k, q in p["to"] if k in at]
+                    if share := sum(q for _, q in to):
+                        new = sum(w * q for w, q in to) / share - p["do"]["cost"]
+                        most, p["worth"] = max(most, abs(new - p["worth"])), new
+                if most < 1e-6:
+                    break
+        now = {k: p["worth"] for p in out for k in p.get("same", [p["key"]])}
         shows = {p["key"]: p for p in out if p["do"] and p["do"]["use"] == "Reveal" and p["met"] >= 0.002}
-        for x in self.engine("offered", keys=list(shows), plan=self.plans[i][1]) if shows and not self.aim else []:
+        for x in self.engine("offered", groups=[[k, *(x for x in p.get("same", ()) if x != k)] for k, p in shows.items()], plan=self.plans[i][1]) if shows and not self.aim else []:
             ends = [e for line in x["lines"] for e in line["ends"]]
-            worth = iter([max(v, e["on"] or 0.0) for v, e in zip(self.value(self.prices, ends), ends)])
-            shows[x["key"]]["order"] = in_order([(line["text"], statistics.fmean(next(worth) for _ in line["ends"]), line["n"], line["junk"]) for line in x["lines"]])
+            sells = [self.curves[level(e)](market.strength(e)["dps"]) for e in ends] if usually and all(level(e) in self.curves and market.strength(e).get("dps") for e in ends) else [(a + b) / 2 for a, b in zip(self.value(self.judge, ends), self.value(self.prices, ends))]
+            worth = iter([max(v, now.get(e["key"], now.get(e["like"], e["on"])) if e["on"] is not None else 0.0) for v, e in zip(sells, ends)])
+            shows[x["key"]]["order"] = [(line["text"], line["none"], sorted((market.strength(e).get("dps") or 0, next(worth)) for e in line["ends"])) for line in x["lines"]]   # all of them: a list cut to the likely ones sent the rest the wrong way (2027-01-01)
         first = out[0]["key"] if out else ""
         return sorted(out, key=lambda p: (p["key"] != first, -p["met"]))
 
@@ -760,13 +807,13 @@ class Finder:
             p.pool.shutdown(cancel_futures=True)
 
 
-def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, keep: int = 4, dears: tuple[float, ...] = (0.0,), say=print, aim: Aim | None = None, own: tuple[str, float] | None = None, rarity: str = "", deep: int = 0) -> tuple[Finder, list[dict]]:
+def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, keep: int = 4, dears: tuple[float, ...] = (0.0,), say=print, aim: Aim | None = None, own: tuple[str, float] | None = None, rarity: str = "", deep: int = 0, fresh: float = 0) -> tuple[Finder, list[dict]]:
     """The best plans for a base, judged, best first. own: a start named by its lines and its cost, instead of what saved listings offer. rarity: only starts of this kind.
     deep: so many of the best starts are searched once more, each alone."""
     f = Finder(base, level, say, aim=aim)
-    starts, done = [f.named(*own)] if own else market.starts(f.engine.look, f.rows, base, bank, level, aim, f.pairs, f.lines, f.places, lambda shown: [p for p, _ in f.prices(shown)]), []
-    if rarity and not (starts := [s for s in starts if s["rarity"] == rarity]):
-        f.note(f"no {rarity} start on sale")
+    starts, done = [f.named(*own)] if own else market.starts(f.engine.look, f.rows, base, bank, level, aim, f.pairs, f.lines, f.places, lambda shown: [p for p, _ in f.prices(shown)], fresh), []
+    if not (starts := [s for s in starts if rarity in ("", s["rarity"])]):
+        f.note(f"no {rarity} start on sale" + f" in the last {fresh:g} hours" * bool(fresh))
         return f, []
     if aim:
         starts = f.nearest(starts)
@@ -799,7 +846,7 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
         return done
 
     done = search(starts, keep)
-    for r in sorted((r for r in done if r["profit"] > 0), key=lambda r: -r["profit"] / craft_rules.minutes(r["uses"], 0))[:0 if len(starts) == 1 or f.costing else deep]:
+    for r in sorted((r for r in done if r["profit"] > 0), key=lambda r: -r["profit"])[:0 if len(starts) == 1 or f.costing else deep]:
         # A search shared by many starts stops before it sees what to do with their misses: one that made 25 sold them, and by itself it made 40 by desecrating them once more.
         f.note(f"alone, as deep as all of them together: {words(f.engine.look([r['start']])[0], f.places)}")
         done += search([r["start"]], 1, (r["dear"],))
@@ -808,4 +855,4 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
         done.sort(key=lambda r: r.get("finish", math.inf))
         aim.sells = done[0].get("finish", aim.sells)   # what `next` on a real item needs to know
         return f, done
-    return f, sorted(done, key=lambda r: craft_rules.minutes(r["uses"], 0) * craft_rules.goal("hour") / 60 - r["profit"])   # what is left once the time is paid
+    return f, sorted(done, key=lambda r: -r["profit"])

@@ -169,7 +169,8 @@ function use(P, item, act, rng = Math.random) { const no = why(P, item, act); if
 /* All the ways a use can end: [{ p, item, gone, came }]. Exact while at most one new line is random; otherwise n tries. */
 function ends(P, item, act, rng = Math.random, n = 1500) { if (why(P, item, act)) return [];
   const list = draws(P, item, act, rng), rolls = list.filter(d => d(item).length > 1).length, many = ["Orb of Alchemy", "forge"].includes(kindOf(act.use, P).type) && list.length > 2 || (act.omens || []).some(o => /Greater/.test(o));
-  if (many || rolls > 3) return Array.from({ length: n }, () => ({ p: 1 / n, ...use(P, item, act, rng) }));
+  // n Infinity: every pair of lines with its own chance, or many dice where there are more than pairs. A plan that picked its steps by 200 dice kept the lucky ones: two Irons came to 16 div where they make 12.
+  const all_ = n === Infinity; if (all_) n = 4000; if (many && !(all_ && rolls <= 2 && !(act.omens || []).some(o => /Greater/.test(o))) || rolls > 3) return Array.from({ length: n }, () => ({ p: 1 / n, ...use(P, item, act, rng) }));
   let out = [{ p: 1, item, gone: (act.marks || []).map(i => item.mods[i]), came: [] }];
   for (const d of list) out = out.flatMap(o => { const l = d(o.item), all = total(l); return l.length ? l.map(([w, go]) => { const [next, off, landed] = go(); return { p: o.p * w / all, item: next, gone: off ? [...o.gone, off] : o.gone, came: landed ? [...o.came, landed] : o.came }; }) : [o]; });
   return out; }
@@ -196,6 +197,8 @@ function threes(P, item, kind, share = P.shares[1]) { options(P, item, () => 0.5
   for (const [a, b, c, p] of plays) for (const [f, k, w] of a.rows) { const p1 = p * w / a.sum, rest = b.sum - b.of[f]; for (const [g, l, v] of b.rows) { if (g === f) continue; const p2 = p1 * v / rest / (c.sum - c.of[f] - c.of[g]), at = (k * K + l) * K; for (let m = 0; m < K; m++) { const left = c.kinds[m] - c.by[f * K + m] - c.by[g * K + m]; if (left > 1e-9) out[at + m] += p2 * left; } } }
   const sets = new Map(); out.forEach((p, n) => { if (!p) return; const s = [...new Set([Math.floor(n / K / K), Math.floor(n / K) % K, n % K])].sort((x, y) => x - y), key = s.join(), x = sets.get(key); if (x) x[1] += p; else sets.set(key, [s, p]); });
   return [...sets.values()]; }
+/* Every line a reveal of this item can show. */
+function offerable(P, item) { options(P, item, () => 0.5); const { dark, normal } = OFFERED.get(item); return [...new Set([...dark, ...normal])]; }
 /* The same draw as options(), as the bare lines without their rolls: for counting tens of thousands of reveals of one item. Returns a function that draws once. */
 function offers(P, item, rng, share = P.shares[1]) { options(P, item, rng, share); const h = item.mods.find(m => m.hidden), { dark, normal } = OFFERED.get(item), pool = l => { let sum = 0; return { l, kinds: new Set(l.map(m => m.family)), upTo: l.map(m => sum += m.src === "abyss" ? 1 : m.w), sum }; };
   const bone = pool(dark), roll = pool(normal), both = pool([...normal, ...dark]), left = (p, got) => p.kinds.size > got.length || [...p.kinds].some(f => !got.some(m => m.family === f));
@@ -353,6 +356,6 @@ function find(g, item, was, at) { const s = at && stepOf(g, at);
   if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || came.length <= (s.count || 1) || holds(item, next.when, came))) return { to, say: b.say, came }; }
   const l = g.steps.filter(x => x.when && holds(item, x.when)); const bone = item.mods.some(m => m.hidden) && l.find(x => x.use === "Reveal"); return l.length ? { to: (bone || l.at(item.rarity === "rare" ? -1 : 0)).id, came: [] } : null; }
 
-return { ROOMY, sockets, lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, offers, threes, choose, best, look, damage, defence, fits, holds, lowest, left, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
+return { ROOMY, sockets, lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, offers, offerable, threes, choose, best, look, damage, defence, fits, holds, lowest, left, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;

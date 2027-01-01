@@ -15,10 +15,12 @@ import re
 import statistics
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 
 import craft_rules
+import craft_sim
 import db
 import item_value
 import listings
@@ -36,7 +38,7 @@ TRUST = 5      # own sales that count for as much as that
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
-PRICED_SINCE = "2026-12-30T01:45:19"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
+PRICED_SINCE = "2027-01-01T03:03:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
 STRONGER = 1.25   # what a weapon can ask over the second cheapest one as strong: of 95 own weapon sales 21 brought more
 NEARLY, STEEP = 0.9, 8   # a weapon a little weaker is what a buyer takes when it's cheaper: its ask counts, raised by the damage it lacks to this power (asks rise by the 3rd to 8th). Where such ones
@@ -260,9 +262,40 @@ def plain(base: str) -> list[dict]:
 
 
 def saved(pool: str) -> list[dict]:
-    """Every saved listing of the slot."""
+    """Every saved listing of the slot, a weapon without a rune at what it has with iron runes in its sockets."""
     slot = value_model.slot(pool)
-    return [r for r in item_value.saved(None) if value_model.slot(r["pool"]) == slot]
+    rows = [r for r in item_value.saved(None) if value_model.slot(r["pool"]) == slot]
+    shown = {str(i["id"]): i for i in listings.saved(None)} if any("dps" in r["features"] for r in rows) else {}
+    return [with_runes(r, listings.stats_of(shown[str(r["id"])])) if str(r["id"]) in shown else r for r in rows]
+
+
+@lru_cache(None)
+def sockets(base: str) -> int:
+    row = db.game().execute("select c.sockets from item_base b join craft_class c on c.class = b.class where b.name = ?", (base,)).fetchone()
+    return (row[0] if row else None) or 1
+
+
+def with_runes(r: dict, stats: dict) -> dict:
+    """A crafted weapon is counted with iron runes in its sockets, and who buys one without, or with others, puts them in: half the one-hand swords on sale have none, and counted as they stood they
+    looked 25 to 40 damage a second weaker than the same sword made here; staves with elemental runes looked stronger or weaker than they would be (2027-01-01)."""
+    if not stats.get("pdps") or "dps" not in r["features"] or (rate := rates().get(r["base"])) is None:
+        return r
+    marks = [(m, t) for m, t, _ in map(listings.split_mod, r["mods"].split(" | "))]
+    number = lambda words, only: sum(float(x) for m, t in marks if only(m) for x in re.findall(rf"(?<![\d.])(\d+(?:\.\d+)?)% increased {words}", t) if not t.startswith("Bonded"))  # noqa: E731
+    rune, own = (lambda m: m == "R"), (lambda m: m != "R")
+    had = number("Physical Damage", rune)
+    if had >= GREATER * sockets(r["base"]):
+        return r
+    full = stats["pdps"] * (100 + price_match.BASE_QUALITY) / (100 + min(stats.get("quality", 0), price_match.BASE_QUALITY))
+    dps = r["features"]["dps"] + full * (GREATER * sockets(r["base"]) - had) / (100 + had + number("Physical Damage", own))
+    fast, faster = number("Attack Speed", lambda m: True), number("Attack Speed", rune)
+    dps -= sum((float(a) + float(b)) / 2 for m, t in marks if m == "R" and not t.startswith("Bonded") for a, b in re.findall(r"Adds (\d+) to (\d+) (?:Fire|Cold|Lightning|Chaos) Damage", t)) * rate * (1 + fast / 100)
+    return r | {"features": r["features"] | {"dps": dps * (100 + fast - faster) / (100 + fast)}}
+
+
+@lru_cache(None)
+def rates() -> dict[str, float]:
+    return {b["name"]: b["rate"] for b in craft_sim.bases().values() if b.get("rate")}
 
 
 def own_sales(pool: str) -> list[dict]:
@@ -272,7 +305,7 @@ def own_sales(pool: str) -> list[dict]:
         if value_model.slot(kinds.get(r["base"], "")) == slot and (div := sold_items.in_divines(r["price"], prices.when(r["time"]), book) or 0) >= 0.5:
             stats = r.get("stats") or sold_items.worked_out(r["base"], r["mods"])
             features = price_match.features(listings.own_mods(r["mods"]), stats)
-            out.append({**item_value.prepared(r["base"], r["mods"], features, r["corrupted"]), "div": div, "time": prices.when(r["time"]), "id": r["id"] or f"{r['name']} {r['time']}", "mods": " | ".join(r["mods"])})
+            out.append(with_runes({**item_value.prepared(r["base"], r["mods"], features, r["corrupted"]), "div": div, "time": prices.when(r["time"]), "id": r["id"] or f"{r['name']} {r['time']}", "mods": " | ".join(r["mods"])}, stats))
     return out
 
 
@@ -370,6 +403,7 @@ def lines(row: dict, pairs: list[dict] = ()) -> list[dict]:
     return whole(out, pairs)
 
 
+GREATER = 18   # percent of a Greater Iron Rune, which the finished item gets
 IRON = 20   # percent the best iron rune gives: more than that takes two sockets
 
 
@@ -404,12 +438,13 @@ def white(base: str, level: int, junk: list[float]) -> tuple[float, str, int]:
     return WHITE, "assumed: what a white Sekhema Sandals of item level 82 asks, the one much crafted base with saved white listings", level
 
 
-def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=None, pairs: list[dict] = (), pool: list[dict] = (), most: dict | None = None, worth=None) -> list[dict]:
+def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=None, pairs: list[dict] = (), pool: list[dict] = (), most: dict | None = None, worth=None, fresh: float = 0) -> list[dict]:
     """What a craft can start from: {"rarity", "lines", "runes", "sockets", "ilvl", "cost", "listed", "seen", "why"}. A white base comes first. Then half-finished
     ones: for every set of good lines a saved listing has, the second cheapest listing with at least those, that very item at its own ask, as many as NEAR for each
     rarity and number of good lines. (Magic and rare counted together, spoiled rares for 0.2 divines hid the magic one for 2 that was the best craft of its base. A better roll at the price of a worse one made a spear of 600 damage cost what one of 500 did, and swapping a worthless line "earned" 50 divines.)
     With too few of this base, other bases of the slot tell the price, when all their lines are in this base's `pool`. Listings of the last days (FRESH) come first.
     aim: what is wanted; a listing that already is that is no start. most: places().
+    fresh: only half-finished ones of this very base that were for sale in the last so many hours.
     worth: what engine items sell for on this base. An ask borrowed from another base never counts for less, as some bases are dear by themselves."""
     most = most or places([])
     rolls = {shape(m["text"]) for m in pool} if most == places([]) else set()   # a base that holds more or fewer lines is a market of its own
@@ -436,8 +471,10 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
             offers.append({"shown": shown, "own": r["base"] == base, "div": r["div"], "time": r["time"], "item": item, "good": good, "like": (item["rarity"], stuck, tuple(item["runes"]), item["sockets"] > 1, band(item["ilvl"])),
                            "dps": r.get("features", {}).get("dps", 0), "bare": strength(shown.get("bare", shown)).get("dps", 0), "sides": tuple(sum(x[1] == s for x in shown["lines"]) for s in ("prefix", "suffix")),
                            "rest": frozenset((x[4], x[3]) for x in shown["lines"] if ASIDE.search(x[0]))})
+    if fresh:
+        offers = [o for o in offers if o["own"] and datetime.now(timezone.utc) - o["time"] <= timedelta(hours=fresh)]
     cost, why, least = white(base, level, junk)
-    out = [{"rarity": "normal", "lines": [], "ilvl": least, "cost": cost, "listed": 0, "seen": None, "why": why}]
+    out = [{"rarity": "normal", "lines": [], "ilvl": least, "cost": cost, "listed": 0, "seen": None, "why": why}] if not fresh else []
     newest = max((r["time"] for r in rows), default=None)
     new = lambda l: [o for o in l if (newest - o["time"]).days < FRESH]  # noqa: E731
     live = lambda o: newest - o["time"] <= timedelta(hours=LIVE)  # noqa: E731

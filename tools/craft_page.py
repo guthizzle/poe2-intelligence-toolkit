@@ -25,7 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import craft  # noqa: E402
 import craft_buyers  # noqa: E402
 import craft_links  # noqa: E402
-import craft_rules  # noqa: E402
+import craft_rules
+import craft_weapon  # noqa: E402
 import craft_market as market  # noqa: E402
 import craft_sim  # noqa: E402
 import db  # noqa: E402
@@ -88,12 +89,11 @@ def rune(r: dict) -> str:
 
 def weapon(r: dict) -> dict | None:
     """What the page needs to work out a weapon's damage from its lines, as the finder does: its own hit and attack rate, and what runes in all its sockets add."""
-    has = dict(db.game().execute("select p.name, coalesce(p.high, p.low) from item_base b join base_property p on p.base_id = b.id where b.name = ?", (r["base"],)))
-    if "physical_damage_max" not in has or "attack_time" not in has or not rune(r):
+    base = craft_sim.bases().get(r["base"].lower()) or {}   # not base_property: its physical damage of a base that also hits with an element holds both together
+    if not base.get("hit") or not base.get("rate") or not rune(r):
         return None
     adds, sockets = db.game().execute("select (select grants from socketable where name = ? and target = 'Martial Weapon'), c.sockets from item_base b join craft_class c on c.class = b.class where b.name = ?", (route_finder.RUNE, r["base"])).fetchone()
-    return {"hit": {kind.title(): [has[f"{kind}_damage_min"], has[f"{kind}_damage_max"]] for kind in ("physical", "fire", "cold", "lightning", "chaos") if f"{kind}_damage_max" in has},
-            "rate": round(1000 / has["attack_time"], 2), "runes": sum(map(float, re.findall(r"([\d.]+)% increased Physical Damage", adds or ""))) * sockets}
+    return {"hit": base["hit"], "rate": round(base["rate"], 2), "runes": sum(map(float, re.findall(r"([\d.]+)% increased Physical Damage", adds or ""))) * sockets}
 
 
 def an(name: str) -> str:
@@ -258,15 +258,6 @@ def blocks(r: dict) -> list[list[str]]:
             if (shape in rolled or not runes) and shape != market.shape(text) and mine & theirs:
                 out[shape.replace("\n", " / ")] = text.replace("\n", " / ")
     return [list(x) for x in out.items()]
-
-
-def hitting(r: dict) -> list[list[str]]:
-    """The lines a bone can show that are in a weapon's damage, a list for each kind with the least roll of every tier, weakest first: which to take depends on how the item in hand rolled."""
-    kinds: dict[str, list] = {}
-    for m in craft_sim.pool(r["pool"])["mods"]:
-        if m["src"] in ("roll", "abyss") and m["side"] == "prefix" and m["level"] <= (r.get("level") or 82) and any(market.HITS.search(x) for x in m["text"].split("\n")):
-            kinds.setdefault(market.shape(m["text"]), []).append((m["level"], re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", m["text"]).replace("\n", " / ")))
-    return [[t for _, t in sorted(l)] for l in kinds.values()]
 
 
 def costs(r: dict) -> dict[str, float]:
@@ -454,6 +445,11 @@ def one_price(r: dict) -> None:
                 speed = sum(float(m[1]) for y in p["lines"] if (m := re.match(r"([\d.]+)% increased Attack Speed$", y["text"])))
                 p["dps"] += (size(own["text"]) - size(x["text"])) / 2 * (1 + speed / 100) * weapon(r)["rate"]
                 x.update({k: own[k] for k in ("text", "good", "floor", "bought") if k in own})
+    at_ = {p["n"]: p for p in r["places"]}
+    rest = {}   # what the results too rare to be saved bring, as the finder had it: counted as nothing, a step with a third of them was worth 17 div on the page and 27 in its own list of a reveal (2027-01-01)
+    for p in r["places"]:
+        if p.get("use") and (left := sum(q for n, q in p["to"] if n not in at_)) > 0.001:
+            rest[p["n"]] = left, max((p["worth"] + (p["cost"] or 0) - sum(q * (at_[n]["worth"] if at_[n].get("use") else at_[n]["sells"]) for n, q in p["to"] if n in at_)) / left, 0.0)
     for l in groups.values():
         points = [(d, v, p["met"] / len(rolls) + 1e-6) for p in l for rolls in [p.get("rolled") or [(p["dps"], p["sells"])]] for d, v in rolls]
         if len(points) < 6:
@@ -479,7 +475,7 @@ def one_price(r: dict) -> None:
         for _ in range(400):
             most = 0.0
             for p in reversed(steps):
-                new = sum(q * (at[n]["worth"] if at[n].get("use") else at[n]["sells"]) for n, q in p["to"] if n in at) - (p["cost"] or 0)
+                new = sum(q * (at[n]["worth"] if at[n].get("use") else at[n]["sells"]) for n, q in p["to"] if n in at) + rest.get(p["n"], (0, 0))[0] * rest.get(p["n"], (0, 0))[1] * share - (p["cost"] or 0)
                 most, p["worth"] = max(most, abs(new - p["worth"])), new
             if most < 1e-6:
                 break
@@ -523,8 +519,7 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         brought = statistics.median([top[p["n"]] / hits[p["n"]][-1][1] for p in r["places"] if p.get("rolled")] or [1.0])   # what every price of the page was brought down by
         for p in r["places"]:
             if p["n"] in listed:
-                p["order"] = {"take": [[m[1], round(float(m[2]) * brought, 1)] for x in listed[p["n"]] if (m := re.match(r"take (.*): ([\d.]+) div$", x))], "leave": [x[len("leave "):] for x in listed[p["n"]] if x.startswith("leave ")],
-                              "any": next((round(float(m[1]) * brought, 1) for x in listed[p["n"]] if (m := re.match(r"any other line: ([\d.]+) div$", x))), 0.0)}
+                p["order"] = [[m[2], [[int(d), round(float(v) * brought, 1)] for d, v in re.findall(r"(\d+)=([\d.e+]+)", m[3])], bool(m[1])] for x in listed[p["n"]] if (m := re.match(r"(~?)(.*): ((?:\d+=[\d.e+]+ ?)+)$", x))]
         r["basis"] = [b for b in r["basis"] if not b["what"].startswith((craft.BESIDE, craft.ROLLED, craft.ORDER))]
         r["basis"] = [b | ({"what": "sanctifying at the end, not part of the plan"} if b["what"] == "a last step" else {}) for b in r["basis"]]
         for b in r["basis"]:   # a note to whoever searches, and on the page it named a step the plan doesn't have
@@ -535,9 +530,11 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         need = needs(r)
         need["money"] = sums(r, need["money"])
         need["last"] = [craft_sim.material_prices()["div"].get(n, 0) for n in (rune(r), "Blacksmith's Whetstone")] if rune(r) else None
-        crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": left if (left := craft_buyers.spare(r)) and not left["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"minutes": round(craft.minutes(r), 1), "third": None if r["proof"] == "sales" else round(craft.careful(r), 2), "single": round(craft.minutes(r, 1), 1), "together": craft.together(r), "alone": round(r["sure"] * 60 / craft.minutes(r, 1)), "hour": round(r["sure"] * 60 / craft.minutes(r)), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "weapon": weapon(r), "hits": hitting(r) if weapon(r) else [], "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else []) + ([["who wears one", "market", w]] if (w := buyer(r, short=False)) else [])})
+        crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": left if (left := craft_buyers.spare(r)) and not left["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"length": craft.length(r), "uses": round(r["uses"] or 0), "third": None if r["proof"] == "sales" else round(craft.careful(r), 2), "together": craft.together(r), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "weapon": weapon(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else []) + ([["who wears one", "market", w]] if (w := buyer(r, short=False)) else [])})
+        if craft_weapon.can(r):
+            crafts[-1] = craft_weapon.onto(crafts[-1], r, buy)
     says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}
-    return {"openers": sorted(openers()), "tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
+    return {"openers": sorted(openers()), "tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": sorted(crafts, key=lambda c: (c["proof"] == "guess", -c["sure"])), "tries": tries}
 
 
 def packed(made: dict) -> bytes:
