@@ -233,7 +233,7 @@ class Work:
         self.folder, self.plan, self.minutes = folder, plan, minutes
         self.settled, self.extra = False, 0
         self.title, self.began, self.need = plan["loadouts"][0]["name"], time.time(), {**NEED, "aims": self.aims}
-        self.skill, self.notes = skill_of(plan["loadouts"][0]["skills"][0]), []
+        self.skill, self.notes, self.offers = skill_of(plan["loadouts"][0]["skills"][0]), [], []
         self._crew, self.geared = None, False
         self.now: dict = self.measure([plan])[0] or self.fail(plan)
         self.mana = "fight"
@@ -529,6 +529,7 @@ class Work:
             return re.search(r"(\d+ changes|Nothing better found)", said)[1]
         said = self.tool("gear_search.py", "IN", "-o", "OUT", "--life", self.need["life"], "--mana", self.mana, *["--no-corrupted"] * ("--corruptions" not in self.gear_words), "--boss", self.boss,
                          *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
+        self.offers = [line for line in said.splitlines() if line.startswith(("CHOSEN LINES", "Each dropped copy"))]
         return re.search(r"([\d,]+ tries)", said)[1]
 
     def ring(self, other: dict) -> str:
@@ -1050,7 +1051,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     print("\n".join(beyond(a.out, w.title, w.skill, a.boss)))
     print("\n".join([*want.told(first, w.now), ""]) if want.own_goal or want.holds else weaker(began_at, w.now["dps"]), end="")
     print("".join(f"{line}\n" for line in own_engine(w.plan, w.skill)), end="")
-    for line in w.notes:
+    for line in [*w.notes, *w.offers]:
         print(line)
     if tried := getattr(w, "tried", []):
         print("Enablers with their payoffs (tools/packages.py):\n  " + "\n  ".join(tried))

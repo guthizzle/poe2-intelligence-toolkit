@@ -114,6 +114,41 @@ def ask(raw: str) -> tuple[float | None, str]:
     return None, f"no saved listing has {', '.join(x.removeprefix('Legacy of ') for x in picks)}: one copy in {1 / odds(picks):,.0f} does, and the cheapest of any kind says nothing about it"
 
 
+PICKED = ("Heart of the Well", "Prism of Belief", "Megalomaniac", "Pale Sovereign's Demand")    # jewels whose every line differs from copy to copy
+OF_VARIANT = re.compile(r"^(?:\{variant:([\d,]+)\}|\{group:(\d+)\})+")
+
+
+def choices(raw: str) -> list[list[str]]:
+    """For each line such a jewel has: the lines that can stand there. raw: Path of Building's own text, which names them all as variants."""
+    lines = [x.strip() for x in raw.strip().split("\n")]
+    names = [x.split(": ", 1)[1] for x in lines if x.startswith("Variant: ")]
+    of: dict[int, list[str]] = {}
+    groups: dict[str, list[int]] = {}
+    for x in lines:
+        if not (m := OF_VARIANT.match(x)) or not m[1]:
+            continue
+        for v in map(int, m[1].split(",")):
+            of.setdefault(v, []).append(x[m.end():])
+            if m[2] and v not in groups.setdefault(m[2], []):
+                groups[m[2]].append(v)
+    if groups:
+        places = list(groups.values())
+    else:
+        kind = [n.split()[0] if n.split()[0] in ("Prefix", "Suffix") else "" for n in names]
+        picked = [int(m[1]) for x in lines if (m := re.fullmatch(r"Selected (?:Alt )?Variant(?: \w+)?: (\d+)", x))]
+        places = [[v for v in of if kind[v - 1] == kind[p - 1]] for p in picked]
+    return [[line for v in place if (line := "\n".join(of[v]).strip())] for place in places]     # "none of them" is a variant too
+
+
+def with_lines(raw: str, picks: list[str]) -> str:
+    """This jewel with only these lines, as a copy that dropped has them; the lines nobody chose are left out."""
+    kept = [x for x in (y.strip() for y in raw.strip().split("\n"))
+            if not OF_VARIANT.match(x) and not re.match(r"(Variant|Selected (Alt )?Variant.*|Has Alt Variant.*|Allow Duplicate Variants|Unique ID|Implicits):|Corrupted$", x)]
+    own = [x for p in picks for x in p.split("\n")]
+    above = [x for x in own if "{enchant}" in x]
+    return "\n".join([*kept, f"Implicits: {len(above)}", *above, *(x for x in own if x not in above), *["Corrupted"] * ("\nCorrupted" in raw)])
+
+
 def lines_of(name: str, own: list[str]) -> list[dict]:
     """The lines of this unique that roll, as this copy has them: {"line", "shape", "value", "low", "high", "up": a bigger number is better}. A line that isn't its own is left out."""
     import trade_link

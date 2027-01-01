@@ -438,6 +438,54 @@ class Whole(unittest.TestCase):
         self.assertIn("is NOT taken out: ", got[f"passive: -{first}"])
         self.assertIn("hang on it", got[f"passive: -{first}"])
 
+    def test_jewels_whose_lines_differ_are_tried_line_by_line(self):
+        # Heart of the Well and Megalomaniac gave +23% and +18% on a finished build, and no search had offered them (2027-01-01)
+        import unique_copies as uc
+        from pob_headless import Pob
+        with Pob() as pob:
+            raws = {n: pob.item_text(unique=n)["raw"] for n in uc.PICKED}
+        places = {n: uc.choices(raw) for n, raw in raws.items()}
+        self.assertEqual([len(places[n]) for n in uc.PICKED], [4, 1, 3, 3])
+        self.assertIn("{range:0.5}+(1-3) to Level of all Comet Skills", places["Prism of Belief"][0])
+        prefix, _, suffix, _ = places["Heart of the Well"]
+        self.assertFalse(set(prefix) & set(suffix))
+        self.assertTrue(all("Lesser" in x for x in places["Pale Sovereign's Demand"][0]) and all(x for p in places.values() for place in p for x in place))
+        made = uc.with_lines(raws["Megalomaniac"], ["{enchant}Allocates Comet Tail"])
+        self.assertNotIn("ariant", made)
+        self.assertEqual(made.split("\n")[-3:], ["Implicits: 1", "{enchant}Allocates Comet Tail", "Corrupted"])
+
+    def picking(self, **options):
+        """A Search whose jewel is worth 1 plus what each line says it gives."""
+        import unique_copies as uc
+        raw = "Rarity: UNIQUE\nHeart of the Well\nDiamond\nVariant: Prefix A\nVariant: Prefix B\nVariant: Suffix C\nSelected Variant: 1\nSelected Alt Variant: 3\nImplicits: 0\n{variant:1}gives 10\n{variant:2}gives 30\n{variant:3}gives 20"
+        s = gs.Search.__new__(gs.Search)
+        s.a, s.aims, s.need, s.open, s.stay = SimpleNamespace(best_rolls=False, pick_lines=0, **options), aims.Aims(), {}, ["Helmet", "Jewel 1", "Jewel 2"], {}
+        s.worn = {"Jewel 1": gs.Worn("gives 25"), "Jewel 2": gs.Worn("gives 5"), "Helmet": gs.Worn("x")}
+        s.pob, s.text = SimpleNamespace(item_text=lambda unique: {"raw": raw}), lambda x: x.raw
+
+        def tries(changes):
+            s.got = [{"dps": 100 + sum(int(n) for x in {**s.worn, **c}.values() for n in re.findall(r"gives (\d+)", x.raw)), "ehp": 1} for c in changes]
+            return [m["dps"] / 100 for m in s.got]
+        s.tries, s.now, s.best = tries, {"dps": 130, "ehp": 1}, 1.3
+        s.take = lambda change: s.worn.update(change)
+        with mock.patch.object(gs, "score", lambda m, need: m["dps"] / 100), mock.patch.object(uc, "PICKED", ("Heart of the Well",)):
+            yield s
+
+    def test_the_best_line_of_such_a_jewel_comes_first_and_the_weakest_jewel_goes(self):
+        for s in self.picking():
+            s.picked_jewels()
+            self.assertEqual(s.offers, ["Heart of the Well in Jewel 2, its lines one by one: gives 30: +19% damage, +0% effective life; gives 20: +35% damage, +0% effective life"])
+            self.assertEqual(s.worn["Jewel 2"].raw, "gives 5", "said, not worn: nobody knows what such a copy asks")
+            s.a.pick_lines = 1
+            s.picked_jewels()
+            self.assertEqual(s.worn["Jewel 2"].raw.split("\n")[3:], ["Implicits: 0", "gives 30"])
+            self.assertEqual(s.offers, [])
+            s.free, s.book, s.corruption_copies, s.socketed = {}, None, lambda *_: 0, None
+            with mock.patch.object(gs.obtainable, "dearest", return_value=(0.2, "poe.ninja")):
+                paid, said = s.bill("Jewel 2", s.worn["Jewel 2"])
+            self.assertIsNone(paid, "the cheapest Heart of the Well says nothing about one with a named line")
+            self.assertIn("search for one", said)
+
     def test_a_campaign_reward_hangs_on_no_passive(self):
         # "Ancient Aegis is not taken out: Gembloom Skull hangs on it" (2027-01-01)
         nodes = make_build.tree_data()["nodes"]
