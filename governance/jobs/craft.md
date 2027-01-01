@@ -5,10 +5,10 @@ crafts and no note is a source (decision 0047).
 
 ## Workflow
 
-1. `python tools/craft.py best --bank <divines>`: routes that passed their readers (step 4) and that this money carries through bad luck, most profit for an hour of crafting first.
+1. `python tools/craft.py best --bank <divines>`: routes that passed their readers (step 4) and that this money carries through bad luck, most profit a craft first, with how long each is.
    Older than 3 days: find them again. Agents: `get_crafts`.
 2. **What to craft?** `python tools/craft.py sweep --bank <divines>` (hours, in the background): every base with 12 saved listings, on equal terms. One base: `find "<base>" --bank <divines>`. Missing listings: one booked search (`price.md`). Starts over a day old are mostly gone: book the searches of `craft_starts.py` first, rare ones and `--magic`.
-   The bar (table `craft_goal`): 100 divines for an hour of the owner's time, about 20 a craft. `craft_time` says how long a step takes. A start of 5 divines or less counts as made up to five at a time, as many as are listed.
+   A craft is short, medium or long (table `craft_length`, by what it starts from and how much it uses): show that beside its profit, never a profit an hour or minutes. About 10 divines is fine at the lower end of medium, a long one should bring clearly more. Dearest first, and none is left out for a small profit.
    **You know the finished item?** `find "<base>" --want "<line it must have>" --any "<line>" --any "<line>" --least 2`. Each number is the least that will do. On an amulet +4 is
    `--want "+3 to Level of all Spell Skills" --want "+20% to Maximum Quality"`. Your own start: `--start "<line>; <line> (locked)" --start-cost <div>`.
    **To keep it** (own gear)? Add `--own`: the cost until one is finished, failures sold, or not: `--misses-worthless`. Name all six lines, one of them a bone's: the search stops at what is named

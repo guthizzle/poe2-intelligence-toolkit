@@ -6,7 +6,7 @@
   python tools/craft.py find "<base>" --total "400 Energy Shield" [--total "60 Elemental Resistance"]      the same for what its lines come to together
   python tools/craft.py find "Emerald" --want ... --sells 8 --start white --start-cost 0.01      jewels, and bases without saved listings: you say what a finished one sells for
   python tools/craft.py find "<base>" --want ... --own      a piece you keep: what it costs until one is finished, failures sold and begun again
-  python tools/craft.py best [--bank 50] [--slot staff]  the newest saved routes that this money can carry through bad luck, most profit an hour first
+  python tools/craft.py best [--bank 50] [--slot staff]  the newest saved routes that this money can carry through bad luck, most profit a craft first, with how long each is
   python tools/craft.py show <craft id>                  one route: what to buy, each step, what to do after every miss, what it rests on
   python tools/craft.py batch <craft id>:3 <craft id>:2   one shopping list for several made together, with the total cost and how far the profit spreads
   python tools/craft.py next <item.txt> [--paid 12]      an item copied in game (or - for stdin): go on, change course or sell it now
@@ -312,13 +312,13 @@ def reviewed(run: str) -> str:
 def best(bank: float = math.inf, slot: str = "", most: int = 15, state: str = "passed") -> list[dict]:
     """Only crafts without a fault (craft_buyers.faults) that readers passed; state "waiting" gives those that still have to be read, "any" all without a fault.
     The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take. "sure" is the lower of what the plan promised and
-    what its test made, because where they are far apart the higher one is mostly a price without proof. Ranked by that for an hour of the owner's time. Own sales make a price
+    what its test made, because where they are far apart the higher one is mostly a price without proof. Ranked by that; how long a craft is stands beside it (craft_length). Own sales make a price
     surer, but never move a craft up or down: else only what was sold before is ever found (decision 0069). Priced beyond anything listed: last."""
     rows = [r | {"sure": min(r["profit"], r["promised"] or 0)} for r in asked(CURRENT + " and finish is null and profit > 2 * error and coalesce(faults, '') = ''") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
     rows = [r | {"sure_day": r["profit_day"] * r["sure"] / r["profit"], "careful": careful(r)} for r in rows if r["sure"] > 0]
     if state != "any":
         rows = [r for r in rows if reviewed(r["id"]) == state]
-    return sorted(rows, key=lambda r: (r["proof"] == "guess", -r["sure"] / minutes(r)))[:most]
+    return sorted(rows, key=lambda r: (r["proof"] == "guess", -r["sure"]))[:most]
 
 
 def careful(r: dict) -> float:
@@ -512,29 +512,20 @@ def together(r: dict) -> int:
     return craft_rules.together(r["start_rarity"], r["start_cost"], r["start_listed"])
 
 
-def minutes(r: dict, at_once: int | None = None) -> float:
-    """The owner's time for one of these, from the uses of its materials (craft_time), made as many at a time as pays."""
-    return craft_rules.minutes(r["uses"] or 0, asked("select count(*) as n from (select use from craft_place where run = ? and use is not null and use <> 'Reveal' union select omen from craft_place_omen where run = ?)", (r["id"], r["id"]))[0]["n"] if "places" not in r else len({x for p in r["places"] if p["use"] for x in (p["use"], *p.get("omens", ()))} - {"Reveal"}), at_once or together(r))
-
-
-def hourly(r: dict) -> float:
-    return r["profit"] * 60 / minutes(r)
-
-
-def at_a_time(r: dict) -> str:
-    return f" when {n} are made at a time ({r['profit'] * 60 / minutes(r, 1):.0f} for one alone)" if (n := together(r)) > 1 else ""
+def length(r: dict) -> str:
+    return craft_rules.length(r["start_rarity"], r["uses"] or 0)
 
 
 def headline(r: dict) -> str:
     if r.get("finish"):
         return (f"{r['name']}\n    {r['craft']}\n    {money(r['finish'])} div on average until one is finished (give or take {money(2 * r['finish_error'])}), {money(r['finish_typical'])} in the middle, 1 in 10 pays over {money(r['finish_bad'])}. "
                 f"It takes {r['finish_starts']:.1f} starts of {money(r['start_cost'])}, and failures are sold on the way: without selling any it is {money(r['finish_paid'])}")
-    return (f"{r['name']}\n    {r['craft']}\n    {hourly(r):.0f} div an hour of crafting, {minutes(r):.0f} minutes each{at_a_time(r)}. {money(r['profit'])} div a try on average (the plan promised {money(r['promised'])}), {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
+    return (f"{r['name']}\n    {r['craft']}\n    {length(r).capitalize()}, {r['uses'] or 0:.0f} uses on average. {money(r['profit'])} div a craft on average (the plan promised {money(r['promised'])}), {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
             f"Spends {money(r['spent'])}, 1 in 10 over {money(r['spent_bad'])}. {pace(r)}. {PROOF[r['proof']]}" + ("" if r["proof"] == "sales" else f", {money(careful(r))} a try if they sell for a third less. UNPROVEN: {'; '.join(craft_buyers.doubts(r))}. Make one or two first") + worn_by(r))
 
 
 def worn_by(r: dict) -> str:
-    w = craft_buyers.wearers(r["base"], r["buyers_pool"] or r["pool"])
+    w = craft_buyers.wearers(r["base"], r["pool"])
     return f". Worn: a rare one of its kind by {w['all']:,} characters of level {w['level']} and more, {w['base']} of them on this base ({w['day']})" if w else ". Worn: nobody counted this slot"
 
 
@@ -715,20 +706,22 @@ def cmd_sweep(a) -> int:
 
     turn = threading.Lock()   # the threads share one connection to the records, and that answers one at a time
 
+    gain = lambda r: r["profit"]
+
     def one(base: str, places: int, aim: route_finder.Aim | None = None) -> tuple[str, dict | None]:
         t, wants = time.time(), shlex.split(aim.args()) if aim else []
         got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), "--fresh", str(a.fresh), *wants], capture_output=True, text=True, encoding="utf-8")
         with turn:
             rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(aim or "")] if not got.returncode else []
-            r = max(rows, key=hourly, default=None)
-            print(f"{base}{f' with {aim}' if aim else ''}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
+            r = max(rows, key=gain, default=None)
+            print(f"{base}{f' with {aim}' if aim else ''}: " + (f"{money(r['profit'])} div each, {length(r)}, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
         return base, r
 
     def known(base: str) -> tuple[str, dict | None]:
         """What a search of the last --keep hours saved for it, or else a new one: a sweep that was stopped goes on where it was."""
         since = (datetime.now(timezone.utc) - timedelta(hours=a.keep)).strftime("%Y-%m-%dT%H:%MZ")
         with turn:
-            best_ = max(asked(CURRENT + " and base = ? and bank = ? and aim is null and at >= ?", (base, a.bank, since)) if a.keep else [], key=hourly, default=None)
+            best_ = max(asked(CURRENT + " and base = ? and bank = ? and aim is null and at >= ?", (base, a.bank, since)) if a.keep else [], key=gain, default=None)
         return (base, best_) if best_ else one(base, a.quick)
 
     with ThreadPoolExecutor(a.workers) as pool:
@@ -737,7 +730,7 @@ def cmd_sweep(a) -> int:
         opened = craft_targets.best(can, craft_rules.goal("craft"), a.bank)[:a.openings]   # a search without an aim settles for the first small profit, so the dear finished items get one of their own
         print(f"\nThe {len(opened)} widest openings (tools/craft_targets.py):", flush=True)
         list(pool.map(lambda o: one(o["base"], route_finder.SHORT, craft_targets.aim_of(o)), opened))
-        best = sorted((b for b, r in first.items() if r and r["profit"] > 0), key=lambda b: -hourly(first[b]))[:a.deep]
+        best = sorted((b for b, r in first.items() if r and r["profit"] > 0), key=lambda b: -gain(first[b]))[:a.deep]
         print(f"\nLonger searches of the best {len(best)}:", flush=True)
         list(pool.map(lambda b: one(b, 1500), best))
     return 0

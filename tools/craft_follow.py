@@ -31,6 +31,7 @@ import route_finder
 FOLLOW = Path(__file__).resolve().parents[1] / "projects" / "craft-planner" / "follow.js"
 LITTLE = 0.02    # of the profit the page promises: a worse choice that costs less than this is only named. What the page says of an item stands for many, and their prices differ by more
 DEAR, OFTEN = 10, 0.001   # a wrong choice at a reveal that loses so many div is a fault when it comes up in one craft of a thousand, however little it costs on average. Less than that is within what the prices of two weapons with other lines can differ by
+REVEAL = "the page's list takes a worse line of a reveal"
 WORTH = 1.25     # so many times better, and a divine: what counts as a better choice, as a price is no surer than that
 
 
@@ -84,21 +85,22 @@ def judge(c: dict, got: dict, price, scale: float) -> tuple[list[dict], dict]:
         end = play["steps"][-1]
         brings = (price(end["item"]) or 0.0) * scale
         nets.append(brings - play["spent"])
-        for s in play["steps"]:
+        for s, after in zip(play["steps"], [*play["steps"][1:], None]):
+            kept = after and {x["text"] for x in s["item"]["lines"]} <= {x["text"] for x in after["item"]["lines"]}   # a step that only adds a line lowers nothing
             p, now = at.get(s["n"]), price(s["item"])
             now = None if now is None else now * scale
             if p is None and s.get("said", "").startswith(("Sell it", "Reveal it")):   # not in the plan, but the page knows what to do with it
                 continue
             if p is None:
                 fault("no instruction: the page says the result isn't in the plan", s["from"], brings, f"worth {brings:.1f} div: {words(s['item'])}")
-            elif s is not end and now is not None and now > WORTH * p["worth"] + 1:
+            elif s is not end and not kept and now is not None and now > WORTH * p["worth"] + 1:
                 fault("the page goes on with an item that brings more sold now", p["n"], now - p["worth"], f"“{s['said']}”, on one worth {now:.1f} div now and {p['worth']:.1f} on average by going on: {words(s['item'])}")
             if s.get("offers"):
                 value = [max((price(o) or 0.0) * scale, at[t]["worth"] if t in at and at[t].get("use") else 0.0) for o, t in zip(s["offers"], s["to"])]
                 best = max(value)
                 if best > WORTH * value[s["took"]] + 1:
                     new = lambda i: words({"lines": [x for x in s["offers"][i]["lines"] if x not in s["item"]["lines"]]})  # noqa: B023,E731
-                    fault("the page's list takes a worse line of a reveal", p["n"], best - value[s["took"]], f"it takes {new(s['took'])} ({value[s['took']]:.1f} div) over {new(value.index(best))} ({best:.1f})")
+                    fault(REVEAL, p["n"], best - value[s["took"]], f"it takes {new(s['took'])} ({value[s['took']]:.1f} div) over {new(value.index(best))} ({best:.1f})")
         if "asks" in end:
             asks = [(float(m[1]), int(m[2])) for t in end.get("beside") or at[end["like"]].get("others", []) if (m := re.match(r"(\S+) \(.*, (\d+)\)$", t))]
             weaker, stronger = (min((a for a, d in asks if (d < end["power"]) == low), default=math.inf) for low in (True, False))
@@ -162,6 +164,8 @@ def check(made: dict, r: dict, f: route_finder.Finder, tries: int, say=print) ->
             good = False
             say("  FAULT: done as the page says, it makes less than the page promises")
         for x in sorted(faults, key=lambda x: (-x["lost"], -x["times"])):
+            if x["kind"] == REVEAL and x["times"] < 2:
+                x["few"] = True   # one in so many crafts is luck: orders() below goes through every line that can come, with its chance
             bad = x.get("broken") or x["kind"].startswith(("no instruction", "weaker items")) or not x.get("few") and sum(y["lost"] for y in faults if y["kind"] == x["kind"] and not y.get("few")) > LITTLE * c["sure"]
             good &= not bad
             say(f"  {'FAULT' if bad else 'small'}: {x['kind']}. Place {x['where']}, {x['times']} times, {x['lost']:.2f} div a craft. {x['says']}")

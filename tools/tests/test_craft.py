@@ -471,10 +471,11 @@ class Buyers(unittest.TestCase):
         self.assertIn("boots without movement speed: the owner wants it on every pair (2026-12-26)", faults([self.MANA], [self.MANA], proof="sales"))
         self.assertNotIn("boots without", " ".join(faults([self.MANA], [self.MANA, "30% increased Movement Speed"], proof="sales")))
 
-    def test_cheap_crafts_share_the_buying_of_their_materials(self):
+    def test_how_long_a_craft_is(self):
+        """The owner's own three examples, 2027-01-01: a bone on a rare with five modifiers, a magic base, rolling for the best lines."""
         rules = craft.craft_rules
+        self.assertEqual([rules.length(*x) for x in (("rare", 2), ("magic", 4), ("rare", 30), ("normal", 60), ("rare", 200), ("magic", 75))], ["short", "medium", "medium", "medium", "long", "long"])
         self.assertEqual([rules.together(*x) for x in (("normal", 0.1, 0), ("magic", 1.0, 3), ("rare", 2.0, 40), ("rare", 40.0, 12), ("magic", 1.0, None))], [5, 3, 5, 1, 1])
-        self.assertAlmostEqual(rules.minutes(10, 12) - rules.minutes(10, 12, 3), 12 * rules.seconds()["material"] * 2 / 3 / 60)
 
     def test_an_item_to_keep_is_named_whole(self):
         """The search stops at what was named, so a short wish gave crafts that stop half way (2026-12-30)."""

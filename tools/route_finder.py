@@ -563,7 +563,7 @@ class Finder:
                 self.sell |= dict.fromkeys(done, self.aim.sells)
             costs = []
             with metrics.step("solve"):
-                solved = self.engine("solve", sell=self.sell, starts=self.keys, prize=self.prize(), dear=dear, least=0.02 if self.aim else GAIN, time=craft_rules.seconds()["use"] * craft_rules.goal("hour") / 3600)
+                solved = self.engine("solve", sell=self.sell, starts=self.keys, prize=self.prize(), dear=dear, least=0.02 if self.aim else GAIN, time=craft_rules.goal("use"))
             worth = solved["worth"]
             best = sorted(range(len(starts)), key=lambda i: starts[i]["cost"] - worth[self.keys[i]])
             with metrics.step("play and learn"):
@@ -846,7 +846,7 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
         return done
 
     done = search(starts, keep)
-    for r in sorted((r for r in done if r["profit"] > 0), key=lambda r: -r["profit"] / craft_rules.minutes(r["uses"], 0))[:0 if len(starts) == 1 or f.costing else deep]:
+    for r in sorted((r for r in done if r["profit"] > 0), key=lambda r: -r["profit"])[:0 if len(starts) == 1 or f.costing else deep]:
         # A search shared by many starts stops before it sees what to do with their misses: one that made 25 sold them, and by itself it made 40 by desecrating them once more.
         f.note(f"alone, as deep as all of them together: {words(f.engine.look([r['start']])[0], f.places)}")
         done += search([r["start"]], 1, (r["dear"],))
@@ -855,4 +855,4 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
         done.sort(key=lambda r: r.get("finish", math.inf))
         aim.sells = done[0].get("finish", aim.sells)   # what `next` on a real item needs to know
         return f, done
-    return f, sorted(done, key=lambda r: craft_rules.minutes(r["uses"], 0) * craft_rules.goal("hour") / 60 - r["profit"])   # what is left once the time is paid
+    return f, sorted(done, key=lambda r: -r["profit"])
