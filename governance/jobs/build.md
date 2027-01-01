@@ -55,8 +55,8 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 check says what is wrong (`whats_left.py`, decision 0071).
 
 - The last reader (decision 0064) is one fresh agent, who gets only what `last_read.py pack` prints. It checks no sums.
-- **Every reviewer judges the big things first**: whoever you ask, give them `last_read.py brief build` before anything of yours. Mend that cause in every stage, rebuild once, then ask the next one. Two findings with
-  one cause are one fault of the idea, the search or the plan. Objections are kept only with `answer`.
+- **Every reviewer judges the big things first**: whoever you ask, give them `last_read.py brief build` before anything of yours. Mend each cause where it comes from, rebuild once, then ask the next one: `pack`
+  waits until `review_causes.py mend` shows it on the earlier failures. Objections are kept only with `answer`.
 - **An answer on the way** (a class, a respec, a purchase, a loadout to level with) goes to a fresh reader too, who sees every tree: `last_read.py pack interim`, then `task.py finish build <files> --interim "<what they would do>"`.
 - Nothing to finish: `task.py stop "<why>" --told nothing`; whatever the owner heard needs `--best <file>`.
 - Helper agents run in the background. A reviewer starts: `task.py reviewing "<who>"`, and `reviewed "<who>"` when they answer, or their time counts as yours.

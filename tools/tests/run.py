@@ -128,6 +128,7 @@ SUITES = [
     ("loot filter", "quick", "unittest", "tools/tests/test_loot_filter.py"),
     ("wombgift data", "quick", "unittest", "tools/tests/test_wombgifts.py"),
     ("last reader", "quick", "unittest", "tools/tests/test_last_read.py"),
+    ("review causes", "quick", "unittest", "tools/tests/test_review_causes.py"),
     ("fair comparisons", "quick", "unittest", "tools/tests/test_fair_compare.py"),
     ("time and effort", "quick", "unittest", "tools/tests/test_effort_review.py"),
     ("questions tab", "quick", "unittest", "tools/tests/test_owner_questions.py"),

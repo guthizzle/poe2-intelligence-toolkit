@@ -629,13 +629,16 @@ class Buyers(unittest.TestCase):
     def test_a_craft_is_offered_only_when_enough_readers_passed_it_and_none_failed_it(self):
         run = {"id": "stick@1", "craft": "stick", "at": "2099-01-01T00:00:00Z", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "start_cost": 1.0, "start_listed": 3, "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0, "profit_day": 5.0, "brings": 7.0, "proof": "market"}
         code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import craft, records; craft.save([json.loads(sys.argv[2])]); out = [len(craft.best())]\n"
-                "for n, (part, who, says) in enumerate([('craft', 'a', 'pass'), ('craft', 'b', 'fail'), ('page', 'c', 'pass'), ('page', 'd', 'pass'), ('craft', 'b', 'pass')]):\n"
-                "    records.add('craft-reviews', {'run': 'stick@1', 'at': f'2099-01-0{n + 1}', 'reviewer': who, 'part': part, 'verdict': says, 'why': 'x'}); out.append(craft.reviewed('stick@1'))\n"
+                "for n, (part, who, says) in enumerate([('craft', 'a', 'pass'), ('craft', 'b', 'fail'), ('page', 'c', 'pass'), ('page', 'd', 'pass'), ('craft', 'b', 'pass'), ('use', 'e', 'pass')]):\n"
+                "    records.add('craft-reviews', {'run': 'stick@1', 'at': sys.argv[3] + f'-01-0{n + 1}', 'reviewer': who, 'part': part, 'verdict': says, 'why': 'x'}); out.append(craft.reviewed('stick@1'))\n"
                 "print(json.dumps(out + [len(craft.best())]))")
         with tempfile.TemporaryDirectory() as folder:
-            done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
+            done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run), "2099"], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(json.loads(done.stdout), [0, "waiting", "failed", "failed", "failed", "passed", 1])
+        self.assertEqual(json.loads(done.stdout), [0, "waiting", "failed", "failed", "failed", "waiting", "passed", 1], "the last one only uses the page")
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run), "2026"], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
+        self.assertEqual(json.loads(done.stdout)[5], "passed", "pages read before there was such a reader stay passed")
 
 
 class BroughtDown(unittest.TestCase):

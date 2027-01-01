@@ -8,6 +8,9 @@
   part-price     an item to list at a fraction of a currency, which the trade site doesn't take
   gamble         a craft called a gamble: it is "unproven"
   checker-words  words of our own checks, such as CONDITIONAL or a finding's name, which say nothing to the owner. Say what is uncertain, and the damage either way
+  left-out       --whole: a finished build's reply without the biggest hit it lives through, or nothing in reply or notes on mana and on ailments. Reader after reader asked for the same three
+  best-case      --whole: the first damage number told is the best case, not the one to expect
+  played-out     last_read.py pack build: the damage is told as Path of Building's number alone, where the played-out boss fight gives clearly less
   unanswered     with --asked: a skill, support, unique or passive that the owner named, and neither the reply nor the notes say a word about it
   walks          it says that you walk or move while using the skill, and leaves out how slowly (a build once moved at 9% of normal speed)
   long           over 1,500 characters: the detail belongs in what comes with it
@@ -89,15 +92,52 @@ def unanswered(asked: str, *answers: str) -> list[str]:
     return sorted({names()[n] for n in there if n not in given and not any(n != m and n in m for m in there)})
 
 
+SET = (("the biggest hit it lives through, beside effective life", re.compile(r"\b(?:biggest|largest|hardest|worst|single|one|maximum|max)\b[^.\n|]{0,40}\bhits?\b|\bhits? (?:of|up to|for)\b", re.I), False),
+       ("whether the mana lasts, and on what", re.compile(r"\bmana\b", re.I), True),
+       ("which ailments it puts on, and what it does about those put on you", re.compile(r"\b(?:ailments?|freez\w*|frozen|shock\w*|ignit\w*|bleed\w*|poison\w*|chill\w*)\b", re.I), True),
+       ("what to wear while a dear piece can't be bought", re.compile(r"\buntil (?:then|you|it|one)\b|\bif (?:none|you (?:can't|don't) (?:find|get|afford)|(?:it|one) isn't)\b|\bsecond choice\b|\bmeanwhile\b|\bwhile (?:none|you save|it isn't)\b", re.I), True))   # what, how it reads, whether the notes may say it
+EXPECTED = re.compile(r"\bexpect|played|real|\bfight", re.I)
+MILLIONS = re.compile(r"(\d+(?:\.\d+)?) ?(?:M|million)\b")
+
+
+BEST_CASE = "the first damage number has to be the one to expect, and say so, at every stage. Path of Building counts every hit and every setting: that number comes second"
+
+
+def left_out(text: str, notes: str = "") -> list[str]:
+    """What the reply of a finished build doesn't say, of the few things every reader asked for."""
+    return [what for what, words, either in SET if not words.search(text) and not (either and words.search(notes))]
+
+
+def played_out(text: str, dps: float, average: float) -> str:
+    """Why the damage told is the best case: no number, and no range, near what the whole boss fight gives."""
+    told = [float(x) * 1e6 for x in MILLIONS.findall(text)]
+    near = any(abs(n / average - 1) < 0.15 for n in told) or any(a <= average <= b for a, b in zip(told, told[1:])) if average else True
+    return "" if near or not told or average > 0.9 * dps else f"Path of Building says {dps / 1e6:.1f}M, and the boss fight played out averages {average / 1e6:.1f}M: give that too, and what it hangs on"
+
+
+def best_case(text: str) -> bool:
+    """Whether the first damage number told isn't the one to expect: nothing in its sentence, or over or before its cell, says so."""
+    above: list[str] = []
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.lstrip().startswith("|") else []
+        above = (above or cells) if cells else []
+        for i, part in enumerate(cells or re.split(r"(?<=[.!?:])\s", line)):
+            if MILLIONS.search(part):
+                return not EXPECTED.search(" ".join((part, cells[0], above[i] if i < len(above) else "") if cells else (part,)))
+    return False
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("message")
     p.add_argument("--kind", choices=("build", "craft", "price"), default="")
     p.add_argument("--show", action="append", default=[])
     p.add_argument("--asked", default="", help="the owner's request, as text or a file")
+    p.add_argument("--whole", action="store_true", help="it hands over a finished build")
     a = p.parse_args()
     text = Path(a.message).read_text(encoding="utf-8")
     found = judge(text, a.kind, a.show)
+    found += [("left-out", x) for x in left_out(text)] + [("best-case", BEST_CASE)] * best_case(text) if a.whole else []
     asked = Path(a.asked).read_text(encoding="utf-8") if a.asked and len(a.asked) < 200 and Path(a.asked).is_file() else a.asked
     if left := unanswered(asked, text) if asked else []:
         found.append(("unanswered", f"they named {', '.join(left)}: say for each whether it is in, and what it would change"))
