@@ -1,13 +1,13 @@
 ---
 id: crafting/crafting-methods
 title: Crafting methods: how they work, and what each does after a miss
-summary: How 1.0 methods work, and after a miss: bone loops, sure lord omens, marks, ladders, low-level gear. No profits.
+summary: How 1.0 methods work, and after a miss: bone loops, lord omens, marks, ladders, Hinekora's Lock. No profits.
 domain: crafting
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0604, S-0600, S-0603, S-0576, S-0237]
-updated: 2026-12-27
+sources: [S-0604, S-0600, S-0603, S-0576, S-0237, S-0617]
+updated: 2027-01-01
 reviewed: pending
 ---
 
@@ -87,6 +87,19 @@ Sanguar Resin (weapons), Thread (armour, belts), Oil (jewellery) raise one modif
 Hysteria's 30% speed to 35%, +1 melee levels to +2, +1 spell focus with crit. A marked reveal frees the next bone, so bone, mark, bone,
 mark fills an item by choices of three. When all else is locked, an Orb of Sacrifice eats only the loose modifier. Way out: the materials are
 cheap, the +levels line keeps its price. [S-0604]
+
+## 7. Dear items: pay to look first
+
+- **Hinekora's Lock** shows the next currency's result and stays until the item changes, so hold every useful one over the item (Fracturing Orb, Chaos, each
+  annulment) and click the best. Pays before a use that wins with chance p when what a miss destroys costs more than lock price / (1 - p): at 1 in 4, more
+  than 4/3 of a lock (our sum). Cheaper items: take the risk. [S-0617]
+- Under one lock the same use shows the same result again (shown on one item). All bad: change something worthless, which ends the lock, and lock again. [S-0617]
+- **Divine before you fracture.** A fractured line can't be divined later: roll it to its top while it is alone. Both ends of tier 1 flat physical on a
+  Greatsword: 1 in 522 if every number is equally likely. Only for items sold on their last few percent. [S-0617]
+- **Infuse first.** Quality over 20% can corrupt the item, so do it on the white base. The odds in `crafting/corruption` make 30% 1 in 15: budget 15 bases. [S-0617]
+- **Blocker for Whittling:** a high-level line of a common family you don't want (life or mana per enemy killed), from a bone. A low-level one is what
+  Whittling takes next. [S-0617]
+- **Opener runes late.** Thrud's Might adds its lines to the pool: socket it when its line is the one still missing, or one of the last two. [S-0617]
 
 ## Pitfalls
 
