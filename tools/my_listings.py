@@ -10,6 +10,8 @@
         craft planner page (projects/craft-planner/README.md). The file, named <YYYYMMDD>T<HHMM>Z-....md, holds a "## Live" and a "## Sold"
         list, a "- " line per item, whose headings name the columns: "## Live, 34: price ; name ; listed since ; base ; item level ; stats ; mods"
         and "## Sold: time UTC ; item ; price ; mods"
+  python tools/my_listings.py floor <id, or part of the name> "200 divine" --said "<their words>"        the least the owner takes for it, or an augment's
+        name ("Aldur's Legacy") for what that one costs at the time. `advise` refuses less, and `now` shows it
   python tools/my_listings.py advise <id, or part of the name> "14 divine" --why "..." [--after 2026-12-27T00:00Z]        the price to
         tell the seller, shown on the page beside the item. For an item waiting for a price: its id in the page's `items` collection
   python tools/my_listings.py values [part of a name] [--json]        every item for sale: what it asks and for how long, our estimate, what
@@ -269,7 +271,8 @@ def merged(before: dict, text: str, at: datetime, history: list[dict] = ()) -> d
         key = "sale-" + hashlib.sha256(f"{time} {name} {money(price)['text']}".encode()).hexdigest()[:14]
         sales.setdefault(key, {"id": key, "at": time, "item": name, "price": money(price), "mods": mods, **({"account": account} if account != accounts.MAIN else {})})
     advice = {k: a for k, a in before.get("advice", {}).items() if at - when(a["at"]) < ADVICE_LASTS and (k in taken or not k.startswith("live-"))}
-    return {"read_at": now, "items": items, "sold": sorted(sales.values(), key=lambda x: x["at"], reverse=True)[:KEPT_SALES], "advice": advice}
+    return {"read_at": now, "items": items, "sold": sorted(sales.values(), key=lambda x: x["at"], reverse=True)[:KEPT_SALES], "advice": advice,
+            **({"floors": before["floors"]} if before.get("floors") else {})}
 
 
 def page_file() -> Path:
@@ -365,6 +368,23 @@ def big_change(page: dict, item_id: str, price: dict, base: str, search: str | N
 DEAR_RUNE = 5.0   # divines: below this any buyer adds the rune
 
 
+def augment_price(name: str, book: Book) -> float | None:
+    """Divines for one rune, soul core or other augment: what it sold for in the last hours, or else the newest saved price."""
+    import exchange_feed
+    try:
+        now = exchange_feed.get_exchange_prices([name])["items"].get(name)
+    except (Exception, SystemExit):  # noqa: BLE001  no network, or the feed doesn't know it
+        now = None
+    saved = (f"{kind}/{name}".lower() for kind in ("runes", "soul-cores", "idols", "abyssal-bones"))
+    return now["divine"] if now else next((book.rows[k]["divine"] for k in saved if k in book.rows), None)
+
+
+def floor_of(page: dict, item_id: str, book: Book) -> float | None:
+    """The least the owner takes for an item, in divines: a price of theirs, or what an augment costs now. None: they set none."""
+    f = page.get("floors", {}).get(item_id)
+    return None if not f else augment_price(f["of"], book) if f.get("of") else divines(f, book)
+
+
 def dear_runes(base: str, mods: list[str], book: Book) -> list[dict]:
     """The runes, soul cores and other augments in an item that cost DEAR_RUNE divines or more: [{"name", "line", "div"}]. They can't be taken out again, so a price made
     without them compares the item with lesser ones. On 2027-01-01 a wand with one of 220 divines was told to drop to what the same wand asks without it.
@@ -380,10 +400,35 @@ def dear_runes(base: str, mods: list[str], book: Book) -> list[dict]:
         same = [r for r in fits if line.lower() in r["Grants"].lower()] or [r for r in fits if shape(line) in shape(r["Grants"])]
         for r in same:
             name = "Aldur's Legacy" if "Aldur's Legacy" in r["Limit"] else r["Socketable"]
-            div = next((book.rows[k]["divine"] for k in (f"{kind}/{name}".lower() for kind in ("runes", "soul-cores", "idols", "abyssal-bones")) if k in book.rows), None)
+            div = augment_price(name, book)
             if div and div >= DEAR_RUNE:
                 hits.append({"name": r["Socketable"], "line": line, "div": div})
     return hits
+
+
+def one_item(page: dict, which: str) -> str:
+    """The id of the one item `which` names."""
+    hits = [i["id"] for i in page["items"] if which == i["id"]] or [i["id"] for i in page["items"] if which.lower() in f"{i.get('name', '')} {i['base']} {i['price']['text']}".lower()]
+    if not hits and re.fullmatch(r"i[0-9a-z]{5,14}", which):
+        hits = [which]  # an item only the page knows
+    if len(hits) != 1:
+        raise SystemExit(f"{len(hits)} items match {which!r}: use an id from `my_listings.py now`, or from the page's `items` collection")
+    return hits[0]
+
+
+def cmd_floor(a) -> None:
+    page, book = on_page(), Book()
+    key = one_item(page, a.which)
+    least = {"price": money(a.least)} if AMOUNT.match(a.least) else {"of": a.least}
+    page.setdefault("floors", {})[key] = {**least, "said": a.said, "at": stamp(datetime.now(timezone.utc))}
+    div = floor_of(page, key, book)
+    if not div:
+        raise SystemExit(f"no price for {a.least!r}: give an amount like \"200 divine\", or an augment by its exact name (`exchange_feed.py now \"<name>\"`)")
+    said = divines(page["advice"].get(key, {}), book)
+    if said is not None and said < div:
+        del page["advice"][key]
+    keep_page(page)
+    print(f"{key} sells for {a.least} or more, {div:.1f} div now. No advice goes below it" + (", and the lower advice it had is gone" if said is not None and said < div else ""))
 
 
 def cmd_advise(a) -> None:
@@ -392,11 +437,10 @@ def cmd_advise(a) -> None:
     page = on_page()
     if not page:
         raise SystemExit("no check on the page yet")
-    hits = [i["id"] for i in page["items"] if a.which == i["id"]] or [i["id"] for i in page["items"] if a.which.lower() in f"{i.get('name', '')} {i['base']} {i['price']['text']}".lower()]
-    if not hits and re.fullmatch(r"i[0-9a-z]{5,14}", a.which):
-        hits = [a.which]  # an item only the page knows
-    if len(hits) != 1:
-        raise SystemExit(f"{len(hits)} items match {a.which!r}: use an id from `my_listings.py now`, or from the page's `items` collection")
+    hits = [one_item(page, a.which)]
+    least, asked = floor_of(page, hits[0], Book()), divines({"price": money(a.price)}, Book())
+    if least and asked and asked < least:
+        raise SystemExit(f"the owner takes no less than {least:.1f} div for it (\"{page['floors'][hits[0]]['said']}\"): advise that or more, or nothing")
     item = next((i for i in page["items"] if i["id"] == hits[0]), {})
     base = item.get("base", "")
     left_out = [f"{d['name']} (\"{d['line']}\", about {d['div']:.0f} div alone)" for d in dear_runes(base, item.get("mods", []), Book()) if d["name"].lower() not in f"{a.why} {a.changed}".lower()]
@@ -474,6 +518,8 @@ def cmd_now(a) -> None:
     for i in page.get("items", []):
         said = page["advice"].get(i["id"])
         holds = "".join(f"  HOLDS {d['name']}, {d['div']:.0f} div alone" for d in dear_runes(i["base"], i.get("mods", []), book))
+        least = floor_of(page, i["id"], book)
+        holds += f"  FLOOR {page['floors'][i['id']].get('of') or 'theirs'}, {least:.1f} div now: never advise less" if least else ""
         print(f"{i['id']}  {i['price']['text']:12} {i.get('name', '')} {i['base']}, item level {i['ilvl']}, since {i['prices'][-1]['at']}{holds}" + (f"  ADVICE {said['price']['text']}: {said['why']}" if said else ""))
     for k in page.get("advice", {}):
         if not k.startswith("live-"):
@@ -489,6 +535,7 @@ def main() -> None:
     p = sub.add_parser("item"); p.add_argument("which"); p.set_defaults(f=cmd_item)
     p = sub.add_parser("check"); p.add_argument("file"); p.set_defaults(f=cmd_check)
     p = sub.add_parser("advise"); p.add_argument("which"); p.add_argument("price"); p.add_argument("--why", required=True); p.add_argument("--after", help="show it from this time on, UTC"); p.add_argument("--search", help="for a change of more than a third: the visit that searched for close matches, or 'browsed' for ones the owner looked at"); p.add_argument("--changed", help="why the price moved that much"); p.set_defaults(f=cmd_advise)
+    p = sub.add_parser("floor"); p.add_argument("which"); p.add_argument("least"); p.add_argument("--said", required=True, help="the owner's words"); p.set_defaults(f=cmd_floor)
     p = sub.add_parser("values"); p.add_argument("which", nargs="?", default="", help="part of a name or base"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_values)
     p = sub.add_parser("now"); p.set_defaults(f=cmd_now)
     a = ap.parse_args()
