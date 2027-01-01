@@ -1023,6 +1023,11 @@ def the_rest(x: dict, rows: list[dict]) -> list[str]:
     return out
 
 
+def second_copy(name: str, league: str) -> str:
+    """A link to any copy of a unique that is owned, but worn by another character."""
+    return tl.link(tl.build(tl.parser().parse_args([name, "--any-roll", "--league", league]))[0], league)
+
+
 def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: list[dict], planner: Planner,
                unchecked: str | None = None, sets: dict[str, tuple[dict, list[dict]]] | None = None) -> int:
     """sets: {loadout: (it as a plan, set_price.whole() of it)} of those whose cost and gems the list names."""
@@ -1032,9 +1037,10 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
     bad = 0
     out = [f"# Shopping list: {build.stem}", "",
            f"{league}, instant buyout, cheapest first. Links are built from the game's item and mod data; no searches were made: a price is what copies like the plan's asked when last saved, and the poorer ones a link allows ask less.",
-           "If a link shows nothing worth buying, use its looser version. Every rare link, the looser one too, keeps resistances capped with the runes named. A unique with any roll can be a few points short.",
+           "If a link shows nothing worth buying, use its looser version."
+           + ("" if any(s.get("weak") for s in todo) else " Every rare link, the looser one too, keeps resistances capped with the runes named. A unique with any roll can be a few points short."),
            "The links ask for about two thirds of the plan's damage rolls, so a set of the cheapest copies does less damage than the plan. Put what you find in Path of Building before you buy it.",
-           "A link can ask a rare for a resistance the plan has on another piece: that is what keeps the poorest set capped.", ""]
+           "A link can ask a rare for a resistance the plan has on another piece: that is what keeps the poorest set at the resistance named below.", ""]
     if unchecked:
         out[2:2] = [f"**This build has not been checked: {unchecked}.**", ""]
     for s in todo:
@@ -1046,9 +1052,10 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
                     + " resistance" + (f", {s['got'][s['level']]['chaos_res']:.0f} chaos resistance, {s['got'][s['level']]['rarity']:.0f}% increased item rarity" if s["level"] > 65 else "") + ".", ""]
             for (n, k), v in s["short"].items():
                 out += [f"**Short of {v:.0f} {NAMES[k]} at level {n}.**", ""]
-            for k in RES:
-                if weak := [n for n, x in s["weak"] if x == k]:
-                    out += [f"**The build itself is below 75% {NAMES[k]} at level {', '.join(map(str, weak))}**, whatever you buy.", ""]
+            weak = [(k, sorted(n for n, x in s["weak"] if x == k)) for k in RES]
+            for levels in dict.fromkeys(tuple(n) for _, n in weak if n):
+                names = ", ".join(k.removesuffix("_res") for k, n in weak if tuple(n) == levels)
+                out += [f"The plan itself has less than 75% {names} resistance at level {', '.join(map(str, levels))}, whatever you buy.", ""]
             bad += bool(s["short"])
         kept = []
         x, rows = (sets or {}).get(s["title"], ({}, []))
@@ -1064,7 +1071,8 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
                     kept.append(f"{e['item']['name'] if e['item']['rarity'] == 'UNIQUE' else e['item']['base']} ({first['stage']})")
                 continue
             if e["item"]["rarity"] == "UNIQUE" and (mine := owned.unique(e["item"]["name"])) and not other_lines(mine, e["item"]) and has_all(mine, e["item"]):
-                out.append(f"- {e['slot']}: {e['item']['name']}: nothing to buy, {owned.says(mine)}" + (f" ({'; '.join(mine['mods'][:4])})" if mine["mods"] else "")
+                out.append(f"- {e['slot']}: {e['item']['name']}: nothing to buy, {owned.says(mine)}" + (f" ([a second one]({second_copy(e['item']['name'], league)}), so that character keeps it)" if mine["worn_by"] else "")
+                           + (f" ({'; '.join(mine['mods'][:4])})" if mine["mods"] else "")
                            + (f". Runes the plan has in it: {in_it(e['item'])}" if e["item"]["runes"] else "") + by_hand(e["item"], e["slot"]))
                 continue
             try:
