@@ -416,6 +416,19 @@ def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: in
     return out
 
 
+def jewels_in(items: dict[str, str]) -> dict[int, str]:
+    """{jewel socket: what goes in it, in words}. The planner has no place for jewels, so their sockets say it."""
+    out = {}
+    for slot, raw in dict(items or {}).items():
+        if slot.startswith("Jewel ") and slot[6:].isdigit():
+            lines = [x.strip() for x in raw.strip().splitlines()]
+            at = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), len(lines))
+            mods = [re.sub(r"\{[^}]*\}", "", x) for x in lines[at + 1:] if not re.match(r"\w[\w ]*: ", x) and x != "Corrupted"]
+            what = lines[1] if lines[0] == "Rarity: UNIQUE" else lines[2] if lines[0] == "Rarity: RARE" else lines[1]
+            out[int(slot[6:])] = f"Jewel: {what}. {', '.join(mods)}"
+    return out
+
+
 def needs(item: dict) -> int:
     """The level an item can be worn at. A rare also asks for 80% of its highest modifier's level; its item level bounds that, unless its text says the level."""
     own = int(item.get("needs") or 1)
@@ -665,7 +678,7 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
         got = {}
         for _, title, _ in stages:
             pob.loadout(title)
-            got[title] = {**pob.planner(title), "groups": pob.gem_groups(title)}
+            got[title] = {**pob.planner(title), "groups": pob.gem_groups(title), "jewels": jewels_in(pob.describe()["items"])}
         nodes = tree_path.load_tree()
         joined = {n["stringId"] for n in nodes.values() if isinstance(n, dict) and n.get("stringId")
                   and (tree_path._vals(n.get("connections")) or n.get("ascendancyName") or n.get("isFreeAllocate"))}
@@ -773,7 +786,8 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
     def words_of(s: str, p: dict, lo: int, hi: int) -> dict:
         """The passive's text while it shows at these levels."""
         more = [] if s in still else [f"Your point for it comes at level {comes.get(s)}"] * (lo < comes.get(s, 0) <= hi) + [w for level, x, w in orders if x == s and level <= hi]
-        text = ". ".join(x for x in (texts.get(s) or p.get("additional_text"), *more) if x)
+        jewel = next((got[t]["jewels"].get(by_id[s]["id"]) for start, t, _ in reversed(stages) if start <= hi), None) if s in by_id else None
+        text = ". ".join(x for x in (texts.get(s) or p.get("additional_text"), jewel, *more) if x)
         return {"additional_text": text} if text else {}
     for g in got.values():       # a skill that a passive gives starts with the passive's point
         g["begins"] = {x["id"]: comes[by_node[x["node"]]] for x in g["given"] if by_node.get(x.get("node")) in comes}

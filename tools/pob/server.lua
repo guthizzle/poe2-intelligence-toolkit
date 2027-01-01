@@ -2046,6 +2046,11 @@ local function planner(name)
 						entry.level_said = said ~= nil and said > (item.base and item.base.req and item.base.req.level or 0)
 						entry.charms = item.charmLimit
 						entry.rarity, entry.item_level = item.rarity, item.itemLevel
+						local runes = {}
+						for _, rune in ipairs(item.runes or {}) do if rune ~= "None" then table.insert(runes, rune) end end
+						if runes[1] then
+							entry.additional_text = ("%s\n\n<rgb(184, 218, 241)>{In its sockets: %s}"):format(entry.additional_text or "", table.concat(runes, ", "))
+						end
 						if raised[items[slot].selItemId] then
 							entry.additional_text = ("%s\n\n<rgb(184, 218, 241)>{Then use %s Catalysts on it, to %d%% quality}"):format(entry.additional_text or "", (item:BuildRaw():match("Catalyst: ([^\n]+)")), item.catalystQuality)
 						end

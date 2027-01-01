@@ -109,6 +109,11 @@ class Ascendancy(unittest.TestCase):
     def test_a_boosted_run_has_them_all_at_once(self):
         self.assertEqual(self.levels(ascended=20), [20] * 6)
 
+    def test_a_jewel_is_told_at_its_socket(self):
+        raw = "Rarity: RARE\nSearched\nEmerald\nItem Level: 82\nImplicits: 0\n{fractured}15% increased Damage\n10% increased Speed"
+        self.assertEqual(ib.jewels_in({"Jewel 2009": raw, "Ring 1": raw, "Jewel 7": "Rarity: UNIQUE\nHeart\nRuby\nImplicits: 0\n+1 to Life"}),
+                         {2009: "Jewel: Emerald. 15% increased Damage, 10% increased Speed", 7: "Jewel: Heart. +1 to Life"})
+
     def test_points_an_ascendancy_passive_grants_come_with_it(self):
         """A level 97 build with one showed its last passive at level 98."""
         self.assertEqual(ib.level_for(ib.points_at(97) + 1, 0), 98)
