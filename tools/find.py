@@ -41,6 +41,7 @@ import re
 import sqlite3
 import statistics
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import blind
@@ -122,6 +123,12 @@ def label(m: dict[str, str | None]) -> str:
     return ", ".join(b for b in [kind, *bits, "STALE" if stale else None, version] if b)
 
 
+@lru_cache(None)
+def gone_gems() -> set[str]:
+    """The pages of gems that nobody can get any more."""
+    return {i for i, in db.game().execute("select id from gem where obtainable = 'no'")}
+
+
 def page_records(path: Path, kind: str, gem_version: str = "unknown"):
     """One record for the page's summary and one per section."""
     rel = path.relative_to(ROOT).as_posix()
@@ -133,7 +140,7 @@ def page_records(path: Path, kind: str, gem_version: str = "unknown"):
     ref = fm.get("id") or rel.removesuffix(".md")
     if kind == "gem":
         status = re.search(r"\*\*Data status:\*\* (.*)", body)
-        fm = {"status": status[1] if status else "", "game_version": gem_version}
+        fm = {"status": "removed from the game" if path.stem in gone_gems() else status[1] if status else "", "game_version": gem_version}
         yield (kind, f"gem/{path.stem}", title, "", body.strip(), rel, 1, meta(kind, fm))
         return
     if kind == "raw":  # verification only: findable by what it is about, read in place

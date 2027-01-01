@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import gem_catalogue  # noqa: E402
 import keywords_build  # noqa: E402
+import conditions  # noqa: E402
+import find  # noqa: E402
 import obtainable  # noqa: E402
 from own_data import needs  # noqa: E402
 
@@ -40,6 +42,17 @@ class GemNames(unittest.TestCase):
     def test_first_of_a_removed_family_is_removed_too(self):
         for name in ("Armour Break", "Inexorable Critical", "Frantic Rapid Attacks"):
             self.assertTrue(obtainable.gem_gone(BY_NAME[name]), name)
+
+    def test_a_support_that_nothing_makes_is_gone(self):
+        """Daze (once Discombobulate) left in 0.3.0. It has no tier and no source, and builds still wore it on 1 January 2027."""
+        for name in ("Daze", "Magnetic Remnants", "Untouchable", "Malady", "Shield Throw", "Cast on Melee Kill"):
+            self.assertTrue(obtainable.gem_gone(BY_NAME[name]), name)
+            self.assertEqual(obtainable.check_gem(name)[0], "FAIL")
+            self.assertNotIn(name, obtainable.allowed("supports") + obtainable.allowed("skills"))
+        for name in ("Lundara's Gale", "Runic Infusion", "Zerphi's Infamy", "Grim Pillars", "Abundant Remnants I"):   # sold as itself, a runeshape combination, lineage, an uncut gem
+            self.assertFalse(obtainable.gem_gone(BY_NAME[name]), name)
+        self.assertFalse([t["thing"] for side in ("payoff", "enabler") for t in conditions.things(side) if t["thing"] in ("Spar", "Shock Siphon", "Poison I", "The Deepest Tower")])
+        self.assertIn("daze", find.gone_gems())
 
     @needs("captures")
     def test_gems_pob_lacks_are_readable_but_not_offered_for_pob(self):

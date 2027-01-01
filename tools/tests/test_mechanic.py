@@ -69,7 +69,7 @@ class OtherWords(unittest.TestCase):
 class Supports(unittest.TestCase):
     def test_spiral_volley(self):
         names = support_check.fits("Spiral Volley")
-        self.assertEqual(len(names), 238)  # Path of Building added Break Posture in 0.28.0; Armour Break, Inexorable Critical and Frantic Rapid Attacks left in 1.0
+        self.assertEqual(len(names), 218)  # only those someone can have: 20 more fit but no longer exist (removed.py)
         self.assertNotIn("Rapid Attacks I", support_check.fits("Spark"))
         with self.assertRaises(SystemExit):
             support_check.fits("Spiral Volleyball")

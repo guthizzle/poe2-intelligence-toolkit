@@ -169,6 +169,10 @@ def _unique_judge(row: dict) -> tuple[str, str | None]:
     return ("no", "Path of Building marks it as no longer obtainable") if row["name"].lower() in removed.uniques() else ("listed", None)
 
 
+def _socketable_judge(row: dict) -> tuple[str, str | None]:
+    return ("no", "gone from the game in 1.0") if removed.removed_base(row["Socketable"]) else ("listed", None)
+
+
 def listed(row: dict) -> tuple[str, str | None]:
     return "listed", None
 
@@ -195,7 +199,7 @@ SETS = {s.file: s for s in (
     Set("item-mods/essences.md", "essence", same(Essence="name", Tier="tier", Target="target", Text="text"), (Child("essence_class", lambda r: [(c,) for c in r["Classes"].split(", ")]),),
         source="dat-export", more=lambda r: {"modifier_id": r["Mod"].strip("`") or None}),
     Set("item-mods/socketables.md", "socketable", same(Socketable="name", Type="type", Level="level", Limit="wear_limit", Target="target",
-                                                       Grants="grants", Bonded="bonded"), source="repoe-poe2", judge=listed),
+                                                       Grants="grants", Bonded="bonded"), source="repoe-poe2", judge=_socketable_judge),
     Set("uniques/uniques.jsonl", "unique_item",
         same("name", "slot", "level", "stats", "renamed_from", "flavour", "note", slug="id", base_type="base",
              change_0_5_to_1_0="change", released_in="league", source="url"),
