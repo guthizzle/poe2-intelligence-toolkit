@@ -401,12 +401,8 @@ def joined(r: dict) -> None:
         fit = [g for g in goes if g["worth"] > f["sells"] * 1.05 and covers(f, g) and not ((used := later(g)) & {"Reveal", "Omen of Light"} and bone(f) != bone(g))]
         if fit:
             now[f["n"]] = max(fit, key=lambda g: g["worth"])["n"]
-    weak = [(f, max((g["sells"] for g in ends if g is not f and g["n"] not in now and covers(f, g)), default=0)) for f in ends if f["n"] not in now]
-    raised = [(f, least_) for f, least_ in weak if least_ > f["sells"] * 1.05 and f["sells"] > 0]
-    if not now and not raised:
+    if not now:
         return
-    for f, v in raised:
-        f["worth"] = f["sells"] = v
     for p in r["places"]:
         if p.get("use"):
             to: dict = {}
@@ -415,25 +411,6 @@ def joined(r: dict) -> None:
             p["to"] = sorted(([n, q] for n, q in to.items()), key=lambda x: -x[1])
     r["places"] = [p for p in r["places"] if p["n"] not in now]
     first, steps = r["places"][0]["n"], [p for p in r["places"] if p.get("use")]
-    sold, was = [(p, p["sells"]) for p in r["places"] if not p.get("use")], r["places"][0]["worth"] + (r["places"][0]["cost"] or 0)
-
-    def settle() -> float:
-        for _ in range(400):
-            most = 0.0
-            for p in reversed(steps):
-                new = sum(q * (at[n]["worth"] if at[n].get("use") else at[n]["sells"]) for n, q in p["to"] if n in at) - (p["cost"] or 0)
-                most, p["worth"] = max(most, abs(new - p["worth"])), new
-            if most < 1e-6:
-                break
-        return r["places"][0]["worth"] + (r["places"][0]["cost"] or 0)
-
-    share = 1.0
-    for _ in range(4):   # what it all brings stays what the played crafts brought: a raised end lowers the others a little
-        if (now_ := settle()) > 0 and was > 0:
-            share *= was / now_
-        for p, v in sold:
-            p["worth"] = p["sells"] = v * share
-    settle()
     met = {p["n"]: float(p["n"] == first) for p in r["places"]}
     for _ in range(2000):
         new = {n: float(n == first) for n in met}
@@ -446,6 +423,69 @@ def joined(r: dict) -> None:
         met = new
     for p in r["places"]:
         p["met"] = round(met[p["n"]], 4)
+
+
+def rising(points: list[tuple[float, float, float]]) -> list[tuple[float, float]]:
+    """[(damage, price, how often)] as one curve that never falls: neighbours the wrong way round come to their average."""
+    runs: list[list[float]] = []   # damage, price, weight, all as averages of the run
+    for d, v, w in sorted(points):
+        runs.append([d, v, w])
+        while len(runs) > 1 and runs[-2][1] >= runs[-1][1]:
+            d2, v2, w2 = runs.pop()
+            d1, v1, w1 = runs.pop()
+            runs.append([(d1 * w1 + d2 * w2) / (w1 + w2), (v1 * w1 + v2 * w2) / (w1 + w2), w1 + w2])
+    return [(d, v) for d, v, _ in runs]
+
+
+def one_price(r: dict) -> None:
+    """Every finished weapon at what its own damage brings, by one curve through all ends with the same +levels. Each end was priced by three examples: 735 damage per second stood at 31 div
+    where 750 stood at 11. What it all brings stays what the played crafts brought, so the prices move together until the start is worth the same."""
+    at, ends = {p["n"]: p for p in r["places"]}, [p for p in r["places"] if not p.get("use")]
+    groups: dict = {}
+    for p in ends:
+        if p.get("dps") and not p.get("dead"):
+            groups.setdefault(tuple(sorted(least(x) for x in p["lines"] if x["good"] and "to Level of" in x["text"])), []).append(p)
+    first, was = r["places"][0], r["places"][0]["worth"]
+    for l in groups.values():
+        points = [(d, v, p["met"] / len(rolls) + 1e-6) for p in l for rolls in [p.get("rolled") or [(p["dps"], p["sells"])]] for d, v in rolls]
+        if len(points) < 6:
+            continue
+        line = rising(points)
+
+        def worth(d: float) -> float:
+            i = next((i for i, (x, _) in enumerate(line) if x > d), len(line))
+            if not 0 < i < len(line):
+                return line[0][1] if not i else line[-1][1]
+            (x, v), (x2, v2) = line[i - 1], line[i]
+            return v + (v2 - v) * (d - x) / (x2 - x)
+        for p in l:
+            if p.get("rolled"):
+                p["rolled"] = [[d, worth(d)] for d, _ in p["rolled"]]
+                p["sells"] = sum(v for _, v in p["rolled"]) / len(p["rolled"])
+            else:
+                p["sells"] = worth(p["dps"])
+            p["worth"] = p["sells"]
+    steps, sold = [p for p in r["places"] if p.get("use")], [(p, p["sells"], p.get("rolled")) for p in ends]
+
+    def settle() -> float:
+        for _ in range(400):
+            most = 0.0
+            for p in reversed(steps):
+                new = sum(q * (at[n]["worth"] if at[n].get("use") else at[n]["sells"]) for n, q in p["to"] if n in at) - (p["cost"] or 0)
+                most, p["worth"] = max(most, abs(new - p["worth"])), new
+            if most < 1e-6:
+                break
+        return first["worth"]
+
+    cost, share = sum(p["cost"] * p["met"] for p in steps if p["cost"]), 1.0
+    for _ in range(4):
+        if (now := settle()) + cost > 0 and was + cost > 0:
+            share *= (was + cost) / (now + cost)
+        for p, v, rolls in sold:
+            p["worth"] = p["sells"] = round(v * share, 4)
+            if rolls:
+                p["rolled"] = [[d, round(x * share, 2)] for d, x in rolls]
+    settle()
 
 
 def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
@@ -469,8 +509,10 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
             if not p.get("use") and p["n"] in hits:
                 fair = p["sells"] / (sum(v for _, v in hits[p["n"]]) / len(hits[p["n"]]))   # the page's own prices are brought down to the lower of two sums, or up to a weaker one's
                 p["rolled"] = [[d, round(v * fair, 2)] for d, v in hits[p["n"]]]
+        was = {p["n"]: p["rolled"][-1][1] for p in r["places"] if p.get("rolled")}
+        one_price(r)
         listed = {int(b["what"].rsplit(" ", 1)[1]): b["says"].split(" | ") for b in r["basis"] if b["what"].startswith(craft.ORDER)}
-        brought = statistics.median([p["rolled"][-1][1] / hits[p["n"]][-1][1] for p in r["places"] if p.get("rolled")] or [1.0])   # what every price of the page was brought down by
+        brought = statistics.median([was[p["n"]] / hits[p["n"]][-1][1] for p in r["places"] if p.get("rolled")] or [1.0])   # what every price of the page was brought down by
         for p in r["places"]:
             if p["n"] in listed:
                 p["order"] = {"take": [[m[1], round(float(m[2]) * brought, 1)] for x in listed[p["n"]] if (m := re.match(r"take (.*): ([\d.]+) div$", x))], "leave": [x[len("leave "):] for x in listed[p["n"]] if x.startswith("leave ")],

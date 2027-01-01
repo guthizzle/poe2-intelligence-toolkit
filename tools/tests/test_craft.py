@@ -758,6 +758,18 @@ class Joined(unittest.TestCase):
         self.assertAlmostEqual(r["places"][0]["worth"], 17, msg="what it all brings stays")
         self.assertEqual(r["places"][1]["met"], 1)
 
+    def test_every_finished_weapon_is_priced_by_its_own_damage(self):
+        import copy
+        weapon = lambda n, dps, sells: {"n": n, "lines": [{"text": "+4 to Level of all Melee Skills", "side": "suffix", "good": "+4 to Level of all Melee Skills", "made": "roll", "locked": 0}], "dps": dps, "sells": sells, "worth": sells, "met": 1 / 7, "use": None, "to": []}  # noqa: E731
+        ends = [weapon(i + 2, d, v) for i, (d, v) in enumerate([(600, 2), (650, 5), (700, 8), (735, 31), (750, 11), (850, 40), (950, 90)])]
+        r = {"places": [{"n": 1, "lines": [], "use": "Exalted Orb", "omens": [], "cost": 1, "met": 1, "worth": sum(p["sells"] for p in ends) / 7 - 1, "sells": 0, "to": [(p["n"], 1 / 7) for p in ends]}, *ends]}
+        was = copy.deepcopy(r)
+        craft_page.one_price(r)
+        sells = [p["sells"] for p in r["places"][1:]]
+        self.assertEqual(sells, sorted(sells), "more damage is never worth less")
+        self.assertLess(sells[3], 25, "735 damage isn't worth three times what 750 is")
+        self.assertAlmostEqual(r["places"][0]["worth"], was["places"][0]["worth"], places=3, msg="what it all brings stays")
+
 
 if __name__ == "__main__":
     unittest.main()
