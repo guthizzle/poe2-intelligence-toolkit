@@ -963,7 +963,7 @@ class Joined(unittest.TestCase):
         fillers, more = [line(f"+{n} to maximum Mana", "prefix") for n in (30, 40, 50)], line("+20% to Maximum Quality", "prefix", "craft", 1, "+20% to Maximum Quality")
         level = line("+3 to Level of all Test Skills", "suffix", good="+3 to Level of all Test Skills")
         r = {"places": [{"n": 1, "use": "Essence of Test", "omens": [], "looks": "", "lines": [*fillers, level]},
-                        {"n": 2, "use": None, "role": "sell", "met": 1.0, "sells": 8.0, "looks": "x; then 7 Test Catalysts to 34% quality, so that +3 counts as +4 (2.1 div)", "lines": [*fillers[:2], level, more]}]}
+                        {"n": 2, "use": None, "role": "sell", "met": 1.0, "sells": 8.0, "looks": "x" + route_finder.polish_words({"times": 7, "use": "Test Catalyst", "quality": 34, "cost": 2.1}), "lines": [*fillers[:2], level, more]}]}
         with mock.patch.object(craft_page.craft_sim, "material_prices", lambda: {"div": {"Test Catalyst": 0.3}}), mock.patch.object(craft_page.market, "gold", lambda: {}):
             craft_page.polishing(r)
         self.assertEqual(r["places"][1]["polish"], {"use": "Test Catalyst", "times": 7, "quality": 34, "cost": 2.1})
