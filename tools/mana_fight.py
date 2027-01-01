@@ -21,7 +21,8 @@ because another sets it off, every press counts.) Without --cycle the main skill
 time, and a skill whose areas have a limit (toads) is laid out and then renewed. Save a build's cycle once, and every tool reads it:
   python tools/fights.py plan <build.xml> --loadout "<name>" --cycle "Engage*2, Falling Thunder+234" --why "..."
 Mana and Life Remnants count as one every so many seconds, half of them picked up (`remnants_found` in schema/fights.sql).
-Scrap Collector's scraps count only as many as the throws need, for what pays on collecting a Remnant.
+Half of all scraps Scrap Collector drops are collected (`scraps_found`), never fewer than the throws need; each pays what collecting a Remnant pays.
+POE2_ASSUME="scraps_found=0.25" before any command that plays fights assumes another share (any setting of `fights.py rows` can be assumed so).
 extra mana is mana a second PoB leaves out, such as a mana flask whose effect is always on. A cost in life is played out the same way,
 against the life that comes back at the boss's reduced recovery; what the boss's hits take is not in it.
 
@@ -101,10 +102,15 @@ OWN_THROWS = 0.2   # grenades a second that a cooldown of 5 to 10 s gives back a
 SCRAPS = re.compile(r"Gain an Ordnance after collecting (\d+) Scrap Parts")
 
 
-def scraps(groups: list[dict], lines: list[str], throws_ps: float, own_ps: float, pools: dict[str, float]) -> dict:
+DROPS = re.compile(r"([\d.]+)% Surpassing Chance to spawn a Scrap Part Remnant")
+TWICE = r"Grenades (?:fired by Supported Skills )?have ([\d.]+)% chance to activate a second time"
+
+
+def scraps(groups: list[dict], lines: list[str], throws_ps: float, own_ps: float, pools: dict[str, float], bangs: float = 1, found: float = 0) -> dict:
     """{"mana", "life": a second, "said"} from the scraps of Scrap Collector, for what pays on collecting any Remnant. Each throw past its own cooldown takes an
-    Ordnance, and that takes so many scraps, so this is the least a loop picks up while it runs: no guess about how many you walk over. Scraps past a full
-    Ordnance count are left out: they may stay on the ground. throws_ps: grenades thrown a second. own_ps: those the cooldown gives back.
+    Ordnance, and that takes so many scraps, so this is the least a loop picks up while it runs. Beyond it `found`, the share of all that drop (the setting
+    scraps_found), as scraps are collected at full Ordnance too. bangs: explosions of one grenade,
+    each with its own chance of a scrap, before those that go off twice. throws_ps: grenades thrown a second. own_ps: those the cooldown gives back.
     "a_throw": the share of maximum mana one grenade gets back, for a search in which the pool and the speed change."""
     out: dict = {"mana": 0.0, "life": 0.0, "said": [], "a_throw": 0.0}
     add = lambda what, texts: sum(float(m[1]) for t in texts if (m := re.search(what, t, re.I))) / 100  # noqa: E731
@@ -113,13 +119,20 @@ def scraps(groups: list[dict], lines: list[str], throws_ps: float, own_ps: float
             need = SCRAPS.search("\n".join(gem["lines"]))
             if gem["support"] or not need or throws_ps <= own_ps:
                 continue
-            many = (throws_ps - own_ps) * int(need[1]) / (1 + add(r"([\d.]+)% chance for Remnants you create to grant their effects twice", lines))
+            drop = DROPS.search("\n".join(gem["lines"]))
+            helped = [*lines, *(t for x in g["gems"] if x["support"] for t in x["lines"])]
+            twice = add(TWICE, [*lines, *{t for o in groups for x in o["gems"] if x["support"] for t in x["lines"]}])
+            fell = throws_ps * bangs * (1 + twice) * (float(drop[1]) / 100 if drop else 0) * (1 + add(r"([\d.]+)% chance (?:for Supported Skills )?to create an additional Remnant", helped))
+            again = 1 + add(r"([\d.]+)% chance for Remnants you create to grant their effects twice", lines)
+            least = (throws_ps - own_ps) * int(need[1]) / again
+            many = max(least, fell * found * again)
+            why = f"that pay for the throws, no more counted ({fell:.0f} a second drop)" if many == least else f"picked up, {found:.0%} of the {fell:.0f} a second that drop"
             for kind in ("mana", "life"):
                 if ps := many * pools[kind] * add(rf"Recover ([\d.]+)% of Maximum {kind} when you collect a Remnant", lines):
                     out[kind] += ps
                     if kind == "mana":
                         out["a_throw"] = ps / throws_ps / pools["mana"]
-                    out["said"].append(f"{gem['name']}: {ps:.0f} {kind.title()} a second from the {many:.1f} scraps a second that pay for the throws, no more counted")
+                    out["said"].append(f"{gem['name']}: {ps:.0f} {kind.title()} a second from the {many:.1f} scraps a second {why}")
             return out
     return out
 
@@ -156,7 +169,8 @@ def remnants_of(pob: Pob, info: dict, lines: list[dict]) -> dict:
     pools, texts = {"mana": info["base"]["mana"], "life": info["base"]["life"]}, [r["line"] for r in lines if not r["gem"]]
     loop = [g for g in told if any(SCRAPS.search("\n".join(x["lines"])) for x in g["gems"])]
     thrown = [r for r in pob.parts() if r["counted"] and r["stored"] and r["count"] == 1 and "Grenade" in r["name"]] if loop else []
-    scrap = scraps(loop, texts, max((r["speed"] * r.get("in_turn", 1) for r in thrown), default=0.0), OWN_THROWS, pools)
+    scrap = scraps(told if loop else [], texts, max((r["speed"] * r.get("in_turn", 1) for r in thrown), default=0.0), OWN_THROWS, pools,
+                   1 + sum(r["count"] for r in pob.parts() if r["counted"] and r["count"] > 1 and "Grenade" in r["name"]), fight_rows.setting("scraps_found")) if loop else scraps([], [], 0, 0, pools)
     if not groups:
         return {**scrap, "scrap_mana": scrap["mana"]}
     import ailments
