@@ -154,6 +154,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `mods.py`: what a base can roll, with tiers and odds
 - `craft_rules.py`: whether a craft is possible at all, what clears a missed bone reveal, and what a lord omen is sure to offer
 - `craft_sim.py`: the data the craft finder works with: what every base can roll, the odds and what materials cost
+- `craft_desk.py`: the Crafts page beside a pretend game, for a reader who only uses it
 - `craft_follow.py`: goes through every item and every reveal a craft's page can lead to, and tells where the page is wrong
 - `craft_weapon.py`: works out the next step and the price of a weapon you are crafting, from its own lines
 - `craft_page.py`: puts the saved crafts into your app again; finding a craft does it by itself

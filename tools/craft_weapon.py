@@ -269,6 +269,10 @@ def onto(made: dict, r: dict, buy) -> dict:
             *([["a lord’s omen", "assumed", "all three lines it offers are that lord’s: the omen’s text promises one of them"]] if out["calc"]["lords"] else []),
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
     keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
+    if batch:   # what to have ready and what comes out are for the bases that are really bought: better ones than the middle one get other steps (a bone's second look for 15% of them, and for nearly all of the best: seen by a reader who made four, 2027-01-01)
+        rare = [x for x in out["needs"] if x[0] not in {y[0] for y in batch["needs"]}]
+        out |= {"needs": batch.pop("needs") + [[x[0], 0.0, 0, 0] for x in rare], "ends": batch.pop("ends")}
+        s = s | {"uses": batch.pop("uses")}
     day = s["sure"] * min(made["sells"], 10, listed.get("listed") or 10)
     return made | {k: round(s[k], 4) for k in ("sure", "middle", "loses", "lost", "spent", "bad", "worst", "brings")} | {"profit": round(s["sure"], 4), "day": round(min(day, s["sure"] * made["day"] / max(made["sure"], 0.01) if made["day"] else day), 4), "uses": round(s["uses"]), "third": None if made["third"] is None else round(s["third"], 2),
                    "backed": round(1 - s["beyond"], 4), "needs": made["needs"] | {"orb": cost.get("Artificer's Orb"), "list": [[n, a, b, cost.get(n), c] for n, a, b, c in out["needs"] if a >= 0.05], "rare": [[n, cost.get(n)] for n, a, _, _ in out["needs"] if a < 0.05], "rounds": None},
@@ -282,7 +286,7 @@ def doubles(pool: str) -> list[dict]:
 
 def together(r: dict, made: dict, brings: list[list[float]], day: float) -> dict | None:
     """Several made at the same time, as the owner makes them: {"n", "cost", "start": the dearest base's price, which counts for every one, "total", "each": the usual batch's profit, for all and for each, "mean": the average for each, "bad": the total that 1 batch in 10
-    stays under, "one": what the usual single one makes, "best": the share of all gains that the best fifth of them brings, "loses": how often a single one loses, "third": the average for each if all sell for a third less, "lines": [the bases' damage]}. As many as are on sale, as sell in SELLS_IN days and as SHARE pays for. None where that isn't two."""
+    stays under, "one": what the usual single one makes, "best": the share of all gains that the best fifth of them brings, "loses": how often a single one loses, "third": the average for each if all sell for a third less, "lines": [the bases' damage], and "needs", "ends", "uses" of these bases, which onto() gives the page}. As many as are on sale, as sell in SELLS_IN days and as SHARE pays for. None where that isn't two."""
     some, most = starts(r), int(day * SELLS_IN)
     found: list[tuple[float, float, list]] = []
     for price in sorted({x[1] for x in some}):
@@ -294,7 +298,8 @@ def together(r: dict, made: dict, brings: list[list[float]], day: float) -> dict
     _, price, best = max(found, key=lambda x: x[0])
     with ThreadPoolExecutor(WIDE) as pool:
         near = {round(x[0] / 5): x[3] for x in best}   # lines within a few points of each other bring about the same: one of them is played for all
-        sums = dict(pool.map(lambda k: (k, work_out(bought(made, near[k]), started(r, near[k]) | {"start_cost": price}, 1000)["sums"]), near))
+        sums = dict(pool.map(lambda k: (k, work_out(bought(made, near[k]), started(r, near[k]) | {"start_cost": price}, 1000)), near))
+    played, sums = sums, {k: v["sums"] for k, v in sums.items()}
     while len(best) > 1 and sum(sums[round(x[0] / 5)]["spent"] - made["cost"] + price for x in best) > SHARE:
         best.pop()
     if len(best) < 2:
@@ -304,7 +309,13 @@ def together(r: dict, made: dict, brings: list[list[float]], day: float) -> dict
     ones = sorted(dice.choice(sums[round(x[0] / 5)]["nets"]) - price for x in best for _ in range(SHARES_ // n))
     gains = [max(x, 0) for x in ones]
     mean = lambda k: sum(sums[round(x[0] / 5)][k] for x in best) / n  # noqa: E731
-    return {"n": n, "start": round(price, 2), "cost": round(n * (mean("spent") - made["cost"] + price), 1), "total": round(all_[SHARES_ // 2], 1), "each": round(all_[SHARES_ // 2] / n, 1), "mean": round(mean("sure") + made["cost"] - price, 1),
+    used: dict[str, list[list[float]]] = {}
+    for x in best:
+        for name, *row in played[round(x[0] / 5)]["needs"]:
+            used.setdefault(name, []).append(row)
+    needs = [[name, round(sum(x[0] for x in l) / n, 2), max(x[1] for x in l), max(x[2] for x in l)] for name, l in used.items()]
+    ends = [dice.choice(played[round(x[0] / 5)]["ends"]) for x in best for _ in range(SHARES_ // n)]
+    return {"needs": needs, "ends": ends, "uses": mean("uses"), "n": n, "start": round(price, 2), "cost": round(n * (mean("spent") - made["cost"] + price), 1), "total": round(all_[SHARES_ // 2], 1), "each": round(all_[SHARES_ // 2] / n, 1), "mean": round(mean("sure") + made["cost"] - price, 1),
             "bad": round(all_[SHARES_ // 10], 1), "one": round(ones[len(ones) // 2], 1), "best": round(sum(gains[-len(gains) // 5:]) / (sum(gains) or 1), 2), "loses": round(sum(sum(v < price for v in sums[round(x[0] / 5)]["nets"]) / len(sums[round(x[0] / 5)]["nets"]) for x in best) / n, 2), "third": round(mean("third") + made["cost"] - price, 1), "lines": sorted((round(x[0]) for x in best), reverse=True)}
 
 

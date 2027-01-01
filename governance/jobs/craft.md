@@ -23,8 +23,8 @@ crafts and no note is a source (decision 0047).
    - **First the market:** can its start be bought today, and what do finished ones that strong ask? Drop it here if either fails.
    - `python tools/craft_follow.py <id>` goes through every item of the plan and every line a reveal can show. Mend what it finds before anybody reads.
    - A weapon that sells by its damage is worked out by `craft_weapon.py` from the item in hand, and its figures are for the middle start on sale that pays: quote those (`craft_weapon.py <id>`), not the finder's. It doesn't weigh Omen of Whittling (about 3% of a craft) and takes all lines of a lord's omen for that lord's, which is likely, not certain.
-   - Two agents on the craft, two on its page (`craft_page.py --preview <id> --out <file>`), one who only uses it. None sees your reasons. `craft.py review <id> --part craft|page|use` prints
-     what to ask: whether it is worth making and does its job first, slips last. Save each answer with `--reviewer <name> --verdict pass|fail --why "..."`.
+   - Two agents on the craft, two on its page (`craft_page.py --preview <id> --out <file>`), one who only uses it (`craft_desk.py`). None sees your reasons. `craft.py review <id> --part craft|page|use` prints
+     what to ask. Save each answer with `--reviewer <name> --verdict pass|fail --why "..."`.
      A fail needs `--found` for each cause, the one who uses it `--use` for each task. The craft goes first.
    - A bug is fixed with its test. A cause at the source, or one that came back, holds up the next review until `review_causes.py mend` shows it gone. Then read again.
    **Last, the reply itself** (decision 0064): `python tools/last_read.py pack craft "<what it makes>" --asked "<their words>" --message <reply>`, to one fresh agent.
