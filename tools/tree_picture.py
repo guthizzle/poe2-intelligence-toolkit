@@ -8,7 +8,7 @@
 A passive has the colour of the first stage that takes it, and a stage of tools/build_stages.py has the same colour in every picture. Writes <name>.svg, and <name>.png where Playwright's Chromium is
 installed (without it the SVG opens in any browser). `tree_weights.py optimise` and `stages` draw it by themselves beside the file
 they write. A passive that only counts with weapon set 1 or 2 has that number on it, in the last loadout drawn. Counts are points spent: the class's own start isn't
-one, and ascendancy passives are named under the counts instead of drawn. The last loadout drawn also gives the jewels in its sockets and what was picked where a passive offers a choice.
+one, and ascendancy passives are named under the counts instead of drawn. A socket names its jewels in turn. The last loadout drawn also gives what was picked where a passive offers a choice.
 """
 from __future__ import annotations
 
@@ -103,6 +103,16 @@ def named(path: Path, loadout: str) -> tuple[dict[int, str], list[tuple[str, str
     big = [i for i in sorted(taken) if i in nodes and nodes[i].get("ascendancyName") and nodes[i].get("isNotable")]
     chosen = [i for i in sorted(taken & picked.keys()) if i in nodes and not nodes[i].get("ascendancyName")]
     return held, [("", text) for head, ids in (("Ascendancy", big), ("Choices", chosen)) for text in ([f"{head}:"] + ["   " + say(i) for i in ids] if ids else [])]
+
+
+def worn(path: Path, loadouts: list[str]) -> dict[int, str]:
+    """{jewel socket: its jewels in turn over these loadouts}, so a socket never names only the finished version's."""
+    turns: dict[int, list[str]] = {}
+    for loadout in loadouts:
+        for socket, name in named(path, loadout)[0].items():
+            if name not in turns.setdefault(socket, [])[-1:]:
+                turns[socket].append(name)
+    return {socket: ", later ".join(names) for socket, names in turns.items()}
 
 
 def sets_of(path: Path, loadout: str) -> dict[int, int]:
@@ -219,7 +229,7 @@ def main() -> int:
         what = compared(trees(a.was, [stages[0][0]])[0][1], stages[0][1])
     else:
         what = staged(stages)
-    jewels, more = named(a.build, stages[-1][0])
+    jewels, more = worn(a.build, [s[0] for s in stages]), named(a.build, stages[-1][0])[1]
     print(told(save(a.out or a.build.with_suffix(""), what[0], what[1] + more, a.title or (stages[0][0] if a.was else ""), jewels, sets_of(a.build, stages[-1][0]))))
     return 0
 

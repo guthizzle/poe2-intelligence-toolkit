@@ -114,6 +114,23 @@ class Ascendancy(unittest.TestCase):
         self.assertEqual(ib.jewels_in({"Jewel 2009": raw, "Ring 1": raw, "Jewel 7": "Rarity: UNIQUE\nHeart\nRuby\nImplicits: 0\n+1 to Life"}),
                          {2009: "Jewel: Emerald. 15% increased Damage, 10% increased Speed", 7: "Jewel: Heart. +1 to Life"})
 
+    def test_a_socket_says_each_jewel_and_from_when(self):
+        """The finished build's dear jewel stood at the socket from the level it opened, where that stage wears a cheap one."""
+        self.assertEqual(ib.jewel_words([(61, None), (83, "Jewel: Sapphire"), (86, "Jewel: Sapphire"), (91, "Jewel: Prism")]), "Jewel: Sapphire. From level 91: Jewel: Prism")
+        self.assertIsNone(ib.jewel_words([(1, None)]))
+
+    def test_what_is_told_to_wait_comes_later_and_a_wrong_name_is_said(self):
+        nodes = {0: {"stringId": "start"}, 1: {"stringId": "K", "name": "Eldritch Battery", "isKeystone": True}} | {i: {"stringId": f"P{i}", "isNotable": True} for i in range(2, 60)}
+        road = ib.Road.__new__(ib.Road)
+        road.nodes, road.ids, road.free, road.asc, road.wait = nodes, {n["stringId"]: i for i, n in nodes.items()}, [], [], {"eldritch battery": 30}
+        road.final, road.have, road.order = {s: {} for s in road.ids}, {0}, []
+        road.main, road.graph = nodes.keys() - {0}, {0: {1, 2}, 1: {0}, 2: {0, 3}, **{i: {i - 1, i + 1} & nodes.keys() for i in range(3, 60)}}
+        road.reach(set(road.main))
+        self.assertEqual(road.levels(dict.fromkeys(road.ids, 1), {}, ahead=0)["K"], 30)
+        plan = {"inventory_slots": [item("Helm1", "{<b>{Mind of the Council\nDeath Mask}}", 60)], "passives": [{"id": "K"}]}
+        self.assertEqual(ib.told_to_wait({"Mind of the Council": 65, "Eldritch Battery": 30, "Nothing": 9}, [plan], nodes), ["Nothing"])
+        self.assertEqual(ib.needs(plan["inventory_slots"][0]), 65)
+
     def test_points_an_ascendancy_passive_grants_come_with_it(self):
         """A level 97 build with one showed its last passive at level 98."""
         self.assertEqual(ib.level_for(ib.points_at(97) + 1, 0), 98)
@@ -130,6 +147,7 @@ class Ascendancy(unittest.TestCase):
         nodes |= {i: {"stringId": f"P{i}"} for i in range(2, 40)}
         road = ib.Road.__new__(ib.Road)
         road.nodes, road.ids, road.free, road.asc = nodes, {n["stringId"]: i for i, n in nodes.items()}, [], ["gate", "opener"]
+        road.wait = {}
         road.final, road.have, road.order = {s: {} for s in road.ids}, {0}, []
         road.main, road.graph = nodes.keys() - {0, 90, 91}, {0: {1, 2}, 1: {0}, 2: {0, 3}, **{i: {i - 1, i + 1} & nodes.keys() for i in range(3, 40)}}
         road.reach(set(road.main))
