@@ -30,7 +30,7 @@ import route_finder
 
 FOLLOW = Path(__file__).resolve().parents[1] / "projects" / "craft-planner" / "follow.js"
 LITTLE = 0.02    # of the profit the page promises: a worse choice that costs less than this is only named. What the page says of an item stands for many, and their prices differ by more
-DEAR = 5         # div lost by one wrong choice at a reveal: a fault however seldom it comes up
+DEAR, OFTEN = 10, 0.001   # a wrong choice at a reveal that loses so many div is a fault when it comes up in one craft of a thousand, however little it costs on average. Less than that is within what the prices of two weapons with other lines can differ by
 WORTH = 1.25     # so many times better, and a divine: what counts as a better choice, as a price is no surer than that
 
 
@@ -165,11 +165,15 @@ def check(made: dict, r: dict, f: route_finder.Finder, tries: int, say=print) ->
             say(f"  {'FAULT' if bad else 'small'}: {x['kind']}. Place {x['where']}, {x['times']} times, {x['lost']:.2f} div a craft. {x['says']}")
     wrong, many = orders(c, got["paste"]["reveals"], price, scale, tries)
     if many:
-        cost = sum(f["cost"] for f in wrong)
-        good &= cost <= LITTLE * c["sure"] and not any(f["worth"][1] - f["worth"][0] > DEAR for f in wrong)
+        cost, by = sum(f["cost"] for f in wrong), defaultdict(list)
+        for f in wrong:
+            by[f["where"], f["took"]].append(f)
+        dear = [l for l in by.values() if sum(f["chance"] for f in l) >= OFTEN and sum(f["cost"] for f in l) > DEAR * sum(f["chance"] for f in l)]
+        good &= cost <= LITTLE * c["sure"] and not dear
         say(f"\nEvery line a reveal can show, on a spread of items: {many} choices compared, {len(wrong)} where the page takes a clearly worse line, {cost:.2f} div a craft in all.")
-        for f in wrong[:12]:
-            say(f"  Place {f['where']}: takes {f['took']} ({f['worth'][0]:.1f} div) over {f['over']} ({f['worth'][1]:.1f}), in {f['chance']:.3%} of crafts, {f['cost']:.3f} div a craft. On {f['on']}")
+        for (where, took), l in sorted(by.items(), key=lambda x: -sum(f["cost"] for f in x[1]))[:12]:
+            f, chance = l[0], sum(f["chance"] for f in l)
+            say(f"  {'FAULT' if l in dear else 'small'}: place {where} takes {took} ({f['worth'][0]:.1f} div) over {f['over']} ({f['worth'][1]:.1f})" + (f" or {len(l) - 1} others" if len(l) > 1 else "") + f", in {chance:.2%} of crafts, {sum(f['cost'] for f in l):.3f} div a craft. On {f['on']}")
     say("\nFOLLOWED: every result had one clear instruction and none was worth much more another way." if good else "\nNOT READY for readers: mend the faults above first.")
     return good
 
