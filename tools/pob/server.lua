@@ -205,6 +205,18 @@ local function shards_due(actor, skill)
 	end
 	return shards / each
 end
+-- Explosive Spear: "Limit 3 lodged Spears" at level 20, each going off when its detonation time is over (gem/explosive-spear), and one thrown past
+-- the limit takes the oldest away (keyword/limit). PoB has every throw explode. Its own cap for Earthquake's ground does the rest here. Something
+-- that detonates them sooner isn't counted; the Frenzy-Charged explosion is immediate and has no cap.
+local function lodged(skill)
+	local effect, list, set = skill.activeEffect.grantedEffect, skill.skillModList, skill.activeEffect.statSet
+	set = set and set.statSet
+	if effect.id ~= "ExplosiveSpearPlayer" or not (list and set) or set.label ~= "Explosion" or skill.skillData.hitRateLimitedByDetonation then return end
+	local got = calcLib.buildSkillInstanceStats(skill.activeEffect, effect, effect.statSets[1])
+	skill.skillData.hitRateLimitedByDetonation = true
+	list:NewMod("ActiveEarthquakeLimit", "BASE", got["base_number_of_remote_spear_mines_allowed"] or 1, "Lodged Spears")
+	if list:Sum("BASE", skill.skillCfg, "DetonationTime") == 0 then list:NewMod("DetonationTime", "BASE", (got["base_skill_detonation_time"] or 2500) / 1000, "Explosive Spear") end
+end
 -- Thunderous Impact goes off once for every landing of a skill that leaps (unique/thunderstep). PoB hits with it once in its own cast time.
 local function once_a_landing(calcs)
 	for i = 1, 60 do
@@ -234,6 +246,7 @@ corrected["Modules/Calcs"] = function(calcs)
 	local inner = calcs.offence
 	local offence = function(env, actor, activeSkill)
 		least_use_time(actor, activeSkill)
+		lodged(activeSkill)
 		local apart, bolts = rain_hits(actor, activeSkill), shards_due(actor, activeSkill)
 		local done = inner(env, actor, activeSkill)
 		local o = actor.output

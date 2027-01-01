@@ -488,6 +488,17 @@ class Corrected(unittest.TestCase):
         wide, _ = self.one_shot("Rain of Arrows", "Crude Bow", "Concentrated Area")
         self.assertGreater(wide["hits_ps"], row["hits_ps"])                 # the same arrows on less ground
 
+    def test_explosive_spears_go_off_no_faster_than_their_limit_allows(self):
+        """A draft read 3.6 explosions a second where 3 lodged Spears of 2.5 s each allow 1.2 (1 January 2027)."""
+        held, _ = self.one_shot("Explosive Spear", "Hardwood Spear", part="Explosion")
+        self.assertGreater(held["limit"], 0)
+        self.assertAlmostEqual(held["detonation"], 2.5)
+        self.assertAlmostEqual(held["hits_ps"], held["limit"] / 2.5, places=3)
+        short, _ = self.one_shot("Explosive Spear", "Hardwood Spear", "Short Fuse II", part="Explosion")
+        self.assertGreater(short["hits_ps"], held["hits_ps"])
+        now, _ = self.one_shot("Explosive Spear", "Hardwood Spear", part="Frenzy-Charged")
+        self.assertGreater(now["hits_ps"], held["hits_ps"])
+
     def test_sixteen_shards_lie_at_once_and_must_arm(self):
         """PoB counted a shard for every bolt it could fire, and a rearmed one for nothing."""
         plain, _ = self.one_shot("Ice Shards", "Makeshift Crossbow", part="Shard")
