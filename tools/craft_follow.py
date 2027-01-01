@@ -218,12 +218,12 @@ def whole(made: dict, f: route_finder.Finder, say) -> bool:
         say(f"  FAULT: {x['kind']}. {x['times']} times, {x['often']:.2%} of crafts. {x['says']}")
     sold = [x for x in got["items"] if not x["act"]]
     less = lambda i: [i | {"lines": i["lines"][:k] + i["lines"][k + 1:]} for k, x in enumerate(i["lines"]) if not x["locked"]]  # noqa: E731
-    price.learn([y for x in sold for y in (x["item"], *less(x["item"]))] + [e for x in got["reveals"] for e, goes in zip(x["ends"], x["acts"]) if not goes])
+    price.learn([y for x in sold for i in x["like"] for y in (i, *less(i))] + [e for x in got["reveals"] for e, goes in zip(x["ends"], x["acts"]) if not goes])
     off = []
     for x in sold:
-        brings = (price(x["item"]) or 0.0) * share
-        if x["asks"] > brings:   # no line makes an item cheaper, though a few listings can say so
-            brings = min(x["asks"], max(brings, *(share * (price(y) or 0.0) for y in less(x["item"])), 0.0))
+        def worth(i: dict) -> float:   # no line makes an item cheaper, though a few listings can say so
+            return share * max((price(i) or 0.0), *(price(y) or 0.0 for y in less(i)), 0.0) if x["asks"] > share * (price(i) or 0.0) else share * (price(i) or 0.0)  # noqa: B023
+        brings = statistics.fmean(min(worth(i), 2 * x["asks"]) for i in x["like"])   # items alike but for their rolls share one price: it has to be right for them together
         if max(brings, x["asks"]) > WORTH * 1.2 * min(brings, x["asks"]) + 1:
             off.append((x["often"] * (x["asks"] - brings), x, brings))
     lost = sum(max(d, 0.0) for d, _, _ in off)
@@ -231,7 +231,7 @@ def whole(made: dict, f: route_finder.Finder, say) -> bool:
     for d, x, brings in sorted(off, key=lambda o: -abs(o[0]))[:8]:
         dear = d > max(ROLLS * c["sure"], SMALL) or x["often"] >= OFTEN and abs(x["asks"] - brings) > DEAR
         good &= not dear
-        say(f"  {'FAULT' if dear else 'small'}: the page says {x['asks']:.1f} div and this one brings {brings:.1f}, {x['often']:.1%} of crafts: {words(x['item'])}")
+        say(f"  {'FAULT' if dear else 'small'}: the page says {x['asks']:.1f} div and such items bring {brings:.1f} on average, {x['often']:.1%} of crafts: {words(x['item'])}")
     good &= lost <= 2 * max(ROLLS * c["sure"], SMALL)
     many, worse = 0, []
     for x in got["reveals"]:

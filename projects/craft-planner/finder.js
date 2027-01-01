@@ -8,7 +8,7 @@ const fs = require("fs"), path = require("path"), S = require("./sim.js");
 const dice = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const SIDES = ["prefix", "suffix"], chance = dice(11);
 let P, base, cost, all, marks, finish, ilvl, runes, guide;
-const about = { classes: {}, goals: [], wanted: new Set(), blocked: new Map() }, { changes, used, holes, classOf, finished, totals, reached, shuts, keyOf, looks, signOf } = require("./app/keys.js")(S, about);
+const about = { classes: {}, goals: [], wanted: new Set(), blocked: new Map() }, { changes, used, holes, classOf, finished, totals, reached, shuts, keyOf, looks, signOf, rolls } = require("./app/keys.js")(S, about);
 
 // Every use worth trying here, one for each class of line where a choice of line matters.
 function actions(item) { const out = [], r = item.rarity, hidden = item.mods.some(m => m.hidden), push = (use, omens = [], marks) => { const names = [use, ...omens].filter(n => n !== "Reveal"); if (names.some(n => cost[n] == null)) return; const act = { use, omens, ...(marks ? { marks } : {}) }; if (!S.why(P, item, act)) out.push({ act, cost: names.reduce((t, n) => t + cost[n], 0) + cost[use] * ((marks?.length || 1) - 1) }); };
@@ -239,7 +239,7 @@ function table({ start, plan: n_, most = 6000 }) { take(n_); const k0 = keyOf(bu
   const row = k => { const c = choice.get(k) ?? -1, shut = c < 0 || places.get(k).moves[c].act.use === "Reveal"; out.push([k, +(v.get(k) ?? worth.get(k) ?? base0(k)).toFixed(4), +base0(k).toFixed(4), shut ? -1 : doing(k, c)]); return c; };
   while (todo.length) { const k = todo.shift(), c = row(k), m = c < 0 ? null : places.get(k).moves[c]; if (m) for (const x of m.sets ? m.sets.flat() : m.to.map(t => t[0])) add(x); }
   const planned = out.length; for (const [k] of [...places].filter(([k]) => !seen.has(k) && sells_[k] != null).sort((a, b) => b[1].reach - a[1].reach).slice(0, Math.max(0, most - planned))) row(k);
-  const shows = out.slice(0, planned).filter(([k, , , a]) => places.get(k).item && !places.get(k).item.mods.some(m => m.hidden)).map(([k]) => [k, [places.get(k).item, ...(places.get(k).more || [])].slice(0, 4).map(i => show(k, i))]);   // items that really stand at these places, for their prices
+  const own = new Set(build(start).mods.map(m => m.text)), shows = out.slice(0, planned).filter(([k, , , a]) => places.get(k).item && !places.get(k).item.mods.some(m => m.hidden)).map(([k]) => [k, [places.get(k).item, ...(places.get(k).more || [])].slice(0, 2).flatMap(i => rolls(i, own)).map(i => show(k, i))]);   // items that really stand at these places, for their prices
   return { start: k0, planned, shows, states: out, acts: [...acts.values()], classes: about.classes, runes, finish: finish?.name }; }
 /* Every line the game can show at these reveals (S.offerable: what the base rolls on that side at this level, and the bone's own, less what the item has or shuts out), each put on `each`
    items really met there in the test, from the weakest to the strongest. on: what going on from there brings, where the plan does. none: a line that counts for nothing. */
@@ -256,7 +256,7 @@ function worthwhile() { const by = {}, out = [], rolls = new Set(P.mods.filter(m
     const how = S.kindOf(e, P).replaces, k = how + [...new Set(l.map(m => m.side))].join(), groups = l.flatMap(m => m.groups).filter(g => rolls.has(g)); (by[k] ||= []).push({ e, how, groups }); }
   // The same essence a size bigger for next to nothing more: its line is higher, though too little to be told apart.
   const root = e => e.replace(/^(Lesser|Greater|Perfect) /, ""), top = e => Math.max(...P.essences[e].map(i => P.mods[i].level || 0)); for (const e of [...out]) if (out.some(o => o !== e && root(o) === root(e) && S.kindOf(o, P).replaces === S.kindOf(e, P).replaces && top(o) > top(e) && cost[o] <= cost[e] + 5 * LITTLE)) out.splice(out.indexOf(e), 1);
-  for (const l of Object.values(by)) { const free = l.find(x => !x.groups.length), pick = free && cost[free.e] <= cost[l[0].e] + LITTLE ? free : l[0]; out.push(pick.e); if (pick.how) for (const g of pick.groups) about.blocked.set(g, blocked.size); } return out; }
+  for (const l of Object.values(by)) { const free = l.find(x => !x.groups.length), pick = free && cost[free.e] <= cost[l[0].e] + LITTLE ? free : l[0]; out.push(pick.e); if (pick.how) for (const g of pick.groups) about.blocked.set(g, about.blocked.size); } return out; }
 
 const marked = (item, act) => act.marks ? act.marks.map(i => item.mods[i].text).join("” and “") : null;
 /* What could be done at an item's place, best first: [use, omens, line it marks, cost, what it comes to on average after that cost]. */

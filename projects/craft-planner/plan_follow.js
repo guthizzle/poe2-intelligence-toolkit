@@ -23,7 +23,7 @@ const places = new Map(), order = []; { const start = E.start(); places.set(E.K.
   let now = new Map([[E.K.keyOf(start), 1]]); for (let n = 0; n < 400 && now.size; n++) { const then = new Map(); for (const [k, m] of now) for (const [t, q] of places.get(k).to || []) { const x = m * q; if (x > 1e-9) { places.get(t).often += x; then.set(t, (then.get(t) || 0) + x); } } now = then; } }
 
 (async () => { await new Promise(setImmediate);   // the page has its store
-const items = [], reveals = [], words = [...places.values()].filter((_, i) => i % part[1] === part[0]); let checked = 0;
+const own = new Set(E.start().mods.map(m => m.text)), items = [], reveals = [], words = [...places.values()].filter((_, i) => i % part[1] === part[0]); let checked = 0;
 const price = t => +(t.match(/([\d.,]+) div/)?.[1].replace(/,/g, "") ?? NaN), close = (a, b) => Math.abs(a - b) <= .051 * Math.max(Math.abs(b), 1);
 for (const { it, often } of words) { const text = F.copied(it), key = E.K.keyOf(it), a = E.step(it), known = E.at(it), x = E.parse(text, null); checked++;
   // A hidden line says nothing of its bone or omen: only the step before tells, so it is pasted right after that step.
@@ -48,6 +48,6 @@ for (const { it, often } of words) { const text = F.copied(it), key = E.K.keyOf(
       for (const x of lines) for (const y of lines) if (x.i >= 0 && y.i >= 0 && x.i < y.i && y.v > x.v * 1.15 + .5) fault("the list takes a worse line of a reveal", `${x.own} (${x.v.toFixed(1)} div) over ${y.own} (${y.v.toFixed(1)}), on ${all(it)}`, often * x.q);
       if (echo) { const mark = page.el.innerHTML.indexOf("data-again"), low = lines.filter(x => x.v < once - .5).some(x => page.el.innerHTML.indexOf(`data-row="${x.i}"`) < mark); if (mark >= 0 && low) fault("the second look is asked for in the wrong place", all(it), often); }
       reveals.push({ item: plain(it), often, lines: lines.map(x => x.own), rows: lines.map(x => x.i), worth: lines.map(x => x.v), chance: lines.map(x => x.q), acts: l.map(x => !!E.step(x.it)), ends: l.map(x => plain(x.it)) }); } }
-  items.push({ item: plain(it), asks: E.sells(it), act: a ? a.use : null, worth: E.value(it), often }); }
+  items.push({ item: plain(it), like: E.K.rolls(it, own).map(plain), asks: E.sells(it), act: a ? a.use : null, worth: E.value(it), often }); }
 process.stdout.write(JSON.stringify({ items, reveals, faults: [...faults.values()], counts: { items: checked, all: places.size, lines: reveals.reduce((t, r) => t + r.lines.length, 0) } }));
 })();

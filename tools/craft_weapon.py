@@ -158,11 +158,8 @@ def counted(base: str, pool: str, lines: str) -> tuple[list[list[float]], str]:
 
 
 def can(r: dict) -> bool:
-    """Whether a craft is one of these: a weapon that sells by its damage, from a start with one damage line at least. Rare steps of another kind (an annulment at one place in sixty) don't matter: every step is chosen anew."""
-    known = {n for n, _, _ in STEPS} | {"Reveal"}
-    first = r["places"][0]
-    later = [p for p in r["places"][1:] if p.get("use")]
-    return bool(any(p.get("dps") for p in r["places"]) and (r["start_rarity"] == "rare" or "Essence" in (first["use"] or "")) and sum(p["met"] for p in later if p["n"] != first["n"] and p["use"] not in known) < 0.1)
+    """Whether a craft is one of these: a weapon that sells by its damage, from a rare start or one an essence makes rare. Every step is chosen anew, so steps of the finder's that aren't weighed here don't matter."""
+    return any(p.get("dps") for p in r["places"]) and (r["start_rarity"] == "rare" or "Essence" in (r["places"][0]["use"] or ""))
 
 
 def work_out(made: dict, r: dict, tries: int = 4000, **more) -> dict:

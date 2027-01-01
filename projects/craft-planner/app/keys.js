@@ -20,5 +20,7 @@ const keyOf = item => { const low = item.rarity === "rare" ? S.lowest(item)[0] :
   return item.rarity[0] + band(item) + (item.unstable ? "u" : "") + "s".repeat(holes(item) - S.sockets(item.kind)) + used(item).map(n => n.slice(0, 2)).join("") + "|" + SIDES.map(s => S.on(item, s).map(m => (m === low && classOf(m) !== "x" ? "_" : "") + classOf(m) + shuts(m) + (m.locked ? "!" : "") + (m.made === "abyss" && !m.hidden ? "~" : m.made === "craft" ? "+" + (classOf(m) === "x" ? m.id : "") : "")).sort().join(",")).join("|") + reached(item); };
 const signOf = m => m.side + classOf(m) + shuts(m);   // which line of an item a step goes on
 const looks = k => k.replace(/_/g, "").split("|").map((x, i) => i ? x.split(",").sort().join() : x).join("|");   // the key without the mark of the lowest line, which nobody sees at a glance
-return { changes, used, holes, classOf, band, finished, totals, reached, shuts, keyOf, looks, signOf }; };
+// The same item at four rolls of each line that isn't in `keep`, from low to high: a place stands for all of them, so its price is for them together.
+const rolls = (item, keep = new Set()) => [.12, .37, .63, .88].map(q => ({ ...item, mods: item.mods.map(m => m.range && !m.hidden && !keep.has(m.text) ? { ...m, text: S.rolled(m.range, () => q) } : m) }));
+return { rolls, changes, used, holes, classOf, band, finished, totals, reached, shuts, keyOf, looks, signOf }; };
 if (typeof module !== "undefined") module.exports = Keys;
