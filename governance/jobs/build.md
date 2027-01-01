@@ -19,7 +19,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `owned.py list` | **Gear they own: free** | Sync: P-gear-page |
 | `characters.py list` | **Their character** | |
 | `upgrades.py <build.xml>` | Next upgrades; `--budget 20`; `--target`: a build; `--corruptions Belt` | No keystones, radius jewels |
-| `packages.py rank <build.xml>`; `list "surrounded"`; `tried` | **Uniques and passives that pay only together**: a state, what brings it about, what it switches on. `search` tries the best two (`--packages N`) | Runes, rare modifiers, skills as enablers |
+| `packages.py rank <build.xml>`; `list "surrounded"`; `tried` | **Uniques, passives, modifiers, runes and skills that pay only together**: a state, what brings it about, what it switches on. `search` tries the best two (`--packages N`) | Corruptions, warcries. A skill it adds is one more button: say so |
 | `spirit_setups.py <build.xml> --want "<aura>"` | What the Spirit fits, paid how | PoB only |
 | `try_out.py <build.xml> "gem: A > B" ...` | Ideas side by side; `--apply` keeps one | Whether supports work |
 | `fair_compare.py "<a.xml>::<loadout>" "<b.xml>::<loadout>"` | **Which class or build is better**; refuses an unfair pair | Clear, travel |

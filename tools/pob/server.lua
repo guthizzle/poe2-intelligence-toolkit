@@ -1136,6 +1136,24 @@ local function rebuild_with(main)
 	return true
 end
 
+-- Every group in the place it had: the loadout after a swap must be the one before it, down to the numbers of its groups.
+local function places()
+	local had = {}
+	for i, group in ipairs(build.skillsTab.socketGroupList) do had[i] = { group = group, name = skill_in(group), slot = group.slot } end
+	return function()
+		local list, main = build.skillsTab.socketGroupList, build.skillsTab.socketGroupList[build.mainSocketGroup]
+		for i, was in ipairs(had) do
+			local at
+			for j = i, #list do
+				if list[j] == was.group then at = j break end
+				if not at and skill_in(list[j]) == was.name and list[j].slot == was.slot then at = j end
+			end
+			if at and at ~= i then table.insert(list, i, table.remove(list, at)) end
+		end
+		for i, group in ipairs(list) do if group == main then build.mainSocketGroup = i end end
+	end
+end
+
 -- PoB's own item tooltip, as lines ("" is a separator). Colour codes are kept: ^xRRGGBB or ^N.
 local function item_lines(item, slot)
 	local lines, done = {}, false
@@ -2316,7 +2334,7 @@ for line in io.lines() do
 		elseif c.cmd == "loadouts" then
 			out({ ok = true, names = loadouts() })
 		elseif c.cmd == "swap" then
-			local main = main_now()
+			local main, back = main_now(), places()
 			local revert, rebuild = change(c)
 			local okc, r = pcall(function()
 				if rebuild then
@@ -2327,7 +2345,7 @@ for line in io.lines() do
 				return metrics(calc(override), override)
 			end)
 			revert()
-			if rebuild then rebuild_with(main) rebase() end
+			if rebuild then rebuild_with(main) back() rebase() end
 			if not okc then error(r, 0) end
 			out({ ok = true, m = r, rebuilt = rebuild })
 		elseif c.cmd == "apply" then

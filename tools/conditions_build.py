@@ -63,7 +63,7 @@ def brings(line: str, who: str, root: str) -> str | None:
         return "turns" if who == "player" else None
     if re.search(rf"fewer enemies to be {root}|\b{root} area of effect", x):
         return "eases"
-    if re.search(rf"\b(cannot|can't|not|doesn't) (otherwise |cause |be |inflict |{root})|consum|\bless\b|\b(hits|enem\w*|targets?) (that|who) (are |have |is )?(on )?{root}|^your {root}|^{root}\w* hits\b|double the number|aggravates|more magnitude|as though dealing more|base chance to|\bcan only\b|which are {root}|on targets {root}|{root}\w* target enemies|{root}\w* deals?\b|{root}e? towards|more chance to|more \w+ duration|do not expire|inflict {root}\w* on enem\w* .*instead", x):
+    if re.search(rf"explodes? an? |\b(cannot|can't|not|doesn't) (otherwise |cause |be |inflict |{root})|consum|\bless\b|\b(hits|enem\w*|targets?) (that|who) (are |have |is )?(on )?{root}|^your {root}|^{root}\w* hits\b|double the number|aggravates|more magnitude|as though dealing more|base chance to|\bcan only\b|which are {root}|on targets {root}|{root}\w* target enemies|{root}\w* deals?\b|{root}e? towards|more chance to|more \w+ duration|do not expire|inflict {root}\w* on enem\w* .*instead", x):
         return None
     on_you = rf"\b{root}\w*[^.]*\b(reflected (back )?to you|also applied to you)|\binflicts? {root}\w* on (you|yourself)|{verb} (you|yourself)\b(?! (inflict|cause|have|create|deal))"
     waits = rf"\b(when|if|while|whenever|on(?! {root})|per|each|against|chance on)\b[^.]*\b{root}"
@@ -136,7 +136,7 @@ def sort(found: list[dict], read: dict[str, dict | None], options: list[dict], g
         who, _, name = s.partition(":")
         x |= {"id": ("enemy-" if who == "enemy" else "") + words(name).replace(" ", "-"), "name": words(name).capitalize(), "who": who, "root": stem(name), "enablers": {}, "payoffs": {}}
         said = words(name)
-        term = next((t for t in (said, said.removesuffix("ed"), said.removesuffix("ned"), said.removesuffix("d"), said.removesuffix("ing")) if t in keywords), None)
+        term = next((t for t in (f"{said} skills", said, said.removesuffix("ed"), said.removesuffix("ned"), said.removesuffix("d"), said.removesuffix("ing")) if t in keywords), None)
         x["keyword"] = keywords[term] if term else None
         x["rule"] = None if term else x["rule"] or None      # the glossary's words stand in `keyword`
 
@@ -194,6 +194,9 @@ def rows() -> list[dict]:
     # what a gem says about a state in words PoB's stats don't show
     for i, text in con.execute("select distinct gem_id, text from gem_line order by gem_id, n"):
         found.append({"of": "gem_id", "key": i, "line": text})
+    # the family says it, no line does: Path of Building counts the enemy as Cursed or Marked once such a skill is there
+    for i, tag in con.execute("select g.id, l.label from gem g join gem_label l on l.gem_id = g.id and l.kind = 'tag' where l.label in ('Curse', 'Mark') and g.kind != 'support' and g.obtainable != 'no' order by 1"):
+        found.append({"of": "gem_id", "key": i, "line": f"{tag}s enemies"})
     keywords = {t.lower(): i for i, t in con.execute("select id, term from keyword order by id desc")}
     return sort(found, read, told["options"], gems, keywords)
 

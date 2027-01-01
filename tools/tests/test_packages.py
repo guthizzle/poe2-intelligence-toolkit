@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -80,6 +81,51 @@ class Shares(unittest.TestCase):
         self.assertEqual(con.execute("select source from condition_uptime where source like 'keyword/%' and source not in (select id from keyword)").fetchall(), [])
 
 
+class Worked(unittest.TestCase):
+    """A share that can be worked out isn't left at half."""
+    rule = "Blinded enemies have less Accuracy. Lasts 4 seconds."
+
+    def test_a_chance_on_hit(self):
+        by = lambda line, *tags, hits=1.0, crit=50.0: packages.by_hits(line, self.rule, set(tags) or {"Attack"}, hits, crit)      # noqa: E731
+        self.assertAlmostEqual(by("(10-30)% chance to Blind Enemies on Hit with Attacks")[0], 1 - 0.8 ** 4)
+        self.assertGreater(by("10% chance to Blind Enemies on hit", hits=8)[0], 0.9)
+        self.assertAlmostEqual(by("20% chance to gain Onslaught for 4 seconds when you deal a Critical Hit")[0], 1 - 0.9 ** 4)
+        for line, tags in (("10% chance to Blind Enemies on Hit with Attacks", ("Spell",)), ("20% chance to Blind on Hit while on Full Life", ("Attack",)), ("Blinds nearby Enemies", ("Attack",))):
+            with self.subTest(line=line):
+                self.assertIsNone(by(line, *tags))
+        self.assertIsNone(packages.by_hits("10% chance to Blind Enemies on hit", "no time is given", {"Attack"}, 1, 50))
+
+    def test_how_long_a_state_lasts(self):
+        self.assertEqual(packages.lasts(self.rule), 4)
+        self.assertEqual(packages.lasts("Lasts 4 seconds on players, 8 seconds on non-players"), 8)
+        self.assertIsNone(packages.lasts("while three enemies are near"))
+
+
+class Rares(unittest.TestCase):
+    def package(self, **more) -> packages.Package:
+        with mock.patch.object(packages, "uptimes", dict):
+            return packages.Package(SURROUNDED, rows("x", thing="Mod7"), **more)
+
+    def test_a_changed_rare_keeps_only_what_it_was_changed_for(self):
+        p = self.package(items=[{"slot": "Gloves", "raw": "g"}, {"slot": "Belt", "raw": "b"}], slot="Gloves", kept=("modifier: Gloves = 15% chance to Blind",))
+        self.assertEqual(p.keeps, ["modifier: Gloves = 15% chance to Blind", "item: Belt"])
+
+    def test_a_skill_cast_beside_costs_its_time_and_goes_with_its_state(self):
+        p = self.package(skill="Despair")
+        p.time = 0.1
+        self.assertAlmostEqual(p.at("boss", {"dps": 100, "ehp": 1, "move": 1})["dps"], 90)
+        plan = packages.with_skill({"loadouts": [{"skills": [{"gems": ["Spark"]}], "items": {}, "config": {}}]}, "Despair")
+        self.assertEqual([g["gems"] for g in plan["loadouts"][0]["skills"]], [["Spark"], ["Despair"]])
+        self.assertEqual([g["gems"] for g in packages.lapsed(plan, p)["loadouts"][0]["skills"]], [["Spark"]])
+
+    def test_a_new_skill_leaves_every_group_its_number(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "x.xml"
+            f.write_text('<PathOfBuilding2><Skills><SkillSet id="1" title="A"><Skill><Gem nameSpec="Spark"/></Skill></SkillSet></Skills></PathOfBuilding2>', encoding="utf-8")
+            packages.socket_skill(f, "A", "Despair")
+            self.assertEqual([g.get("nameSpec") for g in packages.build_xml.parse(f).getroot().iter("Gem")], ["Spark", "Despair"])
+
+
 class Packages(unittest.TestCase):
     raw = "Rarity: UNIQUE\nConstricting Command\nViper Cap\n{range:0.5}+(80-120) to maximum Life\n{variant:2}{range:0.5}Require (2-4) fewer enemies to be Surrounded"
     line = "Require (2—4) fewer enemies to be Surrounded"
@@ -124,6 +170,8 @@ class Packages(unittest.TestCase):
         near, far, idle, guess, unpaid = one(), one(hope=-0.5), one(adds=0.0), one(), one(on={"spirit_unreserved": -160})
         guess.shares = {"boss": (0.5, None)}
         self.assertEqual(r.worth_trying([far, near, idle, guess, unpaid]), [near])
+        worse, curse = one(skill="Despair", hope=0.1), one(skill="Enfeeble", hope=0.2)      # two skills for one state would take both searches
+        self.assertEqual(r.worth_trying([worse, near, curse]), [curse, near])
 
     def test_what_was_tried_can_be_read_again(self):
         saved, said, p = [], io.StringIO(), self.package()

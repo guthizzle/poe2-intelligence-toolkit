@@ -26,5 +26,6 @@ Path of Building counts nothing for a line whose state is off, and the searches 
 ## Consequences
 
 - A search takes some minutes longer. `--packages 0` leaves this out and `--quick` never does it.
-- Modifiers, runes and skills that bring a state about are listed but not tried yet.
+- Modifiers and runes on a worn rare and skills cast beside the main one are tried too. A skill costs the time of its casts and is one more button, so the result names it.
+  Corruptions (a gamble) and warcries are only listed.
 - Most shares are estimates. One that decides between two builds has to be looked at in the game first.

@@ -558,20 +558,20 @@ class Work:
                 try:
                     getattr(self, step)(share)
                 except CantBuild as e:
-                    told.append(f"{p.name}: {str(e).splitlines()[0]}")
+                    told.append(f"{packages.said(p)}: {str(e).splitlines()[0]}")
                     break
                 m = self.whole_fight(self.plan, p)
                 if m and self.over() <= 0 and (top is None or self.score(m) > top[0]):
                     top = self.score(m), m, self.plan
             if not top:
-                told.append(f"{p.name}: no build that works came of it")
+                told.append(f"{packages.said(p)}: no build that works came of it")
             else:
                 lacks = gear_search.lacks(top[1], self.need)
                 won = top[0] > score
                 why = f"score {top[0] - score:+.3f} against the best so far, its state at {p.shares['boss'][0]:.0%} of the fight" + (f"; still short of {', '.join(lacks)}" if lacks else "")
                 if build:
                     packages.save(build, self.title, "boss", p, without[1], top[1], won, why)
-                told.append(f"{p.name} ({packages.called(p.state)}) {'WON' if won else 'lost'}: {top[1]['dps'] / without[1]['dps'] - 1:+.0%} damage, {top[1]['ehp'] / without[1]['ehp'] - 1:+.0%} effective life; {why}")
+                told.append(f"{packages.said(p)} ({packages.called(p.state)}) {'WON' if won else 'lost'}: {top[1]['dps'] / without[1]['dps'] - 1:+.0%} damage, {top[1]['ehp'] / without[1]['ehp'] - 1:+.0%} effective life; {why}")
                 if won:
                     best, score = (top[2], top[1], self.aims, p), top[0]
             self.plan, self.now, self.aims = without
@@ -580,8 +580,8 @@ class Work:
             self.plan, self.now, self.aims, p = best
             self.need["aims"], self.best = self.aims, best[:2]
             self.package = p
-        self.tried = [*told, *(f"{p.name} ({packages.called(p.state)}) not followed: {p.gain['boss']:+.0%} damage and {p.life:+.0%} effective life on the gear before" for p in found if p.deep and p.adds > packages.FELT and p not in [t[0] for t in tries])]
-        return f"{len(found)} enablers looked at, {len(tries)} given gear and tree of their own, " + (f"{best[3].name} stays" if best else "none stays")
+        self.tried = [*told, *(f"{packages.said(p)} ({packages.called(p.state)}) not followed: {p.gain['boss']:+.0%} damage and {p.life:+.0%} effective life on the gear before" for p in found if p.deep and p.adds > packages.FELT and p not in [t[0] for t in tries])]
+        return f"{len(found)} enablers looked at, {len(tries)} given gear and tree of their own, " + (f"{packages.said(best[3])} stays" if best else "none stays")
 
     def optimise(self, *more, minutes: float) -> str:
         x, nodes = self.plan["loadouts"][0], make_build.tree_data()["nodes"]

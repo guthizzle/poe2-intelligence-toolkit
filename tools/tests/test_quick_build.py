@@ -278,7 +278,7 @@ class Whole(unittest.TestCase):
         """Each gets gear and tree of its own on a copy: a loser leaves the build as it was, a winner is what the search ends with."""
         with tempfile.TemporaryDirectory() as tmp:
             for gives, stays in ((0.8, False), (1.3, True)):
-                p = mock.Mock(state={"id": "s", "name": "Surrounded", "who": "player"}, slots=set(), gems=[], back=[], keeps=["item: Helmet"], shares={"boss": (0.9, None)}, deep=True, adds=0.1)
+                p = mock.Mock(state={"id": "s", "name": "Surrounded", "who": "player"}, slots=set(), gems=[], back=[], keeps=["item: Helmet"], shares={"boss": (0.9, None)}, deep=True, adds=0.1, skill="", rows=[])
                 p.name = "Hat"
                 rank = mock.MagicMock()
                 rank.__enter__.return_value = mock.Mock(run=lambda: [p], worth_trying=lambda found: found, put_on=lambda plan, p: {**plan, "hat": True})

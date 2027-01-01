@@ -15,7 +15,11 @@ leaves out every line whose state is switched off. `rank` puts both on together:
 3. The build without it gets the same number of tree changes. The gain shown is over that build, so a tree that could be better anyway wins nothing here.
 
 Then the uniques that wait for the same state are tried beside it. What it costs in resistances, attributes, Spirit, mana or life back is named, not mended:
-other gear has to give it. It measures the uniques and passives; what gems, modifiers and runes do to a state stands in `list`.
+other gear has to give it.
+
+An enabler can be a unique, a passive, a support, a skill cast beside the main one for its state alone (a curse, a mark, a quick spell: the casts take their time from the damage),
+a modifier or base on a rare you wear (in place of the modifier missed least) or a rune. Where no row settles the share, it is worked out from a chance on hit and the glossary's
+duration, or from how often the skill is cast again. Left out: corruptions, skills that need a corpse, combo or other weapon, and warcries.
 The rest of the gear and tree isn't made again around it, so a package that loses by little can still win a whole search: `quick_build.py search` tries the best one
 that way by itself, keeps it only when the build then scores better, and saves how it went (`tried`).
 Payoffs marked "by its words" are lines Path of Building can't read, so the gain leaves them out.
@@ -32,6 +36,7 @@ import tempfile
 import threading
 import time
 import uuid
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
@@ -39,6 +44,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_check  # noqa: E402
+import build_xml  # noqa: E402
 import db  # noqa: E402
 import fight_rows  # noqa: E402
 import gear_search  # noqa: E402
@@ -54,7 +60,7 @@ import tree_path  # noqa: E402
 import tree_search  # noqa: E402
 import upgrades  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
-from uptimes import plain, without  # noqa: E402
+from uptimes import cast_share, plain, without  # noqa: E402
 
 THING = {"unique_id": "unique", "node": "passive", "gem_id": "gem", "modifier_id": "modifier", "item": "rune or other"}
 SCENES = ("boss", "pack")
@@ -70,6 +76,11 @@ MOSTLY = 0.4        # of the fight the state has to hold for a search to count o
 MENDED = 0.6        # of the effective life lost with a resistance: what other gear is thought to win back, so that a near miss gets its search
 MENDS = 0.2         # of the score: how far behind a package may be before its gear is made again
 SPIRIT = 50         # how much missing Spirit other gear is thought to give back; an amulet rolls about as much
+SKILLS = 9          # skill gems a character can use at once (unverified: from memory, no library page says it)
+HIT = re.compile(r"(?:(\d+(?:\.\d+)?)% (?:global )?chance to|\balways|^crushes|^blind)\b.*\bon hit\b", re.I)
+ON_CRIT = re.compile(r"(\d+(?:\.\d+)?)% chance to gain .*when you deal a critical hit", re.I)
+AT_TIMES = re.compile(r"full life|ambush|boosted|companion|minion|totem|block|warcr|chilled|drenched|primed|\b(if|while|when|instead)\b", re.I)      # a hit alone isn't enough
+NOT_ALONE = re.compile(r"corpse|shapeshift|consum|glory|combo|\bfrozen\b.*target", re.I)      # a skill that needs something else first
 LOSES = 0.6         # an enabler that costs more than this share of the damage by itself, state on, isn't looked at further
 
 
@@ -123,7 +134,8 @@ def share(state: str, enablers: list[str], scene: str, near: float = 1.0) -> tup
 class Package:
     """A state with what brings it about on this build: a unique, a passive, a support, or nothing more than what the build has."""
 
-    def __init__(self, state: dict, rows: list[dict], items: list[dict] = (), take: tuple = (), slot: str = "", gems: list[dict] = (), where: str = "", near: float = 1.0):
+    def __init__(self, state: dict, rows: list[dict], items: list[dict] = (), take: tuple = (), slot: str = "", gems: list[dict] = (), where: str = "", near: float = 1.0, skill: str = "", kept: tuple = ()):
+        self.skill, self.kept, self.time = skill, tuple(kept), 0.0       # a skill cast beside the main one and its share of your time; the words that keep a changed rare as it has to be
         self.state, self.rows, self.items, self.take, self.slot, self.gems, self.where = state, rows, list(items), tuple(take), slot, list(gems), where
         self.name = rows[0]["thing"] if rows else ""
         self.shares = {scene: share(state["id"], [r["id"] for r in rows], scene, near) for scene in SCENES}
@@ -149,16 +161,38 @@ class Package:
     def keeps(self) -> list[str]:
         """What a search has to leave alone so that the package stays one, in the words of tools/aims.py."""
         names = [self.name] * bool(self.take) + [n for n, _ in self.steps if n in self.pays]
-        return [*(f"item: {s}" for s in sorted(self.slots)), *(f"passive: {n}" for n in dict.fromkeys(names)), *(f"support: {g['name']}" for g in self.gems)]
+        return [*self.kept, *(f"item: {s}" for s in sorted(self.slots - ({self.slot} if self.kept else set()))), *(f"passive: {n}" for n in dict.fromkeys(names)), *(f"support: {g['name']}" for g in self.gems)]
 
     def at(self, scene: str, on: dict | None = None, off: dict | None = None) -> dict:
         """The numbers over a whole fight in this scene."""
         on, off, part = on or self.on, off or self.off, self.shares[scene][0]
-        return on if part >= 1 or not off else {**on, **{k: part * on[k] + (1 - part) * off[k] for k in ("dps", "ehp", "move")}}
+        m = on if part >= 1 or not off else {**on, **{k: part * on[k] + (1 - part) * off[k] for k in ("dps", "ehp", "move")}}
+        return {**m, "dps": m["dps"] * (1 - self.time)} if self.time else m
+
+
+def by_hits(line: str, rule: str, tags: set[str], hits: float, crit: float) -> tuple[float, str] | None:
+    """(share of a boss fight, why) of a state that hits bring about by chance: how likely one of the hits within its duration did. None when this line says no such thing."""
+    text = mana_fix.middle(line.replace("\u2014", "-"))
+    m, on_crit = HIT.search(text), ON_CRIT.search(text)
+    if not (m or on_crit) or not on_crit and AT_TIMES.search(text) or "spell" in text.lower() and "Spell" not in tags or re.search(r"attack|this weapon", text, re.I) and "Attack" not in tags:
+        return None
+    seconds = lasts(rule)
+    if not seconds or hits <= 0:
+        return None
+    chance = min(1.0, float(on_crit[1]) / 100 * crit / 100 if on_crit else float(m[1] or 100) / 100)
+    return 1 - (1 - chance) ** (hits * seconds), f"{chance:.0%} a hit, {hits:.1f} hits a second, and it lasts {seconds:g} s"
+
+
+def lasts(rule: str) -> float | None:
+    """The seconds a state lasts by the glossary, on an enemy where it says both."""
+    m = re.search(r"(\d+(?:\.\d+)?) seconds on non-players", rule or "") or re.search(r"\blasts?\b[^.]*?(\d+(?:\.\d+)?) seconds?|duration of (\d+(?:\.\d+)?) seconds?", rule or "", re.I)
+    return float(next(x for x in m.groups() if x)) if m else None
 
 
 def lapsed(plan: dict, p: Package) -> dict:
     """The plan in the moments when the state doesn't hold."""
+    if p.skill:
+        plan = {**plan, "loadouts": [{**plan["loadouts"][0], "skills": [g for g in plan["loadouts"][0]["skills"] if g["gems"][:1] != [p.skill]]}]}
     x, lines = plan["loadouts"][0], [r["line"] for r in p.rows if r["does"] in ("makes", "eases")]
     return {**plan, "loadouts": [{**x, "items": {s: without(raw, lines) if s == p.slot else raw for s, raw in x["items"].items()}, "config": {k: v for k, v in x["config"].items() if k != p.state["setting"]}}]}
 
@@ -189,49 +223,77 @@ class Rank:
         self.worn = {re.sub(r"\^x?\w{6}|\^\d", "", i["lines"][0]).strip().lower() for i in self.view["items"] if i["lines"]}
         self.near = fight_rows.close(build_check.tags(self.main))[0]
         self.texts = first.describe()["items"]
+        self.tags = build_check.tags(self.main)
+        self.level, self.bases = self.local.level, {b["name"]: b for b in db.where(gear_search.ROOT / "data/item-bases/bases.jsonl")}
+        self.hits = next((x["hits_ps"] for x in first.parts() if x["main"] and x["picked"]), self.was["speed"]) * self.was["hit"] / 100
         groups = [g for g in first.describe()["groups"] if g["enabled"] and g["gems"]]
         self.groups = {g["index"]: [m["name"] for m in g["gems"]] for g in groups}
         self.gems = {g["name"].lower() for group in groups for g in group["gems"] if g["enabled"]}
+        self.sockets_used = sum(not g.get("from") for g in make_build.plan_of(self.build, loadout)["loadouts"][0]["skills"])
         self.sockets = self.places(groups)
         self.ways = self.reachable()
         self.states = states()
         self.skipped: dict[str, list[str]] = defaultdict(list)
 
     # PoB
-    def pob(self, setting: str | None, loadout: str | None = None) -> Pob:
-        """This thread's PoB with the build open and that state ticked, or as it is."""
+    def pob(self, setting: str | None, loadout: str | None = None, skill: str = "") -> Pob:
+        """This thread's Path of Building with the build open, and with this state ticked and this skill socketed when asked for."""
         mine = self.local.__dict__.setdefault("pobs", {})
-        key = "on" if setting else "off"
+        want = "+".join(x for x in (setting, skill) if x)
+        key = "on" if want else "off"
         if key not in mine:
             mine[key] = [Pob(), None]
             self.open.append(mine[key][0])
         pob, now = mine[key]
-        if now != (setting or self.build):
+        if now != (want or self.build):
             file = self.build
-            if setting:
-                file = Path(self.folder.name) / f"{setting}.xml"
+            if want:
+                file = Path(self.folder.name) / f"{want}.xml"
                 if not file.exists():
                     part = file.with_suffix(f".{threading.get_ident()}")
-                    tree_search.turn_on(self.build, part, self.loadout, [setting])
+                    tree_search.turn_on(self.build, part, self.loadout, [setting] if setting else [])
+                    if skill:
+                        socket_skill(part, self.loadout, skill)
                     os.replace(part, file)
             pob.load(file)
             self.local.loadout = loadout or getattr(self, "loadout", None) or pob.loadouts()[0]
-            seen = pob.loadout(self.local.loadout)["context"]["main_skill"]
-            self.main = getattr(self, "main", seen)
-            if seen != self.main:      # the copy has no notes beside it that say which skill is played
+            seen = pob.loadout(self.local.loadout)["context"]
+            self.local.level = seen["level"]
+            self.main = getattr(self, "main", seen["main_skill"])
+            if seen["main_skill"] != self.main:      # the copy has no notes beside it that say which skill is played
                 pob.show(self.main)
-            mine[key][1] = setting or self.build
+            mine[key][1] = want or self.build
         return pob
+
+    def numbers(self, pob: Pob) -> dict[int, int]:
+        """The number each group of this build has in that Path of Building: it puts a weapon's own attack behind the others or between them, as it comes."""
+        if not hasattr(self, "groups"):
+            return {}
+        left = {g["index"]: [m["name"] for m in g["gems"]] for g in pob.describe()["groups"] if g["gems"]}
+        out = {}
+        for k, gems in self.groups.items():
+            here = k if left.get(k) == gems else next((i for i, x in left.items() if x == gems), None)
+            if here is not None:
+                out[k] = here
+                del left[here]
+        return out
+
+    def swap(self, pob: Pob, change: dict) -> dict:
+        turned = self.numbers(pob) if change.get("gems") else {}      # every time: an item tried before may have moved them
+        return pob.swap(**{**change, **({"gems": [{**g, "group": turned.get(g["group"], g["group"])} for g in change["gems"]]} if change.get("gems") else {})})
+
+    def on(self, p: Package) -> Pob:
+        return self.pob(p.state["setting"], skill=p.skill)
 
     def both(self, p: Package, change: dict) -> tuple[dict, dict | None]:
         """PoB's numbers with the state on, and with it off when that is part of the fight."""
-        return self.pob(p.state["setting"]).swap(**change), self.lapsed(p, change) if p.shares[self.scene][0] < 1 else None
+        return self.swap(self.on(p), change), self.lapsed(p, change) if p.shares[self.scene][0] < 1 else None
 
     def lapsed(self, p: Package, change: dict) -> dict:
         """The numbers while the state doesn't hold."""
         lines = [r["line"] for r in p.rows if r["does"] in ("makes", "eases")]
-        items = [{**i, "raw": without(i["raw"], lines)} if i in p.items[:1] else i for i in change.get("items", ())]
-        return self.pob(None).swap(**{**change, **({"items": items} if items else {})})
+        items = [{**i, "raw": without(i["raw"], lines)} if i in p.items[:1] and not p.kept else i for i in change.get("items", ())]
+        return self.swap(self.pob(None), {**change, **({"items": items} if items else {})})
 
     def worth(self, p: Package, change: dict) -> tuple[float, float]:
         """(damage, speed and effective life in one, the damage alone) over a fight, as gear_search.py weighs them."""
@@ -248,6 +310,71 @@ class Rank:
                 raw = pob.socket_item(raw, runes)["raw"]
             items[0]["raw"] = raw
         return items
+
+    def on_a_rare(self, pob: Pob, r: dict) -> list[tuple[str, str, str, tuple]]:
+        """(slot, the item's text, the words for it, what a search has to keep) for each worn rare that can have this modifier or rune: a modifier takes the place of the one missed
+        least, one that comes with a base brings the base, and a rune takes the last socket."""
+        out, con = [], db.game()
+        mod = con.execute("select kind, text, item_level from modifier where id = ?", (r["thing"],)).fetchone() if r["kind"] == "modifier" else None
+        pools = {x for x, in con.execute("select pool from pool_modifier where modifier_id = ?", (r["thing"],))}
+        bases = [x for x, in con.execute("select b.name from base_line l join item_base b on b.id = l.base_id where l.modifier_id = ? and b.release_state = 'released'", (r["thing"],))]
+        for slot, raw in self.texts.items():
+            worn = gear_search.worn_mods(raw) if not upgrades.LEFT_ALONE.search(slot) and "Corrupted" not in raw and "Mirrored" not in raw else None
+            base = worn and self.bases.get(worn[1])
+            if not base:
+                continue
+            now = re.findall(r"^Rune: (.+)$", raw, re.M)
+            if mod and mod[0] in ("prefix", "suffix") and base["mod_pool"] in pools:
+                m = {"text": mod[1], "ilvl": mod[2] or 1}
+                ways = [(upgrades.with_mod(raw, m, lines), text) for lines, text in [*([([], "")] * (len(worn[2]) < 6)), *upgrades.affixes(raw)]]
+                ways = [w for w in ways if upgrades.faults(w[0]) <= upgrades.faults(raw)]
+                if ways:
+                    text, old = max(ways, key=lambda w: upgrades.worth(pob.swap(items=[{"slot": slot, "raw": w[0]}]), self.was))
+                    out.append((slot, text, f"in place of {old}" if old else "in a free place", (f"modifier: {slot} = {mana_fix.middle(mod[1])}",)))
+            elif mod and mod[0] == "implicit":
+                mods = "\n".join(worn[0][i] for m in worn[2] for i in m["lines"])
+                for b in bases:
+                    if (new := self.bases.get(b)) and new["item_class"] == base["item_class"] and new["mod_pool"] == base["mod_pool"] and new["drop_level"] <= self.level and b != worn[1]:
+                        out.append((slot, gear_search.shell(pob, b, tuple(x for x in now if x != "None"), "") + "\n" + mods, f"on the base {b} in place of {worn[1]}", (f"base: {slot}",)))
+            elif r["kind"] == "rune or other" and now and r["thing"] in gear_search.rune_names(base, self.level) and self.says_here(r, slot, base):
+                lines = [x for x in upgrades.split(pob.item_text(base=worn[1], runes=[x for x in [*now[:-1], r["thing"]] if x != "None"])["raw"])[1] if "{rune}" in x]
+                out.append((slot, upgrades.runed(raw, [*now[:-1], r["thing"]], lines), f"in the socket of {now[-1] if now[-1] != 'None' else 'nothing'}", (f"rune: {slot}",)))
+        return out
+
+    def says_here(self, r: dict, slot: str, base: dict) -> bool:
+        """Whether a rune has this line in this kind of item, and the character can use it: a Bonded line needs Wisdom of the Maji."""
+        bonded = any("benefits of Bonded modifiers" in s for n in self.view["nodes"] for s in n.get("stats") or [])
+        for target, grants, extra in db.game().execute("select target, grants, bonded from socketable where name = ?", (r["thing"],)):
+            if target in (slot, slot + "s", base["class_name"]) and r["line"] in "\n".join([grants or "", (extra or "") * bonded]):
+                return True
+        return False
+
+    def castable(self, r: dict) -> bool:
+        """Whether this is a skill the character could cast beside the main one for the state alone: no buff that stays on, no minion, nothing that needs a corpse or another weapon."""
+        row, tags = obtainable.gem_index().get(r["thing"].lower()) or {}, build_check.tags(r["thing"])
+        if r["thing"] not in obtainable.allowed("skills") or row.get("source") != "gem" or self.sockets_used >= SKILLS or tags & {"Persistent", "Minion", "Meta", "Trigger", "Shapeshift", "Companion", "Channelling"} or NOT_ALONE.search(gem_text(r["thing"])):
+            return False
+        needs = {{"Warstaff": "Quarterstaff"}.get(w, w) for w in skill_test.weapons_for(r["thing"])}
+        return not needs or bool(needs & {w.replace("One Handed", "One Hand").replace("Two Handed", "Two Hand") for w in self.hands.values()})
+
+    def settle(self, p: Package) -> None:
+        """The share of a boss fight where no row has it: a skill's from how long its effect lasts and what the cast takes, a chance on hit from the hits the main skill deals."""
+        if p.skill:
+            c = next((c for c in self.on(p).costs() if c["name"] == p.skill), None)
+            if not c or c["triggered"]:
+                p.why = "no skill to cast here"
+                return
+            seconds = c["duration"] if p.state["id"] in ("enemy-cursed", "enemy-marked") else lasts(p.state["rule"])
+            if seconds:
+                part, p.time = cast_share({**c, "duration": seconds})
+                row = {"basis": "worked out", "needs": f"cast it again every {max(seconds, c['cooldown'] or 0):.0f} s, which takes {p.time:.0%} of your time", "why": "", "near": 0}
+                p.shares = {s: (part, row) for s in SCENES}
+        elif not p.shares["boss"][1] and (not p.gems or self.groups[p.gems[0]["group"]][0] == self.main):
+            rows = [r for r in p.rows if r["does"] == "makes"]
+            local = any(re.search("Local|Implicit", r["thing"]) and p.slot.startswith("Weapon") for r in rows)
+            if (found := [x for r in rows if (x := by_hits(r["line"], p.state["rule"], self.tags, self.hits, self.was["crit"]))]) and (not local or "Attack" in self.tags):
+                part, why = max(found)
+                p.shares["boss"] = part, {"basis": "worked out", "needs": why, "why": why, "near": 0}
 
     def reachable(self) -> dict[int, tuple]:
         """Passive -> the passives that lead to it from the tree, itself last; none further than FAR, no keystone, no jewel socket."""
@@ -280,7 +407,7 @@ class Rank:
             gems = names[g["index"]]
             if g["full_dps"] and gems not in [x[1] for x in out] and skill_test.held(gems) < len(gems):
                 same, spots = [k for k, x in names.items() if x == gems], range(skill_test.held(gems), len(gems))
-                lost = self.pool.map(lambda i: self.pob(None).swap(gems=[{"group": k, "index": i + 1, "remove": True} for k in same]), spots)
+                lost = self.pool.map(lambda i: self.swap(self.pob(None), {"gems": [{"group": k, "index": i + 1, "remove": True} for k in same]}), spots)
                 if missed := [(x, i) for x, i in zip((upgrades.worth(m, self.was) for m in lost), spots) if x < 0]:
                     out.append((same, gems, max(missed)[1]))
         return out
@@ -319,10 +446,12 @@ class Rank:
             state = self.states[state_id]
             if self.only and self.only not in (state_id, state["name"].lower()):
                 continue
-            if state["setting"] not in self.off:
-                if state["setting"] and any(self.has(r) for r in found):
-                    self.skipped["already counted on this build"].append(called(state))
+            if state["setting"] not in self.off and (state["setting"] or any(self.has(r) for r in found)):
+                if any(self.has(r) for r in found):
+                    self.skipped["already counted on this build"].append(called(state) + (f" ({next(r['thing'] for r in found if self.has(r))})" if not state["setting"] else ""))
                 continue
+            if not state["setting"]:      # Path of Building sees such a state only by the skill that makes it
+                found = [r for r in found if r["kind"] == "gem" and self.castable(r)]
             stops = [r["thing"] for r in found if r["does"] == "prevents" and self.has(r)]
             by_thing = defaultdict(list)
             for r in found:
@@ -362,8 +491,15 @@ class Rank:
                         self.skipped["can't be worn here, or no longer drops"].append(f"{thing} ({called(state)})")
                 elif kind == "gem" and (ways := self.socket(thing)):
                     out.append(Package(state, its, gems=ways[0][0], where=ways[0][1], near=self.near))
+                elif kind == "gem" and self.castable(its[0]):
+                    out.append(Package(state, its, skill=thing, near=self.near))
+                elif kind == "gem":
+                    self.skipped["a skill or support that nothing here can use, or one that is no quick cast: see `list`"].append(f"{thing} ({called(state)})")
+                elif ways := self.on_a_rare(pob, its[0]):
+                    for slot, raw, where, kept in ways:
+                        out.append(Package(state, its, items=[{"slot": slot, "raw": raw}], slot=slot, where=where, kept=kept, near=self.near))
                 else:
-                    self.skipped["a skill, modifier or rune, or a support that no skill here can have: not measured, see `list`"].append(f"{thing} ({called(state)})")
+                    self.skipped["a modifier, base or rune that nothing worn here can have, or a corruption, which is a gamble"].append(f"{thing} ({called(state)})")
         return out
 
     # measuring
@@ -371,15 +507,16 @@ class Rank:
         """The enabler on its own, with the state on for its share of the time."""
         back = self.plain.given_back(set(p.take)) or []
         p.back = back
+        self.settle(p)
         p.on, p.off = self.both(p, p.change(back=back))
         p.alone = upgrades.worth(p.at(self.scene), self.was)
         if p.on["dps"] <= 0:
             p.why = "the build can't use its skill with it"
 
-    def gives(self, state: str) -> list[tuple[float, int]]:
+    def gives(self, state: str, skill: str = "") -> list[tuple[float, int]]:
         """(what it adds, passive) for each notable and each payoff in reach with this state on. Only what waits for the state is measured again: the others give what they gave."""
         waits = self.waits(state)
-        pob = self.pob(self.states[state]["setting"])
+        pob = self.pob(self.states[state]["setting"], skill=skill)
         base = pob.eval()
         return [*((x, i) for x, i in self.notables if i not in waits), *((upgrades.worth(pob.eval(add=list(self.ways[i])), base), i) for i in sorted(waits & self.ways.keys()))]
 
@@ -454,7 +591,7 @@ class Rank:
             for p in by_state[state]:
                 self.first_look(p)
             left = [p for p in by_state[state] if p.on["dps"] > (1 - LOSES) * self.was["dps"]]
-            gives[state] = self.gives(state) if left else []
+            gives[state] = self.gives(state, "" if self.states[state]["setting"] else left[0].skill) if left else []
             for p in by_state[state]:      # what the best payoffs would add if they simply added up
                 p.could = p.alone + sum(sorted((x for x, i in gives[state]), reverse=True)[:self.steps]) * p.shares[self.scene][0]
 
@@ -469,14 +606,13 @@ class Rank:
             return p
 
         def deep(state: str) -> None:
-            pob = self.pob(self.states[state]["setting"])
             leaves = upgrades.Leaves(self.plain.graph, self.plain.start, self.plain.taken, [i for i in self.plain.order if i not in self.waits(state)])
             for p in chosen[state]:
                 p.back = leaves.given_back(set(p.take)) or []
                 p.first, p.dps = self.worth(p, p.change(back=p.back))
                 self.grow(p, gives[state], leaves)
                 self.dress(p)
-                p.on = pob.swap(**p.change(back=p.back))
+                p.on = self.swap(self.on(p), p.change(back=p.back))
                 p.off = self.lapsed(p, p.change(back=p.back))
 
         rest = self.pool.submit(plain)      # a task never waits for another one, so the four can't block each other
@@ -512,7 +648,9 @@ class Rank:
     def worth_trying(self, found: list[Package]) -> list[Package]:
         """Those a search should make gear and tree around: the state holds most of the fight by a settled share, it adds damage, and what the enabler costs is no more than new
         gear can mend. The most promising first."""
-        return sorted((p for p in found if p.deep and p.adds > FELT and p.shares[self.scene][1] and p.shares[self.scene][0] >= MOSTLY and p.gain[self.scene] > FELT and p.hope > -MENDS and p.on["spirit_unreserved"] >= -SPIRIT), key=lambda p: -p.hope)
+        best = sorted((p for p in found if p.deep and p.adds > FELT and p.shares[self.scene][1] and p.shares[self.scene][0] >= MOSTLY and p.gain[self.scene] > FELT and p.hope > -MENDS and p.on["spirit_unreserved"] >= -SPIRIT), key=lambda p: -p.hope)
+        # a search is minutes: of the skills that do the same, such as two curses, only the best gets one
+        return [p for i, p in enumerate(best) if not (p.skill and any(q.skill and q.state is p.state for q in best[:i]))]
 
     def put_on(self, plan: dict, p: Package) -> dict:
         """This plan of one loadout with the package in it: enabler, payoffs, the passives given back for them, and the state ticked where Path of Building doesn't see it itself."""
@@ -522,7 +660,9 @@ class Rank:
         gone = set(change.get("remove", ()))
         x["passives"] = [i for i in x["passives"] if i not in gone] + [i for i in change.get("add", ()) if i not in x["passives"]]
         x["attributes"] = {k: [i for i in v if i not in gone] if isinstance(v, list) else v for k, v in x["attributes"].items()}
-        if abs(self.pob(None).swap(**change)["dps"] / p.on["dps"] - 1) > 0.001:
+        if p.skill:
+            x = with_skill({"loadouts": [x]}, p.skill)["loadouts"][0]
+        if p.state["setting"] and abs(self.swap(self.pob(None), change)["dps"] / p.on["dps"] - 1) > 0.001:
             x["config"] = {**x["config"], p.state["setting"]: True}
         return {**plan, "loadouts": [x]}
 
@@ -537,6 +677,23 @@ class Rank:
 
     def __exit__(self, *exc):
         self.close()
+
+
+def socket_skill(file: Path, loadout: str, skill: str) -> None:
+    """Puts a group with this skill behind all others, so that every other group keeps its number."""
+    tree = build_xml.parse(file)
+    sets = tree.getroot().findall("Skills/SkillSet")
+    mine = next((x for x in sets if x.get("title") == loadout), sets[0] if len(sets) == 1 else None)
+    if mine is None:
+        raise PobError(f"no skills in this file are called '{loadout}'")
+    ET.SubElement(ET.SubElement(mine, "Skill", enabled="true", includeInFullDPS="false", label="", mainActiveSkill="1", mainActiveSkillCalcs="1", set1="true", set2="true"), "Gem",
+                  nameSpec=skill, level="20", quality="20", enabled="true", enableGlobal1="true", enableGlobal2="true", count="1")
+    build_xml.write(tree, file)
+
+
+def with_skill(plan: dict, skill: str) -> dict:
+    x = plan["loadouts"][0]
+    return {**plan, "loadouts": [{**x, "skills": [*x["skills"], {"gems": [skill], "level": 20, "quality": 20, "full_dps": False}]}]}
 
 
 @lru_cache(None)
@@ -571,8 +728,15 @@ def price(book: prices.Book, name: str) -> str:
     return "price unknown" if not paid else "owned" if paid[1].startswith("owned") else f"{paid[0]:.3g} div ({paid[1]})"
 
 
+def said(p: Package) -> str:
+    """A modifier by its text, since its name says nothing, and a skill as one more button."""
+    if p.skill:
+        return f"{p.name} cast beside the main skill, {p.time:.0%} of your time"
+    return " / ".join(dict.fromkeys(mana_fix.middle(r["line"]) for r in p.rows)) if p.rows and p.rows[0]["kind"] == "modifier" else p.name
+
+
 def told(p: Package, book: prices.Book) -> list[str]:
-    what = f"{p.name} in {p.slot}, {price(book, p.name)}" if p.slot else f"passive {p.name}, {len(p.take)} point{'s' * (len(p.take) > 1)}" if p.take else f"support {p.name} {p.where}" if p.where else f"nothing to buy: {', '.join(sorted({r['thing'] for r in p.rows}))} on this build does it"
+    what = f"skill {p.name}, cast beside the main one" if p.skill else f"{said(p)} in {p.slot}, {p.where}" if p.kept else f"{p.name} in {p.slot}, {price(book, p.name)}" if p.slot else f"passive {p.name}, {len(p.take)} point{'s' * (len(p.take) > 1)}" if p.take else f"support {p.name} {p.where}" if p.where else f"nothing to buy: {', '.join(sorted({r['thing'] for r in p.rows}))} on this build does it"
     out = [f"{called(p.state).capitalize()}: {what}"]
     out.append("   damage " + ", ".join(f"{percent(p.gain[s])} {'on a boss' if s == 'boss' else 'in packs'}" for s in SCENES) + f"; effective life {percent(p.life)}")
     holds = [f"{p.shares[s][0]:.0%} {'on a boss' if s == 'boss' else 'in packs'} ({row['basis'] + ': ' + row['needs'] if (row := p.shares[s][1]) else 'a guess, nobody settled it'})" for s in SCENES]
@@ -588,14 +752,14 @@ def told(p: Package, book: prices.Book) -> list[str]:
 
 
 def as_json(p: Package) -> dict:
-    return {"state": p.state["id"], "setting": p.state["setting"], "enablers": [r["id"] for r in p.rows], "name": p.name, "slot": p.slot, "take": list(p.take), "back": p.back,
+    return {"state": p.state["id"], "setting": p.state["setting"], "enablers": [r["id"] for r in p.rows], "name": said(p), "slot": p.slot, "skill": p.skill, "time": p.time, "take": list(p.take), "back": p.back,
             "payoffs": [{"name": n, "take": list(w), "waits": n in p.pays} for n, w in p.steps] + [{"name": n, "slot": s} for n, s in p.beside], "gain": p.gain, "life": p.life,
             "share": {s: p.shares[s][0] for s in SCENES}, "guess": [s for s in SCENES if not p.shares[s][1]], "breaks": p.breaks, "why": p.why}
 
 
 def save(build: str, loadout: str, scene: str, p: Package, was: dict, now: dict, kept: bool, why: str) -> None:
     """One package a search made gear and tree around, against the same build without it."""
-    parts = [{"does": "enabler", "kind": r["kind"], "name": r["thing"], "place": p.slot or p.where, "node": r["node"]} for r in {r["thing"]: r for r in p.rows}.values()]
+    parts = [{"does": "enabler", "kind": r["kind"], "name": said(p) if r["kind"] == "modifier" else r["thing"], "place": p.slot or p.where, "node": r["node"]} for r in {r["thing"]: r for r in p.rows}.values()]
     parts += [{"does": "payoff", "kind": "passive", "name": n, "place": "", "node": way[-1]} for n, way in p.steps if n in p.pays]
     parts += [{"does": "payoff", "kind": "unique" if place in p.slots else "gem", "name": n, "place": place, "node": None} for n, place in p.beside]
     records.save("package-tries", {"id": uuid.uuid4().hex[:12], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "build": fight_rows.key(build), "loadout": loadout, "state": p.state["id"], "scene": scene,
