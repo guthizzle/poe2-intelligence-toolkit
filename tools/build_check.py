@@ -88,6 +88,7 @@ What each check looks at:
   uncounted                  "per Undead Minion" lines, which PoB can't read: the line to type in for the minions the build has out, and what it adds
   rage                       how long hits take to fill the Rage that is set (one hit every 0.5 s counts), and the average over the boss fight while it climbs
   hazard-rate                a hazard you don't lay with an attack, whose damage PoB still raises with attack speed: a warning
+  corrupted-with-more        a corrupted rare amulet or ring that also has an anoint or catalyst quality: a warning, because neither goes on after the corruption
   liturgy                    Moderate Liturgy's +1 to Limit typed in with fewer than three worn curse items: a warning
   banners                    several banners counted as placed at once, where the game allows one: a warning
   spectre-attack             a Spectre with no published attack time, so PoB's damage for it means nothing: a warning (tools/monsters.py)
@@ -814,6 +815,17 @@ def hazard_checks(pob: Pob, name: str, view: dict, parts: list[dict], out: Findi
                     "and don't take attack speed for it", "PoB result with and without attack speed, keyword/hazards", skill)
 
 
+def corrupted_checks(name: str, items: dict[str, str], out: Findings) -> None:
+    """A corrupted item takes no more currency [crafting/corruption], so its anoint and catalyst quality had to be on it before."""
+    for slot, raw in items.items():
+        if "Rarity: RARE" in raw and re.search(r"^Corrupted$", raw, re.M):
+            quality = affix_check.catalyst_of(raw)
+            more = [*(f"the anoint {n}" for n in re.findall(r"\}Allocates (.+)$", raw, re.M)), *([f"{quality[1]}% quality of {quality[0]}"] if quality and quality[1] else [])]
+            if more:
+                out.add("corrupted-with-more", "warn", name, f"{slot} is corrupted and has {' and '.join(more)}. Neither can be added to a corrupted item, so a bought one must come with it: "
+                        "search and price it so, or take one that isn't corrupted", "crafting/corruption", slot)
+
+
 def liturgy_checks(name: str, view: dict, items: dict[str, str], out: Findings) -> None:
     """Moderate Liturgy gives +1 to Limit only with three worn items that have a curse modifier (skills/dark-consequences). PoB can't read that line, so it is typed in."""
     if not any("Moderate Liturgy" in raw for raw in items.values()) or not any(re.search(r"\+\d+ to limit", line, re.I) for line in view["custom"] or []):
@@ -1407,6 +1419,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     hazard_checks(pob, name, view, pob.parts(), out)
     banner_checks(name, view, pob.settings(), out)
     liturgy_checks(name, view, pob.describe()["items"] or {}, out)
+    corrupted_checks(name, pob.describe()["items"] or {}, out)
     spectre_checks(name, view, out)
     climb = rage_checks(pob, name, info, plan, boss["preset"], out) if when != "campaign" else None
     if when != "campaign":

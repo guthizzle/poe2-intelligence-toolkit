@@ -328,7 +328,9 @@ class WholeFile(unittest.TestCase):
                 except ib.BadPlan as e:
                     return f"refused {e}"
         for ident in ("resistance:fire", "resistance:fire@campaign-lvl-20"):
-            self.assertIn("reasons file", at(20, {ident: "a campaign run"}))
+            said = at(20, {ident: "a campaign run"})
+            self.assertIn("reasons file", said)
+            self.assertIn("at its first level, 1: 1 DPS", said)
         for level, why in ((20, {}), (20, {"resistance:cold": "x"}), (20, {"resistance:fire@endgame-lvl-90": "x"}), (70, {"resistance:fire": "x"})):
             with self.subTest(level=level, why=why):
                 self.assertTrue(at(level, why).startswith("refused"))

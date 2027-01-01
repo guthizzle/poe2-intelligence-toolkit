@@ -827,6 +827,10 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
             allowed = [b for b in bad if (e := re.match(r"(\w+) resistance", b)) and level < CAMPAIGN_DONE and reason_for(why, f"resistance:{e[1]}", title)]
             told.append(f"level {start} {title}{' (gear only)' if gear_only else ''}, on the planner's tree at {level}: {m['dps']:,.0f} DPS, {m['ehp']:,.0f} effective life, "
                         f"resistances {m['fire_res']:.0f}/{m['cold_res']:.0f}/{m['lightning_res']:.0f}, chaos {m['chaos_res']:.0f}" + (f": {', '.join(bad)}" if bad else ""))
+            if start < level:   # its last level flatters it: the passives of the whole stage are in
+                new, lack = measure(pob, road, starts, start, title)
+                told.append(f"  at its first level, {start}: {new['dps']:,.0f} DPS, {new['ehp']:,.0f} effective life, resistances {new['fire_res']:.0f}/{new['cold_res']:.0f}/{new['lightning_res']:.0f}"
+                            + (f": {', '.join(lack)}" if lack else "") + (" (with gear it can't all wear yet)" if any(needs(i) > start for i in got[title]["plan"]["inventory_slots"]) else ""))
             if allowed:
                 told.append(f"'{title}' keeps {', '.join(allowed)}: the build's reasons file says why")
             wrong += [f"{title}: {b}" for b in bad if b not in allowed]

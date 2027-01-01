@@ -137,6 +137,15 @@ def gem_text(row: dict) -> str:
     return gem_page.text(Path(row.get("file") or "").stem)
 
 
+def in_hand(pob: Pob, now: dict) -> str:
+    """" Swap" when the main skill is used with the second weapon set, else "": the damage falls most without the weapon it uses. now: the loadout's own numbers."""
+    worn = {i["slot"] for i in pob.view()["items"]}
+    if "Weapon 1 Swap" not in worn:
+        return ""
+    left = {s: pob.swap(items=[{"slot": s, "raw": ""}])["dps"] if s in worn else now["dps"] for s in ("Weapon 1", "Weapon 1 Swap")}
+    return " Swap" if left["Weapon 1 Swap"] < left["Weapon 1"] else ""
+
+
 def weapon_kind(raw) -> str:
     """The game's name for what kind of weapon this item text is ("Two Hand Mace"), '' for no item or one it can't read."""
     return affix_check.base_facts().get(affix_check.base_name(raw.strip().splitlines()) or "", ("",))[0] if isinstance(raw, str) and raw.strip() else ""

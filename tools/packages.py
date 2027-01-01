@@ -182,7 +182,8 @@ class Rank:
         self.pool = ThreadPoolExecutor(min(4, os.cpu_count() or 1))
         self.plain = upgrades.leaves(first, self.build, loadout, lambda tries: list(self.pool.map(lambda t: self.pob(None).eval(**t), tries)), self.was, self.need, most=FAR + 2 * steps)
         self.taken = {n["id"] for n in self.view["nodes"]}
-        self.hands = {"Weapon 1": "", "Weapon 2": "", **{i["slot"]: i["type"] for i in self.view["items"]}}
+        self.end = skill_test.in_hand(first, self.was)      # " Swap" when the main skill is used with the second weapon set
+        self.hands = {"Weapon 1": "", "Weapon 2": "", **{i["slot"].removesuffix(" Swap"): i["type"] for i in self.view["items"] if "Weapon" not in i["slot"] or i["slot"].endswith("Swap") == bool(self.end)}}
         self.worn = {re.sub(r"\^x?\w{6}|\^\d", "", i["lines"][0]).strip().lower() for i in self.view["items"] if i["lines"]}
         self.near = fight_rows.close(build_check.tags(self.main))[0]
         self.texts = first.describe()["items"]
@@ -266,11 +267,15 @@ class Rank:
         return upgrades.worth(m, self.was), m["dps"]
 
     # what to try
+    def held(self, slot: str) -> str:
+        """The slot as the main skill uses it: a weapon in the set it is used with. One in the other set isn't held when it hits."""
+        return slot.removesuffix(" Swap") + self.end if slot.startswith("Weapon") else slot
+
     def wear(self, pob: Pob, name: str, slot: str, kind: str, lines=()) -> list[dict]:
         """The item changes that put this unique on, with the runes of what it takes the place of."""
-        items = skill_test.put_on(pob, name, slot, kind, self.hands)
+        items = [{**i, "slot": self.held(i["slot"])} for i in skill_test.put_on(pob, name, slot, kind, self.hands)]
         if items:
-            raw, runes = best_roll(items[0]["raw"], list(lines)), re.findall(r"^Rune: (.+)$", self.texts.get(slot, ""), re.M)
+            raw, runes = best_roll(items[0]["raw"], list(lines)), re.findall(r"^Rune: (.+)$", self.texts.get(self.held(slot), ""), re.M)
             if runes and kind not in ("Belts", "Amulets", "Rings", "Quivers"):
                 raw = pob.socket_item(raw, runes)["raw"]
             items[0]["raw"] = raw
@@ -286,7 +291,7 @@ class Rank:
         for slot, raw in self.texts.items():
             worn = gear_search.worn_mods(raw) if not upgrades.LEFT_ALONE.search(slot) and "Corrupted" not in raw and "Mirrored" not in raw else None
             base = worn and self.bases.get(worn[1])
-            if not base:
+            if not base or slot != self.held(slot):
                 continue
             now = re.findall(r"^Rune: (.+)$", raw, re.M)
             if mod and mod[0] in ("prefix", "suffix") and base["mod_pool"] in pools:
@@ -465,7 +470,7 @@ class Rank:
                             continue
                         if items:
                             tried = True
-                            out.append(Package(state, its, items=items, slot=slot, near=self.near))
+                            out.append(Package(state, its, items=items, slot=self.held(slot), near=self.near))
                     if not tried:
                         self.skipped["can't be worn here, or no longer drops"].append(f"{thing} ({called(state)})")
                 elif kind == "gem" and (ways := self.socket(thing)):
@@ -549,7 +554,7 @@ class Rank:
             if self.has(r) or r["thing"] == p.name:
                 continue
             for name, slot, cls in skill_test.uniques(self.at):
-                if name != r["thing"] or name in {n for n, _ in p.beside} or slot in {i["slot"] for i in p.items}:
+                if name != r["thing"] or name in {n for n, _ in p.beside} or self.held(slot) in {i["slot"] for i in p.items}:
                     continue
                 try:
                     items = self.wear(self.pob(None), name, slot, cls)
@@ -558,7 +563,7 @@ class Rank:
                 if items and {i["slot"] for i in items}.isdisjoint(i["slot"] for i in p.items) and (x := self.worth(p, p.change(back=p.back, items=items)))[0] > p.first + 0.01:
                     p.first, p.dps = x
                     p.items += items
-                    p.beside.append((name, slot))
+                    p.beside.append((name, self.held(slot)))
 
     def run(self) -> list[Package]:
         """Every package, the best first; `why` says what an enabler lacks that wasn't followed to its payoffs."""

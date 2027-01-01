@@ -71,6 +71,7 @@ import metrics  # noqa: E402
 import obtainable  # noqa: E402
 import pob_facts  # noqa: E402
 import prices  # noqa: E402
+import records  # noqa: E402
 import skill_test  # noqa: E402
 import tree_path  # noqa: E402
 import unique_copies  # noqa: E402
@@ -399,12 +400,14 @@ def rares_have_prices() -> bool:
 def prices_read_once():
     """While this is open, item_value.value() doesn't look for newly saved prices at every item: a search prices a hundred of them."""
     import item_value
-    was, seen, orbs = (item_value.learned, item_value.orb_prices), item_value.learned(), item_value.orb_prices()
-    item_value.learned, item_value.orb_prices = lambda: seen, lambda: orbs
-    try:
+    import quick_sale
+    import wearers
+    with records.once(), contextlib.ExitStack() as undo:
+        for module, name in ((item_value, "learned"), (item_value, "orb_prices"), (quick_sale, "saved"), (wearers, "counts")):
+            read = getattr(module, name)
+            undo.callback(setattr, module, name, read)
+            setattr(module, name, lambda found=read(): found)
         yield
-    finally:
-        item_value.learned, item_value.orb_prices = was
 
 
 # --- the search ------------------------------------------------------------------
@@ -1061,6 +1064,7 @@ class Search:
         self.round()
         if self.a.budget is not None:
             self.tell("before the budget")
+            print(f"       now it is fitted to {self.a.budget:g} div, which takes up to {AFFORD / 60:.0f} minutes more", file=sys.stderr)
             self.to_budget()
         if not (self.a.pick_lines or self.a.quick or self.a.campaign):
             self.picked_jewels()
@@ -1160,7 +1164,9 @@ def main() -> int:
         s.run()
         copies, plain = s.lucky()
         made = write(a.build, a.loadout, s, a.out)
-        bills = {slot: s.bill(slot, x) for slot, x in s.worn.items()} if a.budget is not None else {}   # needs PoB, so before it closes
+        s.tell(f"saved {a.out.name}")
+        with prices_read_once() if a.budget is not None and s.worn else contextlib.nullcontext():
+            bills = {slot: s.bill(slot, x) for slot, x in s.worn.items()} if a.budget is not None else {}   # needs PoB, so before it closes
     except make_build.BadPlan as e:
         print(e, file=sys.stderr)
         return 1
