@@ -271,17 +271,18 @@ def fixed(raw: str, slot: str, want: aims.Aims) -> tuple | None:
 class Worn:
     """An item in a slot. One that can change has its base, runes, anoint and modifiers apart; any other is only its text."""
 
-    def __init__(self, raw: str = "", base: dict | None = None, runes: tuple = (), anoint: str = "", mods: tuple = (), corruption: str = "", most: int = 6):
-        self.raw, self.base, self.runes, self.anoint, self.mods, self.corruption, self.most = raw, base, runes, anoint, mods, corruption, most
+    def __init__(self, raw: str = "", base: dict | None = None, runes: tuple = (), anoint: str = "", mods: tuple = (), corruption: str = "", most: int = 6, grants: str = ""):
+        """grants: the line of the skill its base gives, when the build uses that skill."""
+        self.raw, self.base, self.runes, self.anoint, self.mods, self.corruption, self.most, self.grants = raw, base, runes, anoint, mods, corruption, most, grants
 
     def but(self, **k) -> Worn:
-        return Worn(**{"base": self.base, "runes": self.runes, "anoint": self.anoint, "mods": self.mods, "corruption": self.corruption, "most": self.most, **k})
+        return Worn(**{"base": self.base, "runes": self.runes, "anoint": self.anoint, "mods": self.mods, "corruption": self.corruption, "most": self.most, "grants": self.grants, **k})
 
     def room(self, mod: dict, without: int | None = None) -> bool:
         """Whether this modifier fits beside the others."""
         rest = [m for i, m in enumerate(self.mods) if i != without]
         side = sum(m["generation_type"] == mod["generation_type"] for m in rest)
-        return len(rest) < self.most and side < (2 if self.base["item_class"] == "Jewel" else 3) and not {g for m in rest for g in m["groups"]} & set(mod["groups"])
+        return len(rest) < self.most and side < (2 if self.base["item_class"] == "Jewel" else 3) + more_allowed(self.base)[mod["generation_type"]] and not {g for m in rest for g in m["groups"]} & set(mod["groups"])
 
 
 class Rares(mana_fix.Gear):
@@ -308,10 +309,21 @@ class Rares(mana_fix.Gear):
         self.bases |= {b["name"]: b for b in db.where(ROOT / "data/item-bases/bases.jsonl", item_class="Jewel", release_state="released")}
 
 
+def more_allowed(base: dict) -> dict[str, int]:
+    """How many more or fewer prefixes and suffixes this base allows: an Absent Amulet one fewer of each."""
+    text = "\n".join(i["text"] for i in base.get("implicits") or [])
+    return {side: sum(int(n) for n in re.findall(rf"([+-]\d+) {side.title()} Modifiers? allowed", text)) for side in ("prefix", "suffix")}
+
+
 @lru_cache(None)
-def shell(pob, base: str, runes: tuple, anoint: str) -> str:
-    """PoB's text for the item without its modifiers."""
+def shell(pob, base: str, runes: tuple, anoint: str, grants: str = "") -> str:
+    """PoB's text for the item without its modifiers. grants: the one line that says which skill it gives, in place of all its base could give."""
     raw = pob.item_text(base=base, name=NAME, runes=list(runes))["raw"].strip()
+    if grants:
+        lines = raw.split("\n")
+        at, rest = next(i for i, x in enumerate(lines) if x.startswith("Implicits:")), [x for x in lines if "Grants Skill:" not in x]
+        rest[at] = f"Implicits: {int(lines[at].split(':')[1]) - (len(lines) - len(rest)) + 1}"
+        raw = "\n".join([*rest[:at + 1], grants, *rest[at + 1:]])
     if anoint:
         lines = raw.split("\n")
         at = next(i for i, x in enumerate(lines) if x.startswith("Implicits:"))
@@ -405,6 +417,8 @@ AFFORD = 120      # seconds more that fitting the set to a budget may take
 
 
 class Search:
+    used: dict[str, str] = {}       # {slot: the skill the build uses that this item grants}
+
     def __init__(self, build: Path, loadout: str, a: argparse.Namespace):
         for name, usual in LATER.items():
             if name not in vars(a):
@@ -446,25 +460,32 @@ class Search:
         self.stay = {s: fixed(raw, s, self.aims) for s, raw in have.items()}   # {slot: its modifiers that stay}
         keep |= {s for s, x in self.stay.items() if x is None}
         self.instead: dict[str, list[Worn]] = {}  # {slot: cheaper rares for a piece taken whole from another build}
-        self.used = {}  # {slot: the skill the build uses that this item grants}: another item there would take the skill away
+        self.used = {}  # {slot: the skill the build uses that this item grants}: another base there would take the skill away, so only its modifiers change
+        self.pob_main = ""
         for g in self.pob.describe()["groups"]:
+            if g["main"] and g.get("source", "").startswith("Item:"):
+                self.pob_main = g.get("slot")
             if g.get("slot") in RARE and g.get("source", "").startswith("Item:") and g["enabled"] and g["gems"] and (g["main"] or g["full_dps"] or len(g["gems"]) > 1 or one_of_many(self.worn[g["slot"]].raw)):
                 self.used[g["slot"]] = g["gems"][0]["name"]
-        keep |= set(self.used)
+        keep |= {s for s in self.used if "UNIQUE" in self.worn[s].raw or self.worn[s].raw.count("Grants Skill:") != 1 or self.pob_main == s}
+        self.held = keep & set(self.used)
         self.open = [s for s in self.worn if s not in keep and (s in RARE or s.startswith("Jewel ") and "Radius" not in self.worn[s].raw)]
         self.illegal |= {s for s in self.open if cannot_exist(self.worn[s].raw, self.gear.turned)}
-        self.copy = "" if a.two_rings or not self.cheap_unique(KALANDRA) else copy_slot({s: x.raw for s, x in self.worn.items()}, self.w.level, keep | {s for s in have if self.stay[s] or self.aims.base_stays(s)})
+        self.copy = "" if a.two_rings or not self.cheap_unique(KALANDRA) else copy_slot({s: x.raw for s, x in self.worn.items()}, self.w.level, keep | {s for s in have if self.stay[s] or self.base_stays(s)})
         if self.copy:
             self.open = [s for s in self.open if s != self.copy]
             self.illegal.discard(self.copy)
             if KALANDRA not in self.worn.get(self.copy, Worn()).raw:
                 self.take({self.copy: Worn(self.pob.item_text(unique=KALANDRA)["raw"])})
 
+    def base_stays(self, slot: str) -> bool:
+        return slot in self.used or self.aims.base_stays(slot)
+
     # measuring
     def text(self, x: Worn) -> str:
         if x.raw:
             return x.raw
-        raw = "\n".join([shell(self.pob, x.base["name"], x.runes, x.anoint), *(line for m in x.mods for line in m.get("as_is") or rolled(m["text"], self.a.best_rolls))])
+        raw = "\n".join([shell(self.pob, x.base["name"], x.runes, x.anoint, x.grants), *(line for m in x.mods for line in m.get("as_is") or rolled(m["text"], self.a.best_rolls))])
         return with_corruption(raw, x.corruption) if x.corruption else raw
 
     def tries(self, changes: list[dict[str, Worn]]) -> list[float]:
@@ -550,7 +571,8 @@ class Search:
         if not self.aims.runes_stay(slot) and (more := sockets().get(base["name"], 0) - len(runes)) > 0:   # typed without them: an orb adds them
             free = next((n for n in rune_names(base, self.w.level or 100) if n not in limits() and not self.aims.no("rune", n) and self.cheap("runes", n)), None)
             runes += [free] * more if free else []
-        return Worn(base=base, anoint=anoint, runes=tuple(runes), most=self.a.max_mods)
+        grants = next((x for x in lines if "Grants Skill:" in x), "") if slot in self.used else ""
+        return Worn(base=base, anoint=anoint, runes=tuple(runes), most=self.a.max_mods, grants=grants)
 
     def once(self, slot: str, i: int = -1) -> set[str]:
         """The once-only kinds of rune worn elsewhere than in this socket (without i: than on this item)."""
@@ -560,7 +582,7 @@ class Search:
     def bases(self, slot: str, x: Worn) -> list[Worn]:
         """The item on its own base, and on the two other bases of its kind that do most for the build."""
         level = min(self.w.level or 100, self.caps.get(slot, 100))
-        others = [] if self.aims.base_stays(slot) else [b for b in self.gear.bases.values() if b["item_class"] == x.base["item_class"] and b is not x.base and (not self.stay.get(slot) or b["mod_pool"] == x.base["mod_pool"]) and b["drop_level"] <= level
+        others = [] if self.base_stays(slot) else [b for b in self.gear.bases.values() if b["item_class"] == x.base["item_class"] and b is not x.base and (not self.stay.get(slot) or b["mod_pool"] == x.base["mod_pool"]) and b["drop_level"] <= level
                   and self.gear.families.get(b["mod_pool"])]
         tried = []
         for b in others:
@@ -642,7 +664,7 @@ class Search:
         hands = {"Weapon 1": "", "Weapon 2": "", **{i["slot"]: i["type"] for i in self.pob.view()["items"]}}
         rows = []
         for name, slot, kind in skill_test.uniques():
-            if slot in self.open and slot in self.worn and not self.stay.get(slot) and not self.aims.base_stays(slot) and not self.aims.no("item", name) and name.lower() not in self.worn[slot].raw.lower():
+            if slot in self.open and slot in self.worn and not self.stay.get(slot) and not self.base_stays(slot) and not self.aims.no("item", name) and name.lower() not in self.worn[slot].raw.lower():
                 try:
                     change = skill_test.put_on(self.pob, name, slot, kind, hands)
                 except PobError:
@@ -711,7 +733,7 @@ class Search:
         raw = self.pob.item_text(unique=name)["raw"]
         if self.a.best_rolls:
             raw = raw.replace("{range:0.5}", "{range:1}")
-        free = [s for s in self.open if s.startswith("Jewel ") and not self.stay.get(s) and not self.aims.base_stays(s)
+        free = [s for s in self.open if s.startswith("Jewel ") and not self.stay.get(s) and not self.base_stays(s)
                 and not any(n in self.text(self.worn[s]) for n in unique_copies.PICKED if n != name)]
         if not free or self.aims.no("item", name):
             return None
@@ -975,7 +997,7 @@ class Search:
                 continue
             with contextlib.suppress(make_build.BadPlan, StopIteration, OSError):
                 has = next(x for x in make_build.plan_of(file)["loadouts"] if x["name"] == loadout)["items"]
-                new = {s: raw for s in self.open if s in RARE and (raw := has.get(s, "").strip()) and "Grants Skill" not in raw and self.lendable(s, raw) and not self.stay.get(s) and not self.aims.base_stays(s)
+                new = {s: raw for s in self.open if s in RARE and (raw := has.get(s, "").strip()) and "Grants Skill" not in raw and self.lendable(s, raw) and not self.stay.get(s) and not self.base_stays(s)
                        and ("Rarity: UNIQUE" not in raw or self.cheap_unique(raw.split("\n")[1].strip(), raw))}
                 hands = {s for s in ("Weapon 1", "Weapon 2") if s in self.worn}
                 plain = {s: Worn(raw) for s, raw in new.items() if s not in hands}
@@ -998,7 +1020,8 @@ class Search:
             if (slot not in self.open or self.stay.get(slot)) and slot != self.copy and (why := cannot_exist(x.raw, self.gear.turned)):
                 print(f"CAN'T EXIST as it is kept: {slot} has {'; '.join(why)}. Change it or free it first: the set is fitted round an item nobody can have", file=sys.stderr)
         for slot, skill in self.used.items():
-            print(f"{slot} stays: the build uses the {skill} it grants", file=sys.stderr)
+            print(f"{slot} stays{'' if slot in self.held else ' on its base and only its modifiers change'}: the build uses the {skill} it grants. Take that skill out first to free it",
+                  file=sys.stderr)
         self.tell("as it is")
         if self.a.lend and not self.a.quick and not self.a.campaign and (self.w.level or 0) >= ENDGAME:
             self.borrow()
@@ -1010,7 +1033,7 @@ class Search:
             x = self.start(slot)
             if not x:
                 continue
-            options = self.bases(slot, x) if not slot.startswith("Jewel") or self.stay.get(slot) or self.aims.base_stays(slot) else [Worn(base=b) for n in ("Ruby", "Emerald", "Sapphire") if (b := self.gear.bases.get(n))]
+            options = self.bases(slot, x) if not slot.startswith("Jewel") or self.stay.get(slot) or self.base_stays(slot) else [Worn(base=b) for n in ("Ruby", "Emerald", "Sapphire") if (b := self.gear.bases.get(n))]
             made = [self.rebuild(slot, o) for o in options]
             got, new = max(made, key=lambda r: r[0])
             # An item of the game's own may beat it by a line this can't roll. It stays then, but only if the build keeps what it must.

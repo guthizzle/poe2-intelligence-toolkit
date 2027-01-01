@@ -77,10 +77,19 @@ class Parts(unittest.TestCase):
         p = plan()
         skill = p["loadouts"][0]["skills"][0]
         p["loadouts"][0] |= {"skills": [skill, {"gems": ["Blink"]}, {"gems": ["Berserk"]}, {"gems": ["Ice Strike"]}, {"gems": ["Virtuous Barrier"], "from": "Essence of Virtue"}],
-                             "custom": {"typed": "100% more Damage"}}
+                             "custom": {"typed": "100% more Damage"}, "items": {"Helmet": "x", "Arm 1": "x", "Leg 2": "x"}}
         x = qb.bare(p)["loadouts"][0]
+        self.assertEqual(list(x["items"]), ["Helmet"], "no money buys an arm or a leg")
         self.assertEqual([qb.skill_of(g) for g in x["skills"]], [qb.skill_of(skill), "Berserk", "Virtuous Barrier"])
         self.assertEqual(x["custom"], {})
+
+    def test_supports_a_lending_build_left_on_what_gear_grants_go_when_nothing_moves(self):
+        w = qb.Work.__new__(qb.Work)
+        groups = [{"gems": ["Comet"]}, {"gems": ["Sigil of Power", "Overabundance II"], "from": "Weapon 1"}, {"gems": ["Archmage", "Clarity I"], "from": "Amulet"}]
+        w.plan, w.now = {"loadouts": [{"skills": groups}]}, {"dps": 100.0, "ehp": 10.0, "mana": 5, "spirit_unreserved": 0, "mana_regen": 1}
+        w.measure = lambda plans: [{**w.now, "mana": 5 if len(p["loadouts"][0]["skills"][2]["gems"]) > 1 else 4} for p in plans]
+        self.assertEqual(w.drop_lent_supports(), ["Sigil of Power"])
+        self.assertEqual([len(g["gems"]) for g in w.plan["loadouts"][0]["skills"]], [1, 1, 2])
 
     def test_the_way_to_an_ascendancy_notable(self):
         nodes = make_build.tree_data()["nodes"]

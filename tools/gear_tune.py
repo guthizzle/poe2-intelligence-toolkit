@@ -300,7 +300,7 @@ class Tune:
         """The same modifiers and runes on each other base of its kind that can have them."""
         lines, base, mods = worn_mods(self.items[slot])
         row = self.gear.bases.get(base)
-        if not row or row["item_class"] == "Jewel" or "Corrupted" in lines or lines[1].startswith("Listed "):
+        if not row or row["item_class"] == "Jewel" or "Corrupted" in lines or lines[1].startswith("Listed ") or gear_search.one_of_many(self.items[slot]):
             return []
         runes = tuple(x[6:] for x in lines if x.startswith("Rune: ") and x != "Rune: None")
         anoint = next((m[1] for x in lines if (m := re.search(r"\}Allocates (.+)$", x))), "")
