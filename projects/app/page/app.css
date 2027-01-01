@@ -36,7 +36,7 @@ table{border-collapse:collapse;width:100%}th,td{text-align:start;padding:9px 12p
 .chip.hot{background:var(--hot-soft);color:var(--hot)}.chip.warn{background:var(--warn-soft);color:var(--warn)}.chip.ok{background:var(--ok-soft);color:var(--ok)}.chip.go{background:var(--go-soft);color:var(--go)}
 .i-magic{color:var(--i-magic)}.i-rare{color:var(--i-rare)}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}.tabs>*{flex:none;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--dim);padding:10px 12px;min-height:44px;text-decoration:none;font-weight:600}.tabs>[aria-current],.tabs>[aria-selected=true]{color:var(--ink);border-color:var(--go)}
-.seg{display:inline-flex;border:1px solid var(--field);border-radius:var(--r-s);overflow:hidden}.seg>button{border:0;border-radius:0;background:none}.seg>button+button{border-left:1px solid var(--line)}.seg>[aria-pressed=true]{background:var(--go);color:var(--go-ink)}
+.seg{display:inline-flex;border:1px solid var(--field);border-radius:var(--r-s);overflow:hidden}.seg>button{border:0;border-radius:0;background:none}.seg>button+button{border-left:1px solid var(--line)}.seg>[aria-pressed=true],.seg>[aria-pressed=true]:hover:enabled{background:var(--go);color:var(--go-ink)}
 .empty{border:1px dashed var(--edge);border-radius:var(--r);padding:28px 20px;text-align:center;color:var(--dim)}.empty p{margin-inline:auto}
 .skeleton{border-radius:var(--r);background:var(--raise);min-height:120px;animation:wait 1.2s ease-in-out infinite alternate}@keyframes wait{to{opacity:.45}}
 /* A page while it loads: first.js draws its shapes. They come in after a moment, so that a page that is there at once doesn't blink. */
