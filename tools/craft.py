@@ -949,9 +949,8 @@ def cmd_review(a) -> int:
     """Save what one reader said, or print what a reader gets: what to ask of it, and the craft without the finder's reasons."""
     r = route(a.craft)
     if not a.verdict:
-        import last_read   # it reads receipts, which read crafts
-
-        print("\n\n".join(f"What a reader of the {part} gets first:\n{last_read.brief(part)}\n{asks}" for part, asks in ASKS.items() if a.part in (None, part)) + "\n")
+        said = lambda part: subprocess.run([sys.executable, str(Path(__file__).with_name("last_read.py")), "brief", part], capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()  # noqa: E731   run, not imported: it reads receipts, which read crafts
+        print("\n\n".join(f"What a reader of the {part} gets first:\n{said(part)}\n{asks}" for part, asks in ASKS.items() if a.part in (None, part)) + "\n")
         print(r["name"] + "\n" + "\n".join(bought_words(r) + steps(r)) + f"\nClaimed: {money(min(r['profit'], r['promised']))} div profit on average, {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time, spends {money(r['spent'])} and 1 in 10 over {money(r['spent_bad'])}")
         return 0
     if not (a.reviewer and a.part and a.why):
@@ -1083,11 +1082,9 @@ def tries() -> list[dict]:
 
 def to_app() -> None:
     """The app's copy of the saved crafts. Not having it written never stops a craft."""
-    import craft_page
-    try:
-        craft_page.write()
-    except OSError as e:
-        print(f"the app's crafts weren't written ({e}): python tools/craft_page.py", file=sys.stderr)
+    done = subprocess.run([sys.executable, str(Path(__file__).with_name("craft_page.py"))], capture_output=True, text=True, encoding="utf-8")   # run, not imported: the page asks for this file
+    if done.returncode:
+        print(f"the app's crafts weren't written ({(done.stderr.strip().splitlines() or ['no reason given'])[-1]}): python tools/craft_page.py", file=sys.stderr)
 
 
 def cmd_record(a) -> int:

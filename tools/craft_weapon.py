@@ -243,12 +243,11 @@ def search(r: dict, least: float, most: dict) -> str | None:
         return None
 
 
-def onto(made: dict, r: dict) -> dict:
+def onto(made: dict, r: dict, buy) -> dict:
     """The page's craft with every figure from here. Its places go: the page works out the item in hand."""
     out, cost = work_out(made, r), craft_sim.material_prices()["div"]
     s, first = out["sums"], made["places"][0]
-    import craft_page   # it asks for this file in turn
-    limit = craft_page.buy(r | {"sure": s["sure"], "typical": s["middle"]}, cost["Chaos Orb"])
+    limit = buy(r | {"sure": s["sure"], "typical": s["middle"]}, cost["Chaos Orb"])
     listed = {}
     if out["weaker"]:
         limit["table"] = rows = worth_paying(r, s, out["weaker"], average([{"text": x} for x in limit["want"]]), limit["most"]["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(limit["most"]["unit"], cost["Exalted Orb"]))
