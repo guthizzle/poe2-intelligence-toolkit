@@ -95,7 +95,7 @@ What each check looks at:
   uptime                     each condition, stack, charge and buff the damage counts all the time, its share of the boss fight, and the damage with that counted (tools/uptimes.py)
   planner-stale              the .build file beside it shows other passives, skills or supports than any finished loadout: a warning
   set-defence                defensive passives only one weapon set has, so the other set's skills are used without them
-  empty-slot, no-recovery, rests-on, enablers, owner-bar, gear-changes, stages, slow-support, fed-support, idle-support, idle-line, not-crit-recently, no-catalyst, free-affix, holds-itself, first-hit, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
+  empty-slot, fires-too-fast, charm-slots, no-recovery, rests-on, enablers, owner-bar, gear-changes, stages, slow-support, fed-support, idle-support, idle-line, not-crit-recently, no-catalyst, free-affix, holds-itself, first-hit, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
@@ -1257,6 +1257,15 @@ def capped(name: str, base: dict, when: str, out: Findings) -> None:
             out.add("resistance", "info" if when == "campaign" else "fail", name, f"{e} resistance is {base[e + '_res']:.0f}%, the cap is {RESISTANCE_CAP}%", "PoB result", e)
 
 
+def average_played(pob: Pob, info: dict, path: Path, name: str) -> float | None:
+    """The loadout's average over the longest boss fight, played out, None where it can't be."""
+    try:
+        r = fights.against(pob, info, fight_rows.plan_of(path, name), n=int(fight_rows.setting("fights_in_check")))
+    except ValueError:      # no damage, or a cycle that can't be read: other findings say so
+        return None
+    return round(r["cases"]["likely"]["dps"])
+
+
 def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Findings, path: Path) -> dict:
     base, context = info["base"], info["context"]
     level, when = context["level"], stage(name, context["level"])
@@ -1416,7 +1425,10 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     use = pob.skill_use()
     condition_checks(pob, name, info, view, out, ailing, use)
     uncounted_checks(pob, name, base, view["custom"] or [], out)
-    hazard_checks(pob, name, view, pob.parts(), out)
+    parts = pob.parts()
+    hazard_checks(pob, name, view, parts, out)
+    review_checks.too_fast(name, parts, out)
+    review_checks.charm_slots(name, view, base, out)
     banner_checks(name, view, pob.settings(), out)
     liturgy_checks(name, view, pob.describe()["items"] or {}, out)
     corrupted_checks(name, pob.describe()["items"] or {}, out)
@@ -1444,7 +1456,8 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         review_checks.no_recovery(name, base, out)
         review_checks.rests_on(pob, name, base, out)
     if late:
-        review_checks.under_bar(name, base, out, builds.of(path), row.get("travel_speed"))
+        row["fight_average"] = average_played(pob, info, path, name)
+        review_checks.under_bar(name, base, out, builds.of(path), row.get("travel_speed"), row["fight_average"])
         review_checks.stages(name, use, out)
         file = pob.describe()
         review_checks.idle_supports(pob, name, file["groups"], base, out)

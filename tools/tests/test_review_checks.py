@@ -207,6 +207,31 @@ class Order(unittest.TestCase):
         self.assertIn("effective life 16,000 of 40,000", found[0][1])
         self.assertNotIn("rarity", found[0][1])
 
+    def test_the_played_out_fight_counts_when_it_is_lower(self):
+        found = []
+        out = mock.Mock(add=lambda code, level, name, what, *rest: found.append(what))
+        base = {"ehp": 30000, "rarity": 120, "dps": 10_400_000}
+        with mock.patch.object(rc.builds, "least", lambda what, gear="", build=None: 10e6 if what == "damage" else None):
+            rc.under_bar("x", base, out, fight=10_100_000)
+            self.assertEqual(found, [])
+            rc.under_bar("x", base, out, fight=9_900_000)
+        self.assertIn("damage 9,900,000 of 10,000,000", found[0])
+        self.assertIn("PoB shows 10,400,000", found[0])
+
+    def test_effects_pushed_out_before_they_go_off(self):
+        row = {"name": "Shards", "counted": 1, "limit": 0, "projectiles": 1, "burst_uses": 16, "held_cast": 2.6 / 16, "cast": 3 / 16, "detonation": 3.0, "minion": False, "triggered": False}
+        for change, faults in (({}, 1), ({"held_cast": 3.1 / 16}, 0), ({"detonation": 1.5}, 0), ({"counted": 0}, 0), ({"burst_uses": None, "limit": 16}, 1), ({"burst_uses": None}, 0)):
+            with self.subTest(change=change):
+                found = []
+                rc.too_fast("x", [{**row, **change}], mock.Mock(add=lambda *a: found.append(a)))
+                self.assertEqual(len(found), faults)
+
+    def test_more_charms_than_slots(self):
+        for slots, faults in ((2, 1), (3, 0), (None, 0)):
+            found = []
+            rc.charm_slots("x", {"items": [{"slot": f"Charm {n}"} for n in (1, 2, 3)]}, {"charm_slots": slots}, mock.Mock(add=lambda *a: found.append(a)))
+            self.assertEqual(len(found), faults)
+
     def test_a_finished_build_whose_enablers_nobody_looked_at_is_named(self):
         look = {"at": "2027-01-01T00:00:00Z", "skill": "Spark", "best": "a hat", "gain": 0.1, "share": 0.5, "unproven": ""}
         for late, looks, said in (({}, [], None), ({"Endgame (lvl 95)": "Spark"}, [], "packages.py rank"), ({"Endgame (lvl 95)": "Spark"}, [{**look, "skill": "Comet"}], "packages.py rank"),

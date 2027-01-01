@@ -159,6 +159,21 @@ def group_and_level(texts, pools, item_level, fractured=()):
     return out
 
 
+def highest_modifier(raw):
+    """The level of the highest modifier this rare or magic item has to have, 0 when no line is known: a character needs 80% of it. A line that several modifiers give counts as the lowest."""
+    lines = [x.strip() for x in raw.strip().split("\n") if x.strip()]
+    base = next((x for x in lines[1:4] if x in ob.bases()), None) or next((b for b in sorted(ob.bases(), key=len, reverse=True) if len(lines) > 1 and b in lines[1]), None)
+    at = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), None)
+    if base is None or at is None:
+        return 0
+    rules, top = mod_rules(), 0
+    for _, text in body_of(lines[at + 1 + int(lines[at].split(":")[1]):]):
+        key, nums = ob.shape(text)
+        fits = [rules[r[3]][1] for p in ob.bases()[base] if p for r in ob.pool(p).get(key, []) if r[3] in rules and not r[0].startswith("corrupt") and all(a[0] <= b[1] for a, b in zip(nums, r[2]))]
+        top = max(top, min(fits, default=0))
+    return top
+
+
 TWO_SOCKETS = {"Body Armour", "Staff", "Warstaff", "Bow", "Crossbow", "Talisman", "Two Hand Mace", "Two Hand Sword", "Two Hand Axe"}
 ONE_SOCKET = {"Helmet", "Gloves", "Boots", "TowerShield", "CrestShield", "Targe", "Buckler", "Focus", "Wand", "Sceptre", "One Hand Mace", "One Hand Sword",
               "One Hand Axe", "Spear", "Dagger", "Claw", "Flail", "TrapTool"}

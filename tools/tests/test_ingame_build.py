@@ -172,6 +172,11 @@ class Gear(unittest.TestCase):
         self.assertEqual(ib.needs(item("Ring1", "", 10, item_level=80)), 10)
 
 
+    def test_a_planned_rare_goes_by_its_lines_not_by_item_level_82(self):
+        raw = "Rarity: RARE\nSearched\nRawhide Belt\nItem Level: 82\nImplicits: 0\n+13% to Cold Resistance\n+13% to Fire Resistance"
+        self.assertLess(ib.needs(item("Belt1", "", 1, rarity="RARE", item_level=82, raw=raw)), 20)
+        self.assertEqual(ib.needs(item("Belt1", "", 1, rarity="RARE", item_level=82, raw="nothing known")), 65)
+
     def test_a_level_the_item_says_itself_counts(self):
         self.assertEqual(ib.needs(item("Ring1", "", 52, rarity="RARE", item_level=80, level_said=True)), 52)
 
@@ -300,7 +305,9 @@ class WholeFile(unittest.TestCase):
         order = [now[s]["additional_text"] for s in now if "Next points" in now[s].get("additional_text", "")]
         self.assertTrue(any("number 1 of" in x for x in order))
         self.assertEqual(len({x.split("number ")[1].split(" ")[0] for x in order}), len(order))
-        self.assertEqual({i["level_interval"][0] for i in build["inventory_slots"]}, {max(3, i["level_interval"][0] if i["level_interval"][0] != 40 else 0) for i in plain["inventory_slots"]})
+        starts = lambda b: {i["level_interval"][0] for i in b["inventory_slots"]}  # noqa: E731
+        self.assertEqual({x for x in starts(build) if x > 40}, {x for x in starts(plain) if x > 40}, "a piece waits until it can be worn")
+        self.assertNotIn(40, starts(build))
         with self.assertRaisesRegex(ib.BadPlan, "has not begun"):
             self.make([(1, "Campaign (lvl 20)", False), (30, "Endgame (lvl 90)", True), (40, "Endgame (lvl 90)", False)], show_all_from=25)
 

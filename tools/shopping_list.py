@@ -327,7 +327,10 @@ class Planner:
             # Their base is its implicit. Ask for it while the search is strict, if the build uses it and can wear it.
             if self.base_level(item["base"]) <= cap and self.implicit_used(pob, slot, item):
                 spec["base"] = item["base"]
-        return {"job": spec, "want": [" / ".join(r["text"]) for r in rows], "texts": [(r["text"][0], r["ids"][0]) for r in rows], "lost": lost,
+        asks = self.base_level(spec["type"]) if "type" in spec else 0     # a link that names a base has to let it be worn: at level 21 a base for level 33 finds nothing
+        if "lvl" in spec["f"]:
+            spec["f"]["lvl"] = max(cap, asks)
+        return {"job": spec, "need": asks, "want": [" / ".join(r["text"]) for r in rows], "texts": [(r["text"][0], r["ids"][0]) for r in rows], "lost": lost,
                 "carries": self.carrying(pob, slot, item, rows),
                 "ignored": [x for x in item["explicit"] if x not in used] if len(used) >= 2 else []}
 
