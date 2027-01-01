@@ -9,7 +9,7 @@ gems.jsonl       every gem PoB knows: its ids, tier, family, and the skills it g
 skills.jsonl     every skill behind a gem: levels, attack damage by level, how many forms it has, the stats of a support
 counted.jsonl    every skill stat PoB counts, with the conditions it asks for
 bases.jsonl      sockets of a base, damage of a weapon by type, what a flask gives back
-uniques.jsonl    uniques that take jewels, and how many
+uniques.jsonl    uniques that take jewels, and how many; unique jewels that are limited, to how many, and the kind that shares the limit
 spectres.jsonl   PoB's id of every monster a Spectre or a companion can be
 
 `rows()` gives a file's rows from the database, and builds them first in a copy that has none for its pin. Stdlib only.
@@ -106,10 +106,13 @@ def bases(text: str) -> list[dict]:
 def jewel_uniques(folder: Path) -> list[dict]:
     out = {}
     for f in sorted(folder.rglob("*.lua")):
-        for text in re.findall(r"\[\[(.*?)\]\]", f.read_text(encoding="utf-8"), re.S):
-            if m := re.search(r"^Sockets:(.*\bJ\b.*)$", text, re.M):
-                out[text.strip().splitlines()[0].strip()] = m[1].count("J")
-    return [{"name": n, "jewels": j} for n, j in out.items()]
+        whole = f.read_text(encoding="utf-8")
+        made = ["\n".join(re.findall(r'^\s*"(.*)",?$', x, re.M)) for x in re.findall(r"= \{\n(.*?)\n\s*\}", whole, re.S)]    # the ones PoB puts together by code, such as Megalomaniac
+        for text in (*re.findall(r"\[\[(.*?)\]\]", whole, re.S), *made):
+            sockets, most = re.search(r"^Sockets:(.*\bJ\b.*)$", text, re.M), re.search(r"^Limited to: (\d+) ?(\w*)\s*$", text, re.M)
+            if sockets or most:
+                out[text.strip().splitlines()[0].strip()] = {"jewels": sockets[1].count("J") if sockets else 0, "most": int(most[1]) if most else None, "most_of": most[2] or None if most else None}
+    return [{"name": n, **r} for n, r in out.items()]
 
 
 def tree(text: str) -> tuple[list[dict], list[dict]]:

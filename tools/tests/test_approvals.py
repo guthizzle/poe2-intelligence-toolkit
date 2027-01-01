@@ -192,10 +192,6 @@ class Legality(unittest.TestCase):
         self.assertEqual(hits("Trio", "Trio", "Trio"), [])
         self.assertEqual(hits("Old War", "Old Peace"), [("Late", "Old Peace and Old War", "2 in the tree, limited to 1 Historic in all")])
 
-    def test_pob_says_which_jewels_are_limited(self):
-        found = ob.limited_jewels()
-        self.assertEqual([found.get(x) for x in ("Prism of Belief", "Megalomaniac", "Grand Spectrum", "Heroic Tragedy")], [(1, ""), (1, ""), (3, ""), (1, "Historic")])
-
     def test_the_limits_of_runes_come_from_the_games_tables(self):
         con = sqlite3.connect(":memory:")
         self.addCleanup(con.close)

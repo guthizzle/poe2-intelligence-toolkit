@@ -112,15 +112,8 @@ def too_many_runes(root):
 
 @lru_cache(None)
 def limited_jewels():
-    """{unique jewel: (how many one character may have in, the kind that shares the limit, such as Historic, or "")}, from PoB's own texts."""
-    files = [POB / "Data" / "Uniques" / "jewel.lua", POB / "Data" / "Uniques" / "Special" / "Generated.lua"]
-    text, out = "\n".join(f.read_text(encoding="utf-8") for f in files if f.exists()), {}
-    for block in re.split(r"\[\[\n|\{\n(?=\s*\"[A-Z])", text)[1:]:
-        lines = [x.strip().rstrip(",").strip('"') for x in block.split("\n")]
-        end = next((i for i, x in enumerate(lines) if x.startswith(("]]", "}"))), len(lines))
-        if m := next((m for x in lines[:end] if (m := re.fullmatch(r"Limited to: (\d+) ?(\w*)", x))), None):
-            out[lines[0]] = int(m[1]), m[2]
-    return out
+    """{unique jewel: (how many one character may have in, the kind that shares the limit, such as Historic, or "")}."""
+    return {r["name"]: (r["most"], r["most_of"] or "") for r in pob_facts.rows("uniques") if r["most"]}
 
 
 def too_many_jewels(root):

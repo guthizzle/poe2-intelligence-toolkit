@@ -1122,11 +1122,13 @@ CREATE TABLE "pob_base_hit" (
   PRIMARY KEY ("base_id", "type")
 );
 
--- A unique that takes jewels, and how many.
+-- A unique that takes jewels, and how many; and a unique jewel of which one character may have only some in the tree: most, and the kind that counts together.
 -- Filled by: get_pob_facts
 CREATE TABLE "unique_jewels" (
   "name" TEXT PRIMARY KEY REFERENCES item_name(name),
   "jewels" INTEGER NOT NULL,
+  "most" INTEGER,
+  "most_of" TEXT,
   "source_id" INTEGER REFERENCES source(id)
 );
 

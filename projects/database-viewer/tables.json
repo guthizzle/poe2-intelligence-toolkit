@@ -112,7 +112,7 @@
    "pob_gem_skill": {"title": "Skills a gem gives", "name": "gem", "sub": "skill", "join": "left join pob_gem g on g.id = t.gem_id left join pob_skill s on s.id = t.skill_id", "add": {"gem": "g.name", "skill": "s.name"}, "show": ["gem", "n", "skill"]},
    "pob_base": {"title": "Bases in PoB", "name": "name", "sub": "sockets", "show": ["name", "sockets", "attacks_per_second", "gives", "amount", "seconds"]},
    "pob_base_hit": {"title": "Weapon damage of a base", "name": "base", "sub": "type", "join": "left join pob_base b on b.id = t.base_id", "add": {"base": "b.name"}, "show": ["base", "type", "low", "high"]},
-   "unique_jewels": {"title": "Uniques that take jewels", "name": "name", "value": "jewels", "show": ["name", "jewels"]},
+   "unique_jewels": {"title": "Uniques that take jewels, and limited jewels", "name": "name", "value": "jewels", "show": ["name", "jewels", "most", "most_of"]},
    "spectre": {"title": "Spectres in PoB", "name": "name", "show": ["name", "id"]},
    "keyword": {"title": "Keywords", "name": "term", "sub": "text", "show": ["term", "text"]},
    "npc_line": {"title": "Dialogue options", "name": "text", "sub": "npc", "join": "left join npc n on n.id = t.npc_id",
