@@ -300,7 +300,8 @@ def lords() -> list[list]:
 
 
 def scan(hours: float, kinds: list[str]) -> list[dict]:
-    """Every weapon with +levels seen on sale in the last hours, magic or rare, and what the best way on from it makes of it: [{"gain", "price", "worth", "now", "go", "item"}], best first.
+    """Every weapon with +levels seen on sale in the last hours, magic or rare, and what the best way on from it makes of it: [{"gain", "middle", "loses", "price", "worth", "now", "go"}],
+    best first by the lower of average and usual result.
     A magic one gets its attack speed by essence first. Prices: only what asks allow, so a slot with few listings of its +levels isn't looked at."""
     import craft_page
     now, by, out = datetime.now(timezone.utc), {}, []
@@ -328,7 +329,7 @@ def scan(hours: float, kinds: list[str]) -> list[dict]:
     with ThreadPoolExecutor(WIDE) as pool:
         for got in pool.map(run, [tasks[i::WIDE] for i in range(WIDE)]):
             out += got
-    return sorted(out, key=lambda x: -x["gain"])
+    return sorted(out, key=lambda x: (-min(x["gain"], x.get("middle", x["gain"])), -x["gain"]))
 
 
 def told(r: dict) -> str:
@@ -369,7 +370,7 @@ def main() -> int:
     a = p.parse_args()
     if a.craft == "scan":
         for x in scan(a.hours, a.kind)[:a.most]:
-            print(f"{x['gain']:6.1f} div on a {x['rarity']} {x['base']} (level {x['level']}) at {x['price']:.3g}: worth {x['worth']:.1f}, sold now {x['now']:.1f}. {x['go']}\n        {'; '.join(y['text'] + (' (fractured)' if y['locked'] else '') + (' (bone)' if y['bone'] else '') for y in x['lines'])}. Seen {x['seen']}")
+            print(f"{x['gain']:6.1f} div on average, {x.get('middle', x['gain']):.1f} usually, loses {x.get('loses', 0):.0%}, on a {x['rarity']} {x['base']} (level {x['level']}) at {x['price']:.3g}: worth {x['worth']:.1f}, sold now {x['now']:.1f}. {x['go']}\n        {'; '.join(y['text'] + (' (fractured)' if y['locked'] else '') + (' (bone)' if y['bone'] else '') for y in x['lines'])}. Seen {x['seen']}")
         return 0
     r = craft.route(a.craft)
     if not can(r):
