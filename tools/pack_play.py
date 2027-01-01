@@ -63,6 +63,11 @@ class Skill:
     chain_share: float = 1.0         # of its damage after it chained
     pierces: float = 0.0             # enemies behind the target it goes on through
     pierce_share: float = 1.0        # of its damage after it pierced
+    ignite: float = 0.0              # a second, one hit's
+    ignite_crit: float = 0.0
+    ignite_chance: float = 0.0
+    ignite_s: float = 0.0
+    ignite_wild: float = 0.0         # metres it jumps with Wildfire
     shard_radius: float = 0.0
     shard_hit: float = 0.0
     shard_crit_hit: float = 0.0
@@ -72,14 +77,18 @@ class Skill:
 class Burst:
     """What a dying enemy does to those around it."""
     name: str
-    does: str                        # explode: a share of its life; plague: the poison damage it took, up to that share; spread: its poisons; burn: an ignite from a share of the hit's Overkill
+    does: str                        # explode: a share of its life; plague: the poison damage it took, up to that share; spread: its poisons; burn: an ignite from a share of the hit's Overkill; blast: its own damage, whoever died
     chance: float
     radius: float
     share: float = 0.0
     most: int = 0                    # enemies a spread reaches
-    needs: str = ""                  # poison, regular poison, hit (killed by the hit itself)
+    needs: str = ""                  # poison, regular poison, hit (killed by the hit itself), ignite (lit by `lit`)
     grows: float = 0.0               # plague: more area at full plague, share
     wild: float = 0.0                # burn: metres an ignite jumps to the next enemy after WILD seconds, 0 without Wildfire
+    lit: str = ""                    # needs ignite: whose; "hit" for the skill's own, which a kill by that hit counts for too
+    flat: float = 0.0                # blast: the damage, and on a critical hit
+    flat_crit: float = 0.0
+    crit: float = 0.0
 
 
 @dataclass(slots=True)
@@ -156,6 +165,12 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
         on = [p for p in m.poisons if p[1] > t]
         for b in bursts:
             if b.needs == "poison" and not on or b.needs == "regular poison" and not any(p[2] for p in on) or b.needs == "hit" and how != "hit" or rng.random() >= b.chance:
+                continue
+            if b.needs == "ignite" and not (m.burn and m.burn[1] > t and m.burn[4] == b.lit or b.lit == "hit" and how == "hit" and skill.ignite and rng.random() < skill.ignite_chance):
+                continue
+            if b.does == "blast":
+                for o in near(m.x, m.y, b.radius):
+                    hurt(o, b.flat_crit if rng.random() < b.crit else b.flat, b.name)
                 continue
             if b.does == "spread":
                 around = sorted(near(m.x, m.y, b.radius), key=lambda o: math.hypot(o.x - m.x, o.y - m.y))
@@ -234,6 +249,8 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
             if rng.random() < (skill.poison_crit_chance if crit else skill.poison_chance):
                 poison(m, share * (skill.poison_crit if crit else skill.poison), t + skill.poison_s, not skill.necrotic)
             hurt(m, share * (skill.crit_hit if crit else skill.hit) * rng.uniform(skill.lo, skill.hi), "hit")
+            if skill.ignite and m.alive and rng.random() < skill.ignite_chance:
+                light(m, share * (skill.ignite_crit if crit else skill.ignite), t + skill.ignite_s, skill.ignite_wild, "hit")
 
     def jump():
         """One strike of a use that goes from enemy to enemy: on the nearest one in its zone, where you then stand."""
@@ -354,7 +371,7 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                 for o in near(m.x, m.y, m.burn[3]):
                     if o is not m:
                         light(o, m.burn[0], m.burn[1], m.burn[3], m.burn[4])
-            hurt(m, m.burn[0] * TICK, m.burn[4])
+            hurt(m, m.burn[0] * TICK, "ignite" if m.burn[4] == "hit" else m.burn[4])
         for m in monsters:
             if not m.alive or not m.poisons:
                 continue
@@ -377,5 +394,6 @@ def clears(skill: Skill, bursts: list[Burst], *, n: int, seed: int, speed: float
     mean = lambda key: sum(r[key] for r in runs) / n  # noqa: E731
     dead = sum(sum(r["by"].values()) for r in runs) or 1
     names = {k for r in runs for k in r["by"]}
-    return {**{k: mean(k) for k in ("seconds", "busy", "uses", "strikes", "let_go", "first", "left")}, "by": dict(sorted(((k, sum(r["by"].get(k, 0) for r in runs) / dead) for k in names), key=lambda x: -x[1])),
+    spread = (sum((r["seconds"] - mean("seconds")) ** 2 for r in runs) / max(n - 1, 1) / n) ** 0.5
+    return {"give_or_take": 2 * spread, **{k: mean(k) for k in ("seconds", "busy", "uses", "strikes", "let_go", "first", "left")}, "by": dict(sorted(((k, sum(r["by"].get(k, 0) for r in runs) / dead) for k in names), key=lambda x: -x[1])),
             "packs_ps": (field_["packs"] - mean("left") / field_["size"]) / mean("busy") if mean("busy") else 0.0}

@@ -573,6 +573,20 @@ def dearest(book, title, roll=None, mine=True, raw=""):
     return (book.price(key), f"poe.ninja, {book.rows[key]['time']:%Y-%m-%d}") if key else None
 
 
+SOCKETED = ("runes", "soul-cores", "idols", "abyssal-bones")    # where the saved prices keep what goes in a socket
+
+
+def rune_price(book, name: str) -> tuple[float, str] | None:
+    """(divines, which price) of a rune, idol, soul core or eye, or None. Nobody sells a Legacy rune: an Aldur's Legacy makes it out of its unique, so it costs both [rune/aldurs-legacy]."""
+    if key := next((k for kind in SOCKETED if (k := f"{kind}/{name}".lower()) in book.rows), None):
+        return book.price(book.rows[key]["key"]), f"{book.rows[key]['time']:%Y-%m-%d}"
+    row = next(iter(db.game().execute("select wear_limit from socketable where name = ?", (name,))), None) if name.startswith("Legacy of ") else None
+    if not row or "Aldur's Legacy" not in (row[0] or ""):
+        return None
+    maker, unique = rune_price(book, "Aldur's Legacy"), dearest(book, name.removeprefix("Legacy of "), mine=False)
+    return (maker[0] + unique[0], f"an Aldur's Legacy, {maker[0]:.3g}, and {name.removeprefix('Legacy of ')}, {unique[0]:.3g}, {maker[1]}") if maker and unique else None
+
+
 def check_ingame(path, gems_only=False):
     """An in-game .build file: gem ids, and the items it names."""
     with open(path, encoding="utf-8") as f:

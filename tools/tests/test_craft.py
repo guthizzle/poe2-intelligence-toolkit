@@ -242,6 +242,14 @@ class Market(unittest.TestCase):
         self.assertIn("9 made together usually 4.0", self.unready(good, r, {"sure": 15, "middle": 2, "batch": batch | {"each": 4.0}})[0])
         self.assertIn("a third less", self.unready(good, r, {"sure": 15, "middle": 2, "batch": batch | {"third": -1.0}})[0])
 
+    def test_one_method_on_several_bases_is_one_craft(self):
+        row = lambda base, use, dps=None, start="rare": {"base": base, "start_rarity": start, "places": [{"use": use, "met": 1.0, "dps": dps}, {"use": "Orb of Annulment", "met": 0.1}]}  # noqa: E731
+        swords = [row("Messer", "Greater Essence of Haste", 300, "magic"), row("Molten Hammer", "Greater Essence of Haste", 200, "magic")]
+        said = craft.by_method([*swords, row("Gold Ring", "Exalted Orb")])
+        self.assertIn("2 different methods", said)
+        self.assertIn("ONE METHOD, 2 bases: Messer, Molten Hammer", said)
+        self.assertNotIn("ONE METHOD", craft.by_method([row("Gold Ring", "Exalted Orb"), row("Gold Ring", "Chaos Orb")]))
+
     def test_a_batch_is_as_many_as_sell_and_every_base_counts_at_the_dearest_price(self):
         import craft_weapon
         on_sale = [(120.0, 2.0, "", "a"), (120.0, 3.0, "", "a"), (110.0, 3.0, "", "b"), (60.0, 1.0, "", "c"), (130.0, 90.0, "", "d")]
@@ -250,7 +258,8 @@ class Market(unittest.TestCase):
             b = craft_weapon.together({}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 1.5)
             self.assertEqual((b["n"], b["start"], b["mean"], b["third"]), (3, 3.0, 17.0, 6.0))
             self.assertAlmostEqual(b["each"], b["total"] / 3, delta=0.06)
-            self.assertEqual(b["loses"], 0.33)
+            self.assertEqual((b["loses"], b["one"]), (0.33, 7.0))
+            self.assertIn("The usual single one makes 7.0, and 33% lose money", craft_weapon.batch_words({"name": "x"}, b))
             self.assertIsNone(craft_weapon.together({}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 0.5), "one alone is no batch")
 
     def unready(self, sale, r, made):
@@ -954,7 +963,7 @@ class Joined(unittest.TestCase):
         fillers, more = [line(f"+{n} to maximum Mana", "prefix") for n in (30, 40, 50)], line("+20% to Maximum Quality", "prefix", "craft", 1, "+20% to Maximum Quality")
         level = line("+3 to Level of all Test Skills", "suffix", good="+3 to Level of all Test Skills")
         r = {"places": [{"n": 1, "use": "Essence of Test", "omens": [], "looks": "", "lines": [*fillers, level]},
-                        {"n": 2, "use": None, "role": "sell", "met": 1.0, "sells": 8.0, "looks": "x; then 7 Test Catalysts to 34% quality, so that +3 counts as +4 (2.1 div)", "lines": [*fillers[:2], level, more]}]}
+                        {"n": 2, "use": None, "role": "sell", "met": 1.0, "sells": 8.0, "looks": "x" + route_finder.polish_words({"times": 7, "use": "Test Catalyst", "quality": 34, "cost": 2.1}), "lines": [*fillers[:2], level, more]}]}
         with mock.patch.object(craft_page.craft_sim, "material_prices", lambda: {"div": {"Test Catalyst": 0.3}}), mock.patch.object(craft_page.market, "gold", lambda: {}):
             craft_page.polishing(r)
         self.assertEqual(r["places"][1]["polish"], {"use": "Test Catalyst", "times": 7, "quality": 34, "cost": 2.1})
@@ -964,6 +973,22 @@ class Joined(unittest.TestCase):
         r["places"][0]["lines"] = [*fillers[:2], level]
         self.assertEqual(craft_page.quick(r), "", "with a prefix missing the essence can take the +levels")
 
+
+    def test_weapons_without_levels_are_looked_at_by_their_damage(self):
+        """They were left out, so a weapon that sells by its damage alone could never be found."""
+        import datetime as dt
+        import types
+        import craft_weapon
+        now, sent = dt.datetime.now(dt.timezone.utc), []
+        sale = lambda text: {"base": "Test Blade", "gone": None, "div": 3.0, "time": now, "mods": "{P1}", "ilvl": 80, "text": text}  # noqa: E731
+        run = lambda *a, **k: sent.extend(json.loads(k["input"])["scan"]) or types.SimpleNamespace(stdout="[]")  # noqa: E731
+        with mock.patch.multiple(craft_weapon, asked=lambda *a: ([[100, 1.0]], craft_weapon.MANY), counted=lambda *a: ([], ""), steps=lambda: [], lords=lambda: [],
+                                 own_lines=lambda x, pool: [{"text": x["text"], "side": "prefix", "locked": False}]), \
+             mock.patch.object(craft_weapon.listings, "saved", lambda _: [sale("Adds 20 to 30 Fire Damage"), sale("+50 to Accuracy Rating")]), mock.patch.object(craft_weapon.listings, "stats_of", lambda x: {}), \
+             mock.patch.multiple(craft_weapon.craft_sim, bases=lambda: {"b": {"name": "Test Blade", "pool": "test", "rate": 1}}, material_prices=lambda: {"div": {"Greater Essence of Haste": 0.1}}, exported=lambda p: p), \
+             mock.patch.object(craft_page, "weapon", lambda r: {}), mock.patch.object(craft_weapon.subprocess, "run", run):
+            craft_weapon.scan(24, [])
+        self.assertEqual([i["lines"][0]["text"] for t in sent for i in t["items"]], ["Adds 20 to 30 Fire Damage"])
 
 
 if __name__ == "__main__":

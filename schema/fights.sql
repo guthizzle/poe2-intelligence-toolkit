@@ -153,8 +153,8 @@ CREATE TABLE "pack_burst" (
   "name" TEXT PRIMARY KEY,
   "gem" TEXT REFERENCES "gem"("id"),
   "line" TEXT NOT NULL,
-  "does" TEXT NOT NULL CHECK ("does" IN ('explode', 'plague', 'spread', 'splash', 'burn')),
-  "needs" TEXT CHECK ("needs" IN ('poison', 'regular poison', 'hit')),
+  "does" TEXT NOT NULL CHECK ("does" IN ('explode', 'plague', 'spread', 'splash', 'burn', 'blast')),
+  "needs" TEXT CHECK ("needs" IN ('poison', 'regular poison', 'hit', 'ignite')),
   "chance" REAL NOT NULL,
   "life_share" REAL,
   "most" INTEGER,
@@ -163,22 +163,25 @@ CREATE TABLE "pack_burst" (
   "radius_basis" TEXT NOT NULL CHECK ("radius_basis" IN ('game text', 'client', 'estimate')),
   "why" TEXT NOT NULL,
   "source" TEXT NOT NULL,
-  "game_version" TEXT NOT NULL
+  "game_version" TEXT NOT NULL,
+  "pob_id" TEXT
 );
 
 INSERT INTO "pack_burst" VALUES
-  ('Herald of Plague', 'herald-of-plague', 'Each Poison affecting enemies you kill is Spread to', 'spread', 'regular poison', 1, NULL, 5, 1.8, NULL, 'game text', 'Level 20 numbers. Necrotic Poison cannot be Spread [keyword/necrotic-poison]', 'gem/herald-of-plague', '1.0.1'),
-  ('Contagion', 'contagion', 'Spreads Poison to # enemies', 'spread', 'regular poison', 1, NULL, 5, 1.7, NULL, 'game text', 'As if every enemy that dies has Contagion on it. Necrotic Poison cannot be Spread', 'gem/contagion', '1.0.1'),
-  ('Bursting Plague', 'bursting-plague', 'Poison from Supported Skills also adds #% of Damage per Second to Enemy as Plague', 'plague', 'poison', 1, 0.2, NULL, 1.8, 1, 'client', 'Plague is the poison damage it took, up to 20% of its maximum Life, and the burst is up to twice as large in area (both PoB data). Necrotic Poison behaves like regular Poison but for its limit and spreading [keyword/necrotic-poison], so it counts; not tested in game', 'gem/bursting-plague', '1.0.1'),
-  ('Harbinger of Madness', 'harbinger-of-madness', 'Unstable Apparitions spawned from slain enemies deal #% of that enemy''s Life', 'explode', 'hit', 1, 0.08, NULL, 2, NULL, 'game text', 'Only kills with Melee Hits, not kills by poison; its own base damage is left out', 'gem/harbinger-of-madness', '1.0.1'),
-  ('Explosive Empowerment', NULL, 'Enemies you kill with Empowered Attacks have a #% chance to Explode', 'explode', 'hit', 0.1, 0.1, NULL, 2, NULL, 'estimate', 'As if every attack is Empowered', 'passive/explosive-empowerment', '1.0.1'),
-  ('Explosive Impact', NULL, 'Burning Enemies you kill have a #% chance to Explode', 'explode', NULL, 0.05, 0.1, NULL, 2, NULL, 'estimate', 'As if every enemy burns', 'passive/explosive-impact', '1.0.1'),
-  ('Rivers of Blood', NULL, 'Enemies you kill on Blood Ground have a #% chance to explode', 'explode', NULL, 0.1, 0.1, NULL, 2, NULL, 'estimate', 'As if every enemy stands on Blood Ground', 'passive/rivers-of-blood', '1.0.1'),
-  ('Cursed enemies explode', NULL, 'Cursed Enemies killed by you, or by Allies in your Presence, have a #% chance to explode', 'explode', NULL, 0.33, 0.25, NULL, 2, NULL, 'estimate', 'A Lich passive; as if every enemy is Cursed', 'D-ascendancies/lich', '1.0.1'),
-  ('Splash Damage', NULL, 'Strikes deal Splash Damage', 'splash', NULL, 1, NULL, NULL, 1.5, NULL, 'game text', 'One more Hit on each enemy around the one a Strike hits, taken as strong as the Strike and able to poison like it: the words say Hit, nobody tested the poison. Base radius, more area isn''t in it', 'keyword/splash-damage', '1.0.1'),
-  ('Kulemak explosion', NULL, 'Enemies you kill have a #% chance to explode, dealing a quarter of their maximum Life as Chaos', 'explode', NULL, 0.1, 0.25, NULL, 2, NULL, 'estimate', 'A desecrated modifier with 5% to 10%, taken at its best roll', 'PoB''s unique and desecrated modifier data', '1.0.1'),
-  ('Herald of Ash', 'herald-of-ash', 'Ignite surrounding enemies if Overkill damage is at least #% of enemy''s maximum Life', 'burn', 'hit', 1, 0.49, NULL, 1.2, NULL, 'game text', 'The burn is a plain ignite from its share of the Overkill: more area and Searing Flame aren''t in it, Wildfire on it is', 'gem/herald-of-ash', '1.0.1'),
-  ('Zealous Inquisition', NULL, 'chance for Enemies you Kill to Explode, dealing #%', 'explode', NULL, 0.1, 1, NULL, 2, NULL, 'estimate', 'A Witchhunter passive: all of their maximum Life. Twice the chance on Undead and Demons, which isn''t counted', 'D-ascendancies/witchhunter', '1.0.1');
+  ('Fiery Death', 'fiery-death', 'Enemies Ignited by Supported Skills have #% chance to explode on death', 'explode', 'ignite', 0.6, 0.1, NULL, 2, NULL, 'game text', 'Its damage is Path of Building''s, which grows with yours. Only enemies lit by the skill it supports; one that the igniting hit itself kills counts as lit, which nobody has shown', 'gem/fiery-death', '1.0.1', 'TriggeredFieryDeathPlayer'),
+  ('Herald of Ice', 'herald-of-ice', 'Enemies you Shatter explode', 'blast', 'hit', 1, NULL, NULL, 1.6, NULL, 'game text', 'Its damage is Path of Building''s. As if every enemy your hit kills was frozen by it and so shatters; its own explosions can''t set off more', 'gem/herald-of-ice', '1.0.1', 'HeraldOfIcePlayer'),
+  ('Herald of Plague', 'herald-of-plague', 'Each Poison affecting enemies you kill is Spread to', 'spread', 'regular poison', 1, NULL, 5, 1.8, NULL, 'game text', 'Level 20 numbers. Necrotic Poison cannot be Spread [keyword/necrotic-poison]', 'gem/herald-of-plague', '1.0.1', NULL),
+  ('Contagion', 'contagion', 'Spreads Poison to # enemies', 'spread', 'regular poison', 1, NULL, 5, 1.7, NULL, 'game text', 'As if every enemy that dies has Contagion on it. Necrotic Poison cannot be Spread', 'gem/contagion', '1.0.1', NULL),
+  ('Bursting Plague', 'bursting-plague', 'Poison from Supported Skills also adds #% of Damage per Second to Enemy as Plague', 'plague', 'poison', 1, 0.2, NULL, 1.8, 1, 'client', 'Plague is the poison damage it took, up to 20% of its maximum Life, and the burst is up to twice as large in area (both PoB data). Necrotic Poison behaves like regular Poison but for its limit and spreading [keyword/necrotic-poison], so it counts; not tested in game', 'gem/bursting-plague', '1.0.1', NULL),
+  ('Harbinger of Madness', 'harbinger-of-madness', 'Unstable Apparitions spawned from slain enemies deal #% of that enemy''s Life', 'explode', 'hit', 1, 0.08, NULL, 2, NULL, 'game text', 'Only kills with Melee Hits, not kills by poison; its own base damage is left out', 'gem/harbinger-of-madness', '1.0.1', NULL),
+  ('Explosive Empowerment', NULL, 'Enemies you kill with Empowered Attacks have a #% chance to Explode', 'explode', 'hit', 0.1, 0.1, NULL, 2, NULL, 'estimate', 'As if every attack is Empowered', 'passive/explosive-empowerment', '1.0.1', NULL),
+  ('Explosive Impact', NULL, 'Burning Enemies you kill have a #% chance to Explode', 'explode', NULL, 0.05, 0.1, NULL, 2, NULL, 'estimate', 'As if every enemy burns', 'passive/explosive-impact', '1.0.1', NULL),
+  ('Rivers of Blood', NULL, 'Enemies you kill on Blood Ground have a #% chance to explode', 'explode', NULL, 0.1, 0.1, NULL, 2, NULL, 'estimate', 'As if every enemy stands on Blood Ground', 'passive/rivers-of-blood', '1.0.1', NULL),
+  ('Cursed enemies explode', NULL, 'Cursed Enemies killed by you, or by Allies in your Presence, have a #% chance to explode', 'explode', NULL, 0.33, 0.25, NULL, 2, NULL, 'estimate', 'A Lich passive; as if every enemy is Cursed', 'D-ascendancies/lich', '1.0.1', NULL),
+  ('Splash Damage', NULL, 'Strikes deal Splash Damage', 'splash', NULL, 1, NULL, NULL, 1.5, NULL, 'game text', 'One more Hit on each enemy around the one a Strike hits, taken as strong as the Strike and able to poison like it: the words say Hit, nobody tested the poison. Base radius, more area isn''t in it', 'keyword/splash-damage', '1.0.1', NULL),
+  ('Kulemak explosion', NULL, 'Enemies you kill have a #% chance to explode, dealing a quarter of their maximum Life as Chaos', 'explode', NULL, 0.1, 0.25, NULL, 2, NULL, 'estimate', 'A desecrated modifier with 5% to 10%, taken at its best roll', 'PoB''s unique and desecrated modifier data', '1.0.1', NULL),
+  ('Herald of Ash', 'herald-of-ash', 'Ignite surrounding enemies if Overkill damage is at least #% of enemy''s maximum Life', 'burn', 'hit', 1, 0.49, NULL, 1.2, NULL, 'game text', 'The burn is a plain ignite from its share of the Overkill: more area and Searing Flame aren''t in it, Wildfire on it is', 'gem/herald-of-ash', '1.0.1', NULL),
+  ('Zealous Inquisition', NULL, 'chance for Enemies you Kill to Explode, dealing #%', 'explode', NULL, 0.1, 1, NULL, 2, NULL, 'estimate', 'A Witchhunter passive: all of their maximum Life. Twice the chance on Undead and Demons, which isn''t counted', 'D-ascendancies/witchhunter', '1.0.1', NULL);
 
 -- How a skill clears apart from what PoB says. first: uses on an enemy without your poison that only poison it. reach_m: how far away it can be used. grows: more area for each kill.
 -- shape: line (areas one after another in front of you: length_m and half_m, half its width, before more area; base_m is the radius PoB starts from, so that its radius says how
@@ -281,7 +284,7 @@ INSERT INTO "fight_setting" VALUES
   ('pack_magic_life', 2, 'times', 'Life of a magic monster against a normal one: not in the client tables, our estimate'),
   ('pack_life_more', 1.3, 'times', 'More monster life in maps, as the strongest tier of that waystone modifier gives [endgame/waystone-modifiers]'),
   ('pack_level', 80, 'area level', 'Maps are cleared at this level at most; before that at the level of the character'),
-  ('pack_screens', 24, 'screens', 'How many are cleared for an answer'),
+  ('pack_screens', 240, 'screens', 'How many are cleared for an answer: with 24 two sets of screens were up to 0.4 s apart'),
   ('screen_wide', 24, 'm', 'What one screen shows from left to right. Our estimate'),
   ('screen_high', 14, 'm', 'What one screen shows from top to bottom. Our estimate'),
   ('strike_reach', 2, 'm', 'How near you go for a melee skill without a dash of its own. Our estimate'),

@@ -291,6 +291,14 @@ class Parts(unittest.TestCase):
         self.assertEqual(asked.call_count, 1, "each look opens PoB for ten seconds")
         self.assertEqual(w.plan["loadouts"][0]["config"], {"enemyDistance": 20, "buffOnslaught": True, "purpleFlameStacks": 3, "multiplierChannelling": 2})
 
+    def test_a_setting_above_what_the_build_holds_is_lowered(self):
+        """Avatar of Fire was taken while Trinity still counted three elements (2027-01-01)."""
+        x = {"name": NAME, "config": {"configResonanceCount": 300}}
+        w = mock.Mock(title=NAME, plan={"loadouts": [x]}, now={"dps": 9}, measure=lambda plans: [{"dps": 1} for _ in plans])
+        with mock.patch.object(qb, "supplied", return_value=(["configresonancecount"], {"configResonanceCount": 100})), mock.patch.object(qb.make_build, "make"):
+            self.assertNotIn("turned off", qb.Work.settings(w, 0))
+        self.assertEqual(w.plan["loadouts"][0]["config"], {"configResonanceCount": 100})
+
     def test_a_warning_can_turn_a_setting_off_too(self):
         found = [{"id": "condition:conditionenemychilled@x", "level": "warn", "unsupplied": True}, {"id": "condition:conditionenemyshocked@x", "level": "warn"},
                  {"id": "condition:unset-multiplierchannelling@x", "level": "warn", "set": {"multiplierChannelling": 2}}, {"id": "mana@x", "level": "fail"}]

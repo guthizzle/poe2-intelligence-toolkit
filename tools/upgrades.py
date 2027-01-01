@@ -89,7 +89,6 @@ MENDS = {"resistance": r"Resistance", "rarity": r"Rarity of Items", "str": r"to 
 A_LINE = {"fire_res": 38, "cold_res": 38, "lightning_res": 38, "chaos_res": 22, "rarity": 17, "str": 30, "dex": 30, "int": 30}         # about what one modifier gives
 LINE = 0.2         # the gain one more modifier in the wrong place costs, while choosing what to change next
 SETS = 60          # sets of changes measured for a plan with a budget; the rest are left on the sum of what each gains alone
-SOCKETED = ("runes", "soul-cores", "idols", "abyssal-bones")
 DAY = re.compile(r"\d{4}-\d\d-\d\d")   # when a price in words was asked
 EMOTION = re.compile(r"liquid-emotions/(?:diluted |concentrated |potent )?liquid \w+")   # the Ancient ones anoint nothing in a recipe
 KINDS = ("rare", "corruption", "rune", "anoint", "unique", "owned", "support", "passive", "swap", "attributes")
@@ -791,7 +790,8 @@ class Upgrades(gs.Search):
             rolls = ", any roll" if paid and paid[1].startswith("poe.ninja") else ""
             return (paid[0], f"{paid[0]:.3g} div ({paid[1]}{rolls})") if paid else (None, "unknown")
         if s.kind == "rune":
-            return self.saved(next((k for k in self.book.rows if k.split("/")[0] in SOCKETED and k.endswith("/" + s.name.lower())), None))
+            paid = obtainable.rune_price(self.book, s.name)
+            return (paid[0], f"{paid[0]:.3g} div ({paid[1]})") if paid else (None, "unknown")
         if s.kind == "anoint":
             rows = [self.saved(next((k for k in self.book.rows if EMOTION.fullmatch(k) and k.endswith(" " + e.lower())), None)) for e in recipes().get(s.name, [])]
             if not rows or any(x is None for x, _ in rows):

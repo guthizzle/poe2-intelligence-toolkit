@@ -549,13 +549,16 @@ def tried(pob: Pob, plan: dict, text: str, folder: str) -> tuple[dict, dict]:
     return plan, m
 
 
+UNSEEN = re.compile(r"Area of Effect|(?:Stun|Ailment|Freeze) Threshold|Explode|Pierce|Chain|Projectile Speed|Cooldown Recovery", re.I)     # worth something in a map, and nothing in damage on one enemy
+
+
 def paid(pob: Pob, plan: dict, m: dict, folder: str) -> dict:
     """Give back what this build's worst branches are, whole and with their way, until the new passives cost no point. Changes the plan; the numbers after it."""
     import small_passives
     info, x, (most, had), nodes = pob.loadout(plan["loadouts"][0]["name"]), plan["loadouts"][0], plan["spent"], tree_path.load_tree()
     on = small_passives.OnBuild(pob, nodes, info["context"]["class"], {n["id"] for n in pob.view()["nodes"] if not n.get("granted")}, plan["pay"])
     ends = {i for i in on.tree if tree_path.kind(nodes[i]) in tree_path.WHOLE}
-    over, tree, out = m["points"] - most, set(on.tree), []
+    over, tree, out, lost = m["points"] - most, set(on.tree), [], []
     while over > 0:
         branches = [b for b in small_passives.weakest(on.scores, on.graph, on.start, tree, ends & tree, [])[0] if b[1] <= had]
         if not branches:
@@ -564,6 +567,8 @@ def paid(pob: Pob, plan: dict, m: dict, folder: str) -> dict:
         tree, over = tree - gone, over - len(gone)
         out.append(f"{on.big(gone)} ({len(gone)})")
         for i in gone:
+            stats = tree_path.view(nodes[i]).get("stats") or []
+            lost += [s for s in (stats.values() if isinstance(stats, dict) else stats) if UNSEEN.search(s)]
             names = {str(i)} | (set() if tree_path.kind(nodes[i]) == "small" else {str(n.get("name", "")).lower() for n in (nodes[i], tree_path.view(nodes[i]))})
             x["passives"] = [p for p in x["passives"] if str(p).lower() not in names]
             x.get("jewels", {}).pop(str(i), None)      # a jewel goes with its socket
@@ -571,6 +576,8 @@ def paid(pob: Pob, plan: dict, m: dict, folder: str) -> dict:
     plan["said"] = []     # what PoB leaves out of the larger tree is said again where it still holds
     m = measure(pob, plan, folder)
     plan["said"].append(f"Paid with the branches that give a point least: {', '.join(out)}" + (f". {most - m['points']} points are left over" if m["points"] < most else ""))
+    if lost:
+        plan["said"].append(f"They also gave what '{plan['pay']}' doesn't count: {', '.join(dict.fromkeys(lost))}")
     return m
 
 
@@ -777,6 +784,8 @@ def main() -> int:
             print(e, file=sys.stderr)
             return 1
         return 0
+    if not all(v.strip() for v in a.variants):
+        ap.error("a variant is empty text: the build as it is stands in the first line anyway, so leave it out")
     if len(a.loadout or ()) > 1:
         ap.error("variants are compared on one loadout; several go with --apply")
     a.loadout = a.loadout[0] if a.loadout else None

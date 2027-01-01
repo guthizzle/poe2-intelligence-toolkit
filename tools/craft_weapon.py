@@ -282,7 +282,7 @@ def doubles(pool: str) -> list[dict]:
 
 def together(r: dict, made: dict, brings: list[list[float]], day: float) -> dict | None:
     """Several made at the same time, as the owner makes them: {"n", "cost", "start": the dearest base's price, which counts for every one, "total", "each": the usual batch's profit, for all and for each, "mean": the average for each, "bad": the total that 1 batch in 10
-    stays under, "loses": how often a single one loses, "third": the average for each if all sell for a third less, "lines": [the bases' damage]}. As many as are on sale, as sell in SELLS_IN days and as SHARE pays for. None where that isn't two."""
+    stays under, "one": what the usual single one makes, "best": the share of all gains that the best fifth of them brings, "loses": how often a single one loses, "third": the average for each if all sell for a third less, "lines": [the bases' damage]}. As many as are on sale, as sell in SELLS_IN days and as SHARE pays for. None where that isn't two."""
     some, most = starts(r), int(day * SELLS_IN)
     found: list[tuple[float, float, list]] = []
     for price in sorted({x[1] for x in some}):
@@ -301,15 +301,17 @@ def together(r: dict, made: dict, brings: list[list[float]], day: float) -> dict
         return None
     dice, n = random.Random(1), len(best)
     all_ = sorted(sum(dice.choice(sums[round(x[0] / 5)]["nets"]) for x in best) - n * price for _ in range(SHARES_))
+    ones = sorted(dice.choice(sums[round(x[0] / 5)]["nets"]) - price for x in best for _ in range(SHARES_ // n))
+    gains = [max(x, 0) for x in ones]
     mean = lambda k: sum(sums[round(x[0] / 5)][k] for x in best) / n  # noqa: E731
     return {"n": n, "start": round(price, 2), "cost": round(n * (mean("spent") - made["cost"] + price), 1), "total": round(all_[SHARES_ // 2], 1), "each": round(all_[SHARES_ // 2] / n, 1), "mean": round(mean("sure") + made["cost"] - price, 1),
-            "bad": round(all_[SHARES_ // 10], 1), "loses": round(sum(sum(v < price for v in sums[round(x[0] / 5)]["nets"]) / len(sums[round(x[0] / 5)]["nets"]) for x in best) / n, 2), "third": round(mean("third") + made["cost"] - price, 1), "lines": sorted((round(x[0]) for x in best), reverse=True)}
+            "bad": round(all_[SHARES_ // 10], 1), "one": round(ones[len(ones) // 2], 1), "best": round(sum(gains[-len(gains) // 5:]) / (sum(gains) or 1), 2), "loses": round(sum(sum(v < price for v in sums[round(x[0] / 5)]["nets"]) / len(sums[round(x[0] / 5)]["nets"]) for x in best) / n, 2), "third": round(mean("third") + made["cost"] - price, 1), "lines": sorted((round(x[0]) for x in best), reverse=True)}
 
 
 def batch_words(r: dict, b: dict) -> str:
     """A batch in the order the owner needs it: how many, what it all costs, what it usually makes, the bad case, and that a single one isn't safe."""
     return (f"{r['name']}: make {b['n']} together.\n    All {b['n']} cost about {b['cost']:.0f} div, bases included, each base counted at {b['start']:g}, the dearest of them.\n    The usual batch makes {b['total']:.0f} div, {b['each']:.1f} for each. "
-            f"1 batch in 10 makes less than {b['bad']:.0f}.\n    A single one loses money {b['loses']:.0%} of the time. If all sell for a third less, each makes {b['third']:.1f} on average.\n    The bases' lines average {', '.join(map(str, b['lines']))} damage.")
+            f"1 batch in 10 makes less than {b['bad']:.0f}.\n    A few good ones carry it: the best fifth bring {b['best']:.0%} of all that is gained. The usual single one makes {b['one']:.1f}, and {b['loses']:.0%} lose money. If all sell for a third less, each makes {b['third']:.1f} on average.\n    The bases' lines average {', '.join(map(str, b['lines']))} damage.")
 
 
 def own_lines(x: dict, pool: str) -> list[dict]:
@@ -337,7 +339,7 @@ def lords() -> list[list]:
 
 
 def scan(hours: float, kinds: list[str]) -> list[dict]:
-    """Every weapon with +levels seen on sale in the last hours, magic or rare, and what the best way on from it makes of it: [{"gain", "middle", "loses", "price", "worth", "now", "go"}],
+    """Every weapon with +levels or a damage line seen on sale in the last hours, magic or rare, and what the best way on from it makes of it: [{"gain", "middle", "loses", "price", "worth", "now", "go"}],
     best first by the lower of average and usual result.
     A magic one gets its attack speed by essence first. Prices: only what asks allow, so a slot with few listings of its +levels isn't looked at."""
     import craft_page
@@ -345,7 +347,7 @@ def scan(hours: float, kinds: list[str]) -> list[dict]:
     bases = {b["name"]: b for b in craft_sim.bases().values() if b.get("rate")}
     for x in listings.saved(None):
         b = bases.get(x["base"])
-        if not b or x["gone"] or "to Level of all" not in x["mods"] or (now - x["time"]).total_seconds() > hours * 3600 or kinds and b["pool"] not in kinds or listings.stats_of(x).get("corrupted"):
+        if not b or x["gone"] or not x["div"] or (now - x["time"]).total_seconds() > hours * 3600 or kinds and b["pool"] not in kinds or listings.stats_of(x).get("corrupted"):
             continue
         if "{P" not in x["mods"] and "{S" not in x["mods"]:
             continue
@@ -354,6 +356,8 @@ def scan(hours: float, kinds: list[str]) -> list[dict]:
         found, many = asked(b["name"], b["pool"], lv)
         if many >= MANY:
             if max(sum(y["side"] == s for y in lines) for s in ("prefix", "suffix")) > 3:
+                continue
+            if not lv and not any(y.get("flat") or re.search("increased Physical Damage|Adds .* Damage", y["text"]) for y in lines):   # without +levels it sells by its damage alone
                 continue
             rarity = "magic" if len(lines) < 3 and all(sum(y["side"] == s for y in lines) < 2 for s in ("prefix", "suffix")) else "rare"
             by.setdefault((b["name"], lv, min(int(x["ilvl"]), 82)), []).append({"lines": lines, "rarity": rarity, "price": x["div"], "seen": x["time"].strftime("%Y-%m-%dT%H:%MZ")})

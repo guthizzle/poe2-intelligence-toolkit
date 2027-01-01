@@ -81,6 +81,7 @@ What each check looks at:
   crit-unpaid                passives that pay only on a Critical Hit, without one for the chance, where they give less than others
   half-used                  passives of which a line waits for what this build doesn't do, such as Combo or a Mark
   res-runes                  resistance runes on full juice and super investment that the caps can do without, and the change that frees each (res_runes.py)
+  dear-rune                  a rune of 20 div or more where one of a tenth of its price gives the same numbers
   late-gear                  gear that can first be worn near the end of its stage
   weapon-sets                both weapon sets in use, and passives of their own that one or both could still have (tree_sets.py)
   owned-better               gear the player owns that clearly beats what is worn, measured in PoB (owned_better.py)
@@ -229,6 +230,7 @@ SUPPLY = [(re.compile(a, re.I), re.compile(b, re.I | re.S), what) for a, b, what
     (r"hazard", r"hazard", "a Hazard skill"),
     (r"leech", r"leech", "a source of Leech"),
     (r"warcry", r"warcry|cry\b", "a warcry"),
+    (r"empowered$", r"\bempower(s|ing)\b|counts? as empowered", "a source of Empowered"),
     (r"parr(y|ied)", r"parr(y|ied)", "Parry"),
     (r"combo", r"combo", "a skill that builds Combo"),
     (r"demonform|shapeshift", r"demon form|shapeshift", "a shapeshift"),
@@ -662,11 +664,26 @@ CHANNEL_GAIN = re.compile(r"(\d+(?:\.\d+)?)% more Damage per second spent Channe
 
 
 MET = {"shock": "conditionEnemyShocked", "chill": "conditionEnemyChilled", "ignite": "conditionEnemyIgnited", "bleed": "conditionEnemyBleeding", "poison": "conditionEnemyPoisoned"}
-RESONANCE = 300      # the most Trinity holds, as PoB has it
+AFFINITY, GAINED, LOST = 100, 13, 3      # the most Trinity holds of one element, and what a hit gives its highest element and takes from the others [keyword/affinity, gem/trinity]
 
 
-def supplied_settings(view: dict, groups: list[dict], ailing: dict | None = None) -> dict[str, tuple[float, str]]:
-    """Settings PoB leaves off that this build brings about by itself: {setting: (value, why)}. groups: Pob.gem_text()'s.
+def affinity(parts: list[dict]) -> int:
+    """The most Affinity (Resonance in PoB) the counted skills can hold: 100 for each element that is the highest of a hit often enough to gain more than
+    it loses. parts: Pob.parts()'s. Each element rolls evenly between its least and its most. 300 when nothing counted hits with an element."""
+    wins, total = dict.fromkeys(("fire", "cold", "lightning"), 0.0), 0.0
+    at = [(k + 0.5) / 12 for k in range(12)]
+    for p in parts:
+        rolls = p.get("rolls") or {}
+        if p["counted"] and not p["minion"] and p["hits_ps"] > 0 and any(hi > 0 for _, hi in rolls.values()):
+            tries = {k: [lo + (hi - lo) * x for x in at] for k, (lo, hi) in rolls.items()}
+            for hit in itertools.product(*tries.values()):
+                wins[max(zip(hit, tries))[1]] += p["hits_ps"] / len(at) ** 3
+            total += p["hits_ps"]
+    return AFFINITY * sum(w * GAINED > (total - w) * LOST for w in wins.values()) if total else 3 * AFFINITY
+
+
+def supplied_settings(view: dict, groups: list[dict], ailing: dict | None = None, most: int = 3 * AFFINITY) -> dict[str, tuple[float, str]]:
+    """Settings PoB leaves off that this build brings about by itself: {setting: (value, why)}. groups: Pob.gem_text()'s. most: affinity()'s.
 
     Minions out need none: PoB counts the most there can be, and `uncounted` says what it can't read."""
     out: dict[str, tuple[float, str]] = {}
@@ -680,7 +697,7 @@ def supplied_settings(view: dict, groups: list[dict], ailing: dict | None = None
                     out["multiplierChannelling"] = seconds, f"{mine[0]} is held down, and {x['name']} is full after {seconds} s of it"
     active = [(g, s) for g in view["groups"] if g["enabled"] for s in in_use(g)[0]]
     if any(s == "Trinity" for _, s in active):
-        out["configResonanceCount"] = RESONANCE, f"Trinity is on and counts for nothing without its Resonance ({RESONANCE} is the most: set what the fight keeps up)"
+        out["configResonanceCount"] = most, f"Trinity is on and counts for nothing without its Resonance ({most} is the most these hits can hold, 100 for each element that is often the highest of a hit)"
     if shot := next((s for g, s in active if g["full_dps"] and "Ammunition" in tags(s)), None):
         out["conditionReloadedRecently"] = True, f"{shot} reloads after every clip, so it is true when a clip is empty within 4 s"
     for kind, var in MET.items():
@@ -857,7 +874,8 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
     flask_settings(view, name, out)
     base, level = info["base"], info["context"]["level"]
     gems, ticked = pob.gem_text()["groups"], pob.settings()
-    does = supplied_settings(view, gems, ailing)
+    trinity = any(s == "Trinity" for g in view["groups"] for s in in_use(g)[0])
+    does = supplied_settings(view, gems, ailing, affinity(pob.parts()) if trinity else 0)
     for var, (value, why) in does.items():
         if not any(s["var"] == var for s in ticked):
             m = pob.with_settings({var: value})
@@ -909,6 +927,9 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
             continue
         if rule and not found:
             out.add("condition", "fail", name, f"{said}, but the build has no {rule[2].removeprefix('a ')}; {worth}", "PoB setting", var, rests)
+        elif var == "configResonanceCount" and trinity and float(s["value"]) > does[var][0]:
+            m = pob.with_settings({var: does[var][0]})
+            out.add("condition", "fail", name, f"{said}, and {does[var][1]}; set to {does[var][0]}, DPS is {m['dps'] / base['dps'] - 1 if base['dps'] else 0:+.0%}", "gem text and PoB result", var, rests, set={var: does[var][0]})
         elif not rule and var in does:
             out.add("condition", "warn", name, f"{said}, and {does[var][1]}; {worth}", "gem text and PoB setting", var, rests)
         elif not rule:
@@ -1468,6 +1489,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         review_checks.idle_supports(pob, name, file["groups"], base, out)
         review_checks.idle_lines(pob, name, file["items"] or {}, base, out)
         review_checks.runes_for_caps(pob, name, file["items"] or {}, base, level, out)
+        review_checks.dear_runes(pob, name, file["items"] or {}, base, level, out)
         review_checks.never_crit(pob, name, base, out)
         review_checks.first_hit(name, base, out)
         review_checks.no_catalyst(pob, name, file["items"] or {}, base, out)

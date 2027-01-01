@@ -842,12 +842,26 @@ class NewWarnings(unittest.TestCase):
         self.assertEqual(got("Cyclone")["multiplierChannelling"][0], 2)
         self.assertEqual(got("Sunder"), {})
 
+    def test_a_spirit_skill_can_empower(self):
+        """Align Fate empowers the next cast of the same spell, and a quick build turned the setting off as if nothing did."""
+        words = next(b for a, b, _ in bc.SUPPLY if a.search("conditionEmpowered"))
+        self.assertTrue(words.search("your next cast of the same Spell aligns your fate, Empowering that Spell"))
+        self.assertFalse(words.search("Empowered Attacks deal 16% increased Damage"))
+
     def test_what_the_build_always_meets_is_supplied(self):
         ailing = {"enemy": {"bleed": {"by": ["Rake"], "share": 0.9}, "shock": {"by": ["Arc"], "share": 0.2}, "chill": {"by": [], "share": 0.0}}}
         got = bc.supplied_settings({"groups": [row("Rake", full_dps=True), row("Trinity", full_dps=False)]}, [], ailing)
         self.assertEqual(set(got), {"conditionEnemyBleeding", "configResonanceCount"})
         self.assertIn("conditionReloadedRecently", bc.supplied_settings({"groups": [row("Explosive Shot", full_dps=True)]}, []))
         self.assertEqual(bc.supplied_settings({"groups": [row("Trinity", enabled=False, full_dps=False)]}, []), {})
+
+    def test_affinity_counts_the_elements_that_are_often_the_highest(self):
+        hit = lambda **rolls: {"counted": True, "minion": False, "hits_ps": 2.0, "rolls": {"fire": (0, 0), "cold": (0, 0), "lightning": (0, 0), **rolls}}  # noqa: E731
+        self.assertEqual(bc.affinity([hit(fire=(90, 110))]), 100)
+        self.assertEqual(bc.affinity([hit(fire=(90, 110), cold=(80, 120))]), 200)
+        self.assertEqual(bc.affinity([hit(fire=(90, 110), cold=(10, 40), lightning=(1, 70))]), 100, "one that is never the highest loses what it has")
+        self.assertEqual(bc.affinity([hit(fire=(90, 110)), hit(cold=(90, 110)), {**hit(lightning=(90, 110)), "counted": False}]), 200)
+        self.assertEqual(bc.affinity([hit()]), 300)
 
     def test_an_infusion_is_consumed_only_where_one_is_made(self):
         rule = next(r for r in bc.SUPPLY if r[0].search("conditionInfusionConsumedRecently"))

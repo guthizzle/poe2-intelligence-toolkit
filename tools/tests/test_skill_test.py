@@ -165,11 +165,16 @@ class Fitting(unittest.TestCase):
         crew = mock.Mock(each=lambda do, jobs: [do(None, j) for j in jobs])
         with mock.patch.multiple(st, Crew=lambda: crew, donors=lambda at: [(f, "E (lvl 95)") for f in "abc"], ready=lambda crew, a, lend, folder: ({d: plan_of(*d) for d in lend}, {}), Draft=draft, careful=lambda d, s: []), \
                 mock.patch.object(st.make_build, "plan_of", plan_of), contextlib.redirect_stdout(io.StringIO()):
-            said = st.rough(mock.Mock(at=0, inside=None), ["Arc", "Spark", "No Such Skill"])
+            said = st.rough(mock.Mock(at=0, inside=None, donor=None), ["Arc", "Spark", "No Such Skill"])
         self.assertEqual({f for _, f in asked}, {"b", "c"}, "two Titans with a mace are much alike")
         rows = [line.split(" | ")[:2] for line in said.splitlines()[2:4]]
         self.assertEqual(rows, [["| Spark", "10"], ["| Arc", "6"]])
         self.assertIn("No Such Skill", said)
+        asked.clear()
+        with mock.patch.multiple(st, Crew=lambda: crew, ready=lambda crew, a, lend, folder: ({d: plan_of(*d) for d in lend}, {}), Draft=draft, careful=lambda d, s: []), \
+                mock.patch.object(st.make_build, "plan_of", plan_of), contextlib.redirect_stdout(io.StringIO()):
+            self.assertIn("its own skill reads far lower", st.rough(mock.Mock(at=0, inside=None, donor="a", loadout="E (lvl 95)"), ["Arc"]))
+        self.assertEqual(asked, [("Arc", "a")], "a named build lends its gear alone")
 
     def test_stages_go_on_the_gem(self):
         plan = {"loadouts": [{"custom": {}, "config": {}, "skills": [{"gems": ["Cyclone"], "full_dps": True}]}]}
