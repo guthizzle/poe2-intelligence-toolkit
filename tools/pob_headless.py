@@ -480,6 +480,10 @@ class Pob:
         r = self._ask({"cmd": "item_text", **{k: v for k, v in item.items() if v not in (None, [], ())}})
         return {"raw": r["raw"], "unread": list(r["unread"] or [])}
 
+    def radius_mods(self) -> dict[str, str]:
+        """{modifier id: its text} of every modifier a Time-Lost jewel can have, each with the kind of passive it works on, which our own table lacks."""
+        return dict(self._ask({"cmd": "radius_mods"})["mods"])
+
     def socket_item(self, raw: str, runes: list[str]) -> dict:
         """{"raw": the item's text with these runes in its sockets ("None" for an empty one), "lines": what they give}. Uniques too."""
         r = self._ask({"cmd": "socket_item", "raw": raw, "runes": list(runes)})

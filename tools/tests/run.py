@@ -120,6 +120,7 @@ SUITES = [
     ("passive tree points", "quick", "unittest", "tools/tests/test_tree_path.py"),
     ("review checks", "quick", "unittest", "tools/tests/test_review_checks.py"),
     ("unique jewels", "quick", "unittest", "tools/tests/test_unique_jewels.py"),
+    ("Time-Lost jewels", "quick", "unittest", "tools/tests/test_time_lost.py"),
     ("small passives", "quick", "unittest", "tools/tests/test_small_passives.py"),
     ("build places", "quick", "unittest", "tools/tests/test_build_place.py"),
     ("levelling trees", "quick", "unittest", "tools/tests/test_levelling_tree.py"),

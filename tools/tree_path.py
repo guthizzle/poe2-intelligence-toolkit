@@ -22,6 +22,11 @@ Usage:
       what a radius jewel (Time-Lost and the like) reaches in every socket: notables taken and not, small passives, and the points
       to get there and to take them. Small unless the jewel says otherwise.
       --keystones: what From Nothing reaches around every keystone, whichever socket holds it.
+  python tools/tree_path.py sockets [--radius small|medium|large|"very large"] [--wider] [--oracle] [--keystones] [--by notables|small] [--json]
+      no build needed: how many notables and how many small passives lie within every jewel socket's radius, the most first. Without
+      --radius: all four, side by side. --wider: with Baryanic Leylines, which only widens Time-Lost jewels that aren't unique.
+      --oracle: with the passives only an Oracle with The Unseen Path can take. --keystones: around every keystone in place of a socket,
+      for the Oracle's Entwined Realities, which reaches very large.
 
 Every command that reads a build takes --loadout "<name>"; without it the last tree in the file counts.
 Ascendancy nodes are left out of main-tree point counts. Weapon-set passive
@@ -276,6 +281,8 @@ def connected(g: dict[int, set[int]], start: int, have: set[int]) -> set[int]:
 
 RADIUS = {"small": 1000, "medium": 1150, "large": 1300, "very large": 1500}   # what a jewel says; PoB's data.jewelRadii
 SHRINK = 0.84   # PoB's PassiveTreeJewelDistanceMultiplier
+WIDER = 1.4     # Baryanic Leylines: "Non-Unique Time-Lost Jewels have 40% increased radius"
+UNSEEN_PATH = 5571
 
 
 def positions(tree: dict) -> dict[int, tuple[float, float]]:
@@ -290,13 +297,52 @@ def positions(tree: dict) -> dict[int, tuple[float, float]]:
     return at
 
 
-def in_radius(tree: dict, centre: int, radius: str = "small") -> list[int]:
-    """The main-tree passives within a jewel's radius of a socket or a keystone, as PoB counts them. radius: a key of RADIUS."""
-    at, nodes = positions(tree), tree["nodes"]
-    far = (RADIUS[radius.lower()] * SHRINK) ** 2
-    x, y = at[centre]
-    return sorted(i for i, (a, b) in at.items() if i != centre and (a - x) ** 2 + (b - y) ** 2 <= far
-                  and not nodes[i].get("ascendancyName") and nodes[i].get("connections") and kind(nodes[i]) != "class start")
+def unjoined(nodes: dict[int, dict]) -> set[int]:
+    """Passives nothing leads to, such as Kaom's Blessing: no point can take them. A link stands under one of its two ends only, so a passive without links of its own may still be joined."""
+    own = {i for i, n in nodes.items() if isinstance(n, dict) and _vals(n.get("connections"))}
+    named = {c["id"] if isinstance(c, dict) else c for i in own for c in _vals(nodes[i]["connections"])}
+    return {i for i, n in nodes.items() if isinstance(n, dict)} - own - named
+
+
+def field(tree: dict, taken=()) -> dict[int, tuple[float, float]]:
+    """Where everything lies that a jewel's radius can hold: the main tree without starts and without what nothing leads to, unless the build has `taken` that by an anoint."""
+    nodes, alone = tree["nodes"], unjoined(tree["nodes"]) - set(taken)
+    return {i: xy for i, xy in positions(tree).items() if i not in alone and not nodes[i].get("ascendancyName") and kind(nodes[i]) != "class start"}
+
+
+def in_radius(tree: dict, centre: int, radius: str = "small", wider: bool = False, at: dict | None = None) -> list[int]:
+    """The main-tree passives within a jewel's radius of a socket or a keystone, as PoB counts them. radius: a key of RADIUS. wider: with Baryanic Leylines.
+    at: what `field` gave, for somebody who asks often."""
+    at = at or field(tree)
+    far = (RADIUS[radius.lower()] * (WIDER if wider else 1) * SHRINK) ** 2
+    x, y = at[centre] if centre in at else positions(tree)[centre]
+    return sorted(i for i, (a, b) in at.items() if i != centre and (a - x) ** 2 + (b - y) ** 2 <= far)
+
+
+def unseen(nodes: dict[int, dict]) -> set[int]:
+    """The passives only an Oracle with The Unseen Path can take."""
+    return {i for i, n in nodes.items() if isinstance(n, dict) and n.get("unlockConstraint") and UNSEEN_PATH in _vals(n["unlockConstraint"].get("nodes"))}
+
+
+def socket_counts(tree: dict, radius: str = "small", wider: bool = False, oracle: bool = False, keystones: bool = False) -> list[dict]:
+    """How many passives of each kind lie within the radius of every jewel socket, or of every keystone, whoever takes them. The most notables first.
+
+    A row: {"id", "name", "notables": [names], "small", "anoint": notables only an anoint gives, in no count, "near": the two nearest notables, which say where it is}.
+    Small ones are those the game calls so: no attribute passives.
+    oracle: with the passives only an Oracle sees. Those that another passive opens are counted, as anybody can open them."""
+    nodes, at, rows = tree["nodes"], field(tree), []
+    extra = {i: xy for i, xy in field(tree, nodes).items() if i not in at and kind(nodes[i]) == "notable"}
+    shut, closed = set() if oracle else unseen(nodes), locked(nodes)
+    plain = [i for i in at if kind(nodes[i]) == "notable" and i not in closed]
+    for i in at:
+        if kind(nodes[i]) != ("keystone" if keystones else "jewel socket") or nodes[i].get("sinister"):
+            continue
+        near = [j for j in in_radius(tree, i, radius, wider, at) if j not in shut]
+        closest = sorted(plain, key=lambda j: math.dist(at[i], at[j]))[:2]
+        rows.append({"id": i, "name": view(nodes[i]).get("name"), "notables": [view(nodes[j])["name"] for j in near if kind(nodes[j]) == "notable"],
+                     "small": sum(kind(nodes[j]) == "small" for j in near),
+                     "anoint": [view(nodes[j])["name"] for j in in_radius(tree, i, radius, wider, {i: at[i], **extra})], "near": [view(nodes[j])["name"] for j in closest]})
+    return sorted(rows, key=lambda r: (-len(r["notables"]), -r["small"], r["id"]))
 
 
 def jewel_reach(tree: dict, have: set[int], start: int, radius: str = "small", keystones: bool = False) -> list[dict]:
@@ -305,7 +351,7 @@ def jewel_reach(tree: dict, have: set[int], start: int, radius: str = "small", k
     A row: {"id", "name", "points" (to reach the socket), "notables": [{"id", "name", "taken", "points"}], "small", "small_taken", "all_points"}.
     points of a notable: from the tree with the socket in it. all_points: socket and every notable together, one after another by the
     cheapest way, so a cleverer route may cost a little less. Around a keystone each passive costs its own point only, and the socket is up to you."""
-    nodes, rows = tree["nodes"], []
+    nodes, at, rows = tree["nodes"], field(tree), []
     have = set(have) | {start}
     graph = main_graph(nodes, have)
     joined = connected(graph, start, have)   # what From Nothing gave without a way there leads nowhere
@@ -313,7 +359,7 @@ def jewel_reach(tree: dict, have: set[int], start: int, radius: str = "small", k
     for i in graph:
         if kind(nodes[i]) != ("keystone" if keystones else "jewel socket"):
             continue
-        near = [j for j in in_radius(tree, i, radius) if j in graph]
+        near = [j for j in in_radius(tree, i, radius, at=at) if j in graph]
         big = [j for j in near if kind(nodes[j]) == "notable"]
         way = [] if keystones else cheapest_path(graph, joined, i)
         if way is None:
@@ -538,6 +584,25 @@ def cmd_add(nodes, g, b: Build, have: set[int], add: int) -> int:
     return len(path)
 
 
+def tell_sockets(tree: dict, a: argparse.Namespace) -> int:
+    """What `sockets` prints: every socket (or keystone) with both counts, for one radius or for all four."""
+    sizes = [a.radius] if a.radius else ["very large"] if a.keystones else list(RADIUS)
+    got = {size: {r["id"]: r for r in socket_counts(tree, size, a.wider, a.oracle, a.keystones)} for size in sizes}
+    if a.json:
+        print(json.dumps({size: list(rows.values()) for size, rows in got.items()}, ensure_ascii=False))
+        return 0
+    both = lambda r: (len(r["notables"]), r["small"]) if a.by == "notables" else (r["small"], len(r["notables"]))  # noqa: E731
+    print(f"Passives around every {'keystone' if a.keystones else 'jewel socket'}{', with what only an Oracle sees' if a.oracle else ''}{', with Baryanic Leylines' if a.wider else ''}: notables + small ones, whether a build takes them or not")
+    for i in sorted(got[sizes[0]], key=lambda i: (tuple(-n for n in both(got[sizes[0]][i])), i)):
+        r = got[sizes[0]][i]
+        where = r["name"] if a.keystones else f"by {' and '.join(r['near'])}"
+        print(f"{i:>6}  " + ", ".join(f"{size} {len(got[size][i]['notables'])}+{got[size][i]['small']}" for size in sizes) + f"  {where}" + (f" (and by an anoint only: {', '.join(r['anoint'])})" if r["anoint"] else "") + (f": {', '.join(r['notables'])}" if a.radius or a.keystones else ""))
+    print("Against the Darkness is always small: no passive widens a unique. A line counts once for each passive of its kind that the build has TAKEN in the radius; attribute passives count as neither."
+          if not a.keystones else "With Entwined Realities each of these costs its own point only, once the keystone is taken: no way there is needed.")
+    print("For a build: `reach <build.xml>` says what it has taken around each socket, and what the rest costs.")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -547,6 +612,8 @@ def main() -> int:
     p = sub.add_parser("remove"); p.add_argument("build"); p.add_argument("name")
     p = sub.add_parser("swap"); p.add_argument("build"); p.add_argument("--drop", required=True); p.add_argument("--add", required=True)
     p = sub.add_parser("reach"); p.add_argument("build"); p.add_argument("--radius", choices=RADIUS); p.add_argument("--keystones", action="store_true"); p.add_argument("--json", action="store_true")
+    p = sub.add_parser("sockets"); p.add_argument("--radius", choices=RADIUS); p.add_argument("--wider", action="store_true"); p.add_argument("--oracle", action="store_true")
+    p.add_argument("--keystones", action="store_true"); p.add_argument("--by", choices=("notables", "small"), default="notables"); p.add_argument("--json", action="store_true")
     for name in ("list", "add", "remove", "swap", "reach"):
         sub.choices[name].add_argument("--loadout", help="this loadout's tree; the file's last one when left out")
     a = ap.parse_args()
@@ -564,6 +631,9 @@ def main() -> int:
                 if isinstance(o, dict):
                     print(f"    as {cls}: {o.get('name')}: " + "; ".join(map(str, _vals(o.get('stats')))))
         return 0
+
+    if a.cmd == "sockets":
+        return tell_sockets(tree, a)
 
     b = Build(a.build, nodes, a.loadout)
     if a.cmd == "reach":
