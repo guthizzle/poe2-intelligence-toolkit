@@ -184,8 +184,14 @@ function play({ start, tries, plan: n_, seed = 1, budget = 1e9, most = 300, lear
 /* The plan's reveals counted again over many more of them, and what each place then comes to when the plan is followed: at one in a hundred, the count a plan is made from is a tenth off,
    and its rounds and costs would not fit those of the test. */
 const MANY = 80000;
+/* A step's odds with every result counted, on up to FAIR items met at its place. */
+const FAIR = 3;
+function exactly(x, m, met_) { const items = [...(met_ ? [met_] : []), x.item, ...x.more].slice(0, FAIR), to = new Map(); let n = 0;
+  for (const item of items) { const marks = m.act.marks && onItem(x.item, item, m.act), act = marks ? { ...m.act, marks } : m.act; if (marks?.includes(-1)) continue; const l = S.ends(P, item, act, dice(97), Infinity); if (!l.length) continue; n++; for (const e of l) { const y = keyOf(e.item); visit(y, e.item, 0, []); to.set(y, (to.get(y) || 0) + e.p); } }
+  if (n) { m.to = [...to].map(([y, p]) => [y, p / n]); m.n = 0; m.seen = null; } }
 function exact(k0) { for (let again = 0; again < 2; again++) { const on = new Set(); walk(k0, worth, choice, 300, k => on.add(k)); for (const k of on) { const x = places.get(k), m = x?.moves?.[choice.get(k) ?? -1]; if (!m?.sets || m.exact) continue;
       const { sets, some } = reveals(x.item, MANY), to = some.map(l => { const next = S.choose(x.item, l[0]), y = keyOf(next); visit(y, next, 0, []); return y; }); Object.assign(m, joined(sets, to)); m.exact = true; } }
+  for (let again = 0; again < 2; again++) { const on = new Map(); walk(k0, worth, choice, 300, (k, p) => on.set(k, (on.get(k) || 0) + p)); for (const [k, p] of on) { const x = places.get(k), m = x?.moves?.[choice.get(k) ?? -1]; if (!m || m.sets || m.exact || p < 0.001) continue; m.exact = true; exactly(x, m, noted.get(k)); } }
   const v = new Map(worth), rows = [], on = new Set(); walk(k0, worth, choice, 300, k => on.add(k)); for (const k of on) { const c = choice.get(k) ?? -1; if (c >= 0) rows.push([k, places.get(k).moves[c].cost, leads(k, c)]); }
   for (let n = 0; n < 50000; n++) { let far = 0; for (const [k, pay, to] of rows) { const now = to.reduce((t, [y, p]) => t + p * (v.get(y) || 0), 0) - pay; far = Math.max(far, Math.abs(now - (v.get(k) || 0))); v.set(k, now); } if (far < 1e-6) break; }
   return v; }

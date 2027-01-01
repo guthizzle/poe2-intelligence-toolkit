@@ -169,7 +169,8 @@ function use(P, item, act, rng = Math.random) { const no = why(P, item, act); if
 /* All the ways a use can end: [{ p, item, gone, came }]. Exact while at most one new line is random; otherwise n tries. */
 function ends(P, item, act, rng = Math.random, n = 1500) { if (why(P, item, act)) return [];
   const list = draws(P, item, act, rng), rolls = list.filter(d => d(item).length > 1).length, many = ["Orb of Alchemy", "forge"].includes(kindOf(act.use, P).type) && list.length > 2 || (act.omens || []).some(o => /Greater/.test(o));
-  if (many || rolls > 3) return Array.from({ length: n }, () => ({ p: 1 / n, ...use(P, item, act, rng) }));
+  // n Infinity: every pair of lines with its own chance, or many dice where there are more than pairs. A plan that picked its steps by 200 dice kept the lucky ones: two Irons came to 16 div where they make 12.
+  const all_ = n === Infinity; if (all_) n = 4000; if (many && !(all_ && rolls <= 2 && !(act.omens || []).some(o => /Greater/.test(o))) || rolls > 3) return Array.from({ length: n }, () => ({ p: 1 / n, ...use(P, item, act, rng) }));
   let out = [{ p: 1, item, gone: (act.marks || []).map(i => item.mods[i]), came: [] }];
   for (const d of list) out = out.flatMap(o => { const l = d(o.item), all = total(l); return l.length ? l.map(([w, go]) => { const [next, off, landed] = go(); return { p: o.p * w / all, item: next, gone: off ? [...o.gone, off] : o.gone, came: landed ? [...o.came, landed] : o.came }; }) : [o]; });
   return out; }
