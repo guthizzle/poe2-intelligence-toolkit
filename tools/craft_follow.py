@@ -132,7 +132,7 @@ def check(made: dict, r: dict, f: route_finder.Finder, tries: int, say=print) ->
     price.learn([i for g in got.values() for play in g["plays"] for s in play["steps"] for i in (s["item"], *s.get("offers", ()), *(e for x in s.get("further", ()) for e in x["ends"]))])
     # The page's prices are brought down to the lower of two sums: the finder's are brought to the same, by what the plan's finished items come to.
     ends = [(price(s["item"]) or 0.0, next(p["sells"] for p in c["places"] if p["n"] == s["n"])) for play in got["paste"]["plays"] if (s := play["steps"][-1])["n"] is not None]
-    scale = min(1.0, sum(b for _, b in ends) / (sum(a for a, _ in ends) or 1))
+    scale = min(1.0, statistics.median(b / a for a, b in ends if a) if any(a for a, _ in ends) else 1.0)   # by sums, a few lucky weapons made every other one look overpriced
     say(f"{r['craft']}: {tries} crafts by pasting every result and {tries} by pressing one, {len(price.known)} items priced (the finder's prices times {scale:.2f}, to the page's)")
     for way, g in got.items():
         faults, sums = judge(c, g, price, scale)

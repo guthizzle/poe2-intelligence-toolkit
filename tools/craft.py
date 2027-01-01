@@ -287,7 +287,9 @@ def asked(query: str, args: tuple = ()) -> list[dict]:
     return [dict(zip(names, r)) for r in cur]
 
 
-NEWEST = f"select * from craft_run r where at >= '{market.PRICED_SINCE}' and at = coalesce((select max(p.at) from craft_run p where p.craft = r.craft and julianday((select max(at) from craft_run where craft = r.craft)) - julianday(p.at) < 0.5 and p.id in (select run from craft_review group by run having sum(verdict = 'pass') >= 4 and not sum(verdict = 'fail'))), (select max(at) from craft_run where craft = r.craft)) and id not in (select run from craft_withdrawn)"   # a withdrawn run is never shown, and no older one takes its place. One that all its readers passed isn't put aside for half a day by a newer one nobody read
+# a quick search of a sweep doesn't put the full search of the same half day aside: it had a craft at 15 div that the full one had at 20, with a quarter of the places
+FULL = "(select * from craft_run s where not exists (select 1 from craft_run p where p.craft = s.craft and p.tries > 2 * s.tries and p.at < s.at and julianday(s.at) - julianday(p.at) < 0.5))"
+NEWEST = f"select * from craft_run r where at >= '{market.PRICED_SINCE}' and at = coalesce((select max(p.at) from craft_run p where p.craft = r.craft and julianday((select max(at) from craft_run where craft = r.craft)) - julianday(p.at) < 0.5 and p.id in (select run from craft_review group by run having sum(verdict = 'pass') >= 4 and not sum(verdict = 'fail'))), (select max(at) from {FULL} where craft = r.craft)) and id not in (select run from craft_withdrawn)"   # a withdrawn run is never shown, and no older one takes its place. One that all its readers passed isn't put aside for half a day by a newer one nobody read
 CURRENT = NEWEST + " and (at = (select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim) or (id in (select run from craft_review) and julianday((select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim)) - julianday(at) < 0.5))"   # what the last search of the base didn't find again is out, unless readers judged it the same day: that search was from another start of the base
 
 
@@ -572,7 +574,7 @@ def steps(r: dict, least: float = 0.02) -> list[str]:
     if not r.get("finish"):
         ends = sorted((p for p in r["places"] if not p["use"]), key=lambda p: p["sells"])
         bands = [(a, b, [p for p in ends if a <= p["sells"] < b]) for a, b in itertools.pairwise((0, 1, 5, 10, 20, 50, 100, math.inf))]
-        out.append("What it ends as, all places counted: " + ", ".join(f"{sum(p['met'] for p in l):.0%} sell for {f'under {b}' if not a else f'{a} or more' if b == math.inf else f'{a} to {b}'} div" for a, b, l in bands if sum(p["met"] for p in l) > 0.001))
+        out.append("What it ends as, each place at its average price: " + ", ".join(f"{sum(p['met'] for p in l):.0%} sell for {f'under {b}' if not a else f'{a} or more' if b == math.inf else f'{a} to {b}'} div" for a, b, l in bands if sum(p["met"] for p in l) > 0.001))
     return out
 
 

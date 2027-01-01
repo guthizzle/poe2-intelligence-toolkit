@@ -745,5 +745,19 @@ class Followed(unittest.TestCase):
         self.assertIn("weaker items ask more than the price the page says", self.judged({"item": item(5.0)}, end | {"power": 750}))
         self.assertEqual(self.judged({"item": item(5.0)}, end | {"power": 750, "text": "Even weaker ones ask 40 div"}), {})
 
+
+class Joined(unittest.TestCase):
+    def test_one_item_has_one_next_step(self):
+        line = lambda text, side="prefix", good="", made="roll": {"text": text, "side": side, "good": good and text, "made": made, "locked": 0}  # noqa: E731
+        phys = lambda n: line(f"{n}% increased Physical Damage", good="x")  # noqa: E731
+        place = lambda n, lines, sells, **more: {"n": n, "lines": lines, "sells": sells, "worth": sells, "role": "", "cost": 0, "omens": [], "met": 0, **more}  # noqa: E731
+        dud, r = line("+50 to Accuracy Rating"), {}
+        r["places"] = [place(1, [], 0, use="Exalted Orb", to=[(2, 0.5), (3, 0.5)], worth=17.0), place(2, [phys(70), dud], 12, use=None, to=[]), place(3, [phys(65), dud], 9, use="Sanguine Iron", to=[(4, 1.0)], worth=22.0), place(4, [phys(65), phys(40)], 22, use=None, to=[])]
+        craft_page.joined(r)
+        self.assertEqual(([p["n"] for p in r["places"]], r["places"][0]["to"]), ([1, 3, 4], [[3, 1.0]]), "the seldom end goes on as its twin does")
+        self.assertAlmostEqual(r["places"][0]["worth"], 17, msg="what it all brings stays")
+        self.assertEqual(r["places"][1]["met"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
