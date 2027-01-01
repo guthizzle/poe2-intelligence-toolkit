@@ -62,6 +62,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `review_causes.py`: what failed reviews found, over all builds, crafts, pages and the recorder; a cause that isn't fixed at its source holds up the next review
 - `fair_compare.py`: two builds, or one skill on two classes, side by side; it refuses the pair when one had more gear, jewels, points or searching than the other
 - `effort_review.py`: for as long as the build process is being mended, a fresh reader weighs the time a finished build took against what it gained, and says what to keep, speed up, change or drop
+- `text_numbers.py`: whether a build's notes, reply and gem labels tell the numbers the build really has
 - `message_check.py`: checks the words of a reply: pictures for tree advice, no act names, whole prices, no words of our own checks
 - `metrics.py`: which steps of the tools are slow or fail, and what a change to a tool did
 - `notes_check.py`: whether the agents' notes stay short and hold no old results

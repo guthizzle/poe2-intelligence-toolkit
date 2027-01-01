@@ -482,7 +482,7 @@ class Search:
                 self.used[g["slot"]] = g["gems"][0]["name"]
         keep |= {s for s in self.used if "UNIQUE" in self.worn[s].raw or self.worn[s].raw.count("Grants Skill:") != 1 or self.pob_main == s}
         self.held = keep & set(self.used)
-        self.open = [s for s in self.worn if s not in keep and (s in RARE or s.startswith("Jewel ") and "Radius" not in self.worn[s].raw)]
+        self.open = [s for s in self.worn if s not in keep and (s in RARE or s.startswith("Jewel ") and not re.search("Radius|Sinister Jewel socket", self.worn[s].raw))]
         self.illegal |= {s for s in self.open if cannot_exist(self.worn[s].raw, self.gear.turned)}
         self.copy = "" if a.two_rings or not self.cheap_unique(KALANDRA) else copy_slot({s: x.raw for s, x in self.worn.items()}, self.w.level, keep | {s for s in have if self.stay[s] or self.base_stays(s)})
         if self.copy:

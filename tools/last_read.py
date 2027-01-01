@@ -270,6 +270,9 @@ def cmd_pack(a) -> int:
         import build_check
         if open_ := build_check.unsettled(shown[0]):
             raise SystemExit(f"Not packed: {len(open_)} things a reader would only name again. Mend each kind at every stage at once, or give its reason in {receipt.reasons_file(shown[0]).name}; then rebuild once:\n{build_check.told(open_)}")
+        import text_numbers
+        if "text-numbers" not in fine and (wrong := text_numbers.check(shown[0], message)):
+            raise SystemExit("Not packed: the texts don't tell the build's own numbers. Mend them, or --fine text-numbers=\"<why>\":\n  " + "\n  ".join(wrong))
         if "played-out" not in fine and (why := of_build(message, shown[0])):
             raise SystemExit(f"Not packed: {why[0][1]}. Or --fine played-out=\"<why>\"")
     import builds
