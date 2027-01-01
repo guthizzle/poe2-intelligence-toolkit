@@ -273,10 +273,24 @@ function locksOf({ start }) { const item = build(start), out = [], tell = i => (
   for (const f of Object.keys(S.FORGE)) if (cost[f] != null && S.forgeFits(f, item.kind)) { const why = item.mods.map((m, i) => S.why(P, item, { use: f, omens: [], marks: [i] })), can = why.map((w, i) => i).filter(i => !why[i]); out.push({ use: f, cost: cost[f], no: can.length ? "" : why[0] || "It has no line to mark.", picks: true, lines: can.map(i => ({ ...tell(i), at: i, chance: 1 })) }); }
   return out; }
 
+/* One step and sell, for an item with a place free: every bone and exalt that fits, every line it can bring at its middle roll, and how often each set of lines is what there is to pick from.
+   [{ use, omens, cost, ends: [the item with that line], sets: [[the ends offered together], chance] }]. An item whose six lines are there has no such step. */
+const DRAWS = 400;
+function lasts({ start }) { const item = build(start), room = SIDES.filter(s => S.open(item, s)), out = []; if (item.rarity !== "rare" || !room.length) return out;
+  const acts = actions(item).filter(({ act }) => !act.marks && (/ (Jawbone|Rib|Collarbone|Cranium)$/.test(act.use) ? !act.omens.some(o => o === "Omen of Abyssal Echoes") : / ?Exalted Orb$/.test(act.use) && !act.omens.includes("Omen of Greater Exaltation")) && !S.why(P, item, act));
+  for (const { act, cost: c } of acts) { const rng = dice(11), ends = [], at = new Map(), sets = new Map(), end = (m, make) => { if (!at.has(m)) { at.set(m, ends.length); ends.push(show("", make())); } return at.get(m); }, add = (l, p) => { const k = l.join(); sets.set(k, [l, (sets.get(k)?.[1] || 0) + p]); };
+    const first = S.use(P, item, act, rng).item, hides = first.mods.some(m => m.hidden), side_ = act.omens.some(o => /Sinistral|Dextral/.test(o)) || room.length === 1, tries = hides ? side_ ? 1 : 2 : DRAWS, seen = new Set();
+    for (let n = 0; n < (hides && !side_ ? 40 : tries) && seen.size < 2; n++) { const made = n ? S.use(P, item, act, rng).item : first;
+      if (!hides) { const m = made.mods.at(-1); add([end(m.id, () => made)], 1 / DRAWS); continue; }
+      const side = made.mods.find(m => m.hidden).side; if (seen.has(side)) continue; seen.add(side); const l = S.offerable(P, made), num = new Map(l.map((m, i) => [m, i])), to = i => end(side + i, () => S.choose(made, S.line(l[i], () => .5, "abyss"))), share = side_ ? 1 : 1 / room.length;
+      const known = S.threes(P, made, m => num.get(m)) || (() => { const draw = S.offers(P, made, rng); return [...Array(3000)].map(() => [draw().map(m => num.get(m)), 1 / 3000]); })(); for (const [set, p] of known) add(set.map(to), p * share); }
+    out.push({ use: act.use, omens: act.omens, cost: c, ends, sets: [...sets.values()] }); }
+  return out; }
+
 // A copied item as build() takes it.
 const copied = ({ text }) => { const { item, problem } = S.read(text, [base], P); if (problem) throw Error(problem); return { rarity: item.rarity, ilvl: item.ilvl, sockets: item.sockets, runes: item.runes.map(r => r.name).filter(changes), lines: item.mods.map(m => ({ text: m.text, side: m.side, made: m.made, locked: !!m.locked, hidden: !!m.hidden })) }; };
 
 const DO = { open(t) { const read = n => JSON.parse(fs.readFileSync(path.join(t.sim, `${n}.json`), "utf8")), index = read("index"); base = index.bases.find(b => b.name === t.base); if (!base) throw Error(`no data for ${t.base}`); P = S.prepare(read(base.pool), index.opens, index.reveals || S.SHARES); ({ classes, cost, ilvl = 82, guide = 1, goals = [] } = t); all = worthwhile(); shows = new Map(); wanted = new Set(guide === 1 ? [] : P.mods.filter(m => classOf(m) !== "x").flatMap(m => m.groups)); finish = P.runes[t.finish] ? { name: t.finish, text: P.runes[t.finish] } : null; runes = S.sockets(base.kind) ? Object.keys(P.runes).filter(n => changes(n) && cost[n] != null && !(n === "Astrid's Creativity" && S.sockets(base.kind) > 1 && base.hit)) : []; /* never in a big weapon: its sockets are worth more (owner) */ return { mods: P.mods.length, odds: P.odds }; },
   look: ({ items }) => items.map(x => { const item = build(x); return show(keyOf(item), item); }),
-  read: copied, locks: locksOf, explore, grow, dig, solve, play, plain, plan, choices, ahead, priced, rivals, against, offered };
+  read: copied, locks: locksOf, lasts, explore, grow, dig, solve, play, plain, plan, choices, ahead, priced, rivals, against, offered };
 require("readline").createInterface({ input: process.stdin }).on("line", l => { const t = JSON.parse(l); let r; try { r = { ok: DO[t.do](t) }; } catch (e) { r = { failed: String(e.stack || e).slice(0, 900) }; } process.stdout.write(JSON.stringify(r) + "\n"); });

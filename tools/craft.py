@@ -869,6 +869,63 @@ def cmd_next(a) -> int:
     return 0
 
 
+def last_steps(base: str, hours: float, bank: float) -> list[dict]:
+    """Every rare of a base that was for sale in the last hours and has a place free, with the one bone or exalt that brings most on it when the result is sold at once. Prices are the lower of two
+    halves of the listings; the line to take is picked by the other half, so that no luckily high price picks itself."""
+    f = route_finder.Finder(base)
+    try:
+        since, fixed, out = datetime.now(timezone.utc) - timedelta(hours=hours), market.sanctified(), []
+        for r in f.rows:
+            own = market.lines(r, f.pairs)
+            if r["base"] != base or r["corrupted"] or r["time"] < since or r["div"] > bank or r.get("id") in fixed or market.rarity(own) != "rare" or any(sum(x["side"] == s for x in own) > n for s, n in f.places.items()):
+                continue
+            start = {"rarity": "rare", "lines": own, **market.socketed(r), "ilvl": int(r.get("ilvl") or f.level), "cost": r["div"]}
+            ways = f.engine("lasts", start=start)
+            if not ways:
+                continue
+            shown = f.engine.look([start]) + [e for w in ways for e in w["ends"]]
+            picks, tests = f.value(f.prices, shown), f.value(f.judge, shown)
+            if min(picks[0], tests[0]) > route_finder.TWICE * r["div"] + 1:   # the prices are wrong about that kind of item, and any step on it would look like a profit
+                continue
+            at, best = 1, None
+            for w in ways:
+                pick, test = (v[at:at + len(w["ends"])] for v in (picks, tests))
+                at += len(w["ends"])
+                took = [(max(ends, key=pick.__getitem__), p) for ends, p in w["sets"]]
+                brings = min(sum(v[i] * p for i, p in took) for v in (pick, test))
+                least = [min(pick[i], test[i]) for i in range(len(pick))]
+                paid = r["div"] + w["cost"]
+                ends = Counter()
+                for i, p in took:
+                    ends[w["ends"][i]["lines"][-1][0].replace("\n", " / ")] += p
+                row = {"ask": r["div"], "lines": [x["text"].replace("\n", " / ") + " (locked)" * x["locked"] for x in own], "use": " with ".join([w["use"], *w["omens"]]), "cost": w["cost"], "profit": brings - paid, "now": min(picks[0], tests[0]),
+                       "loses": sum(p for i, p in took if least[i] < paid), "ends": ends.most_common(3), "time": r["time"]}
+                if best is None or row["profit"] > best["profit"]:
+                    best = row
+            out.append(best)
+        return sorted(out, key=lambda x: -x["profit"])
+    finally:
+        f.close()
+
+
+def cmd_finish(a) -> int:
+    """Half-finished rares one step from done: which of those on sale pay, and for how much. A short craft lives off many such starts, not off one."""
+    since = datetime.now(timezone.utc) - timedelta(hours=a.fresh)
+    fresh = Counter(r["base"] for r in market.every() if r["time"] >= since and not r["corrupted"] and r["div"] <= a.bank)
+    for base in a.base or sorted((b for b in priced_bases() if fresh[b] >= 5), key=lambda b: -fresh[b]):   # with fewer, no search for its starts was made
+        try:
+            rows = last_steps(base, a.fresh, a.bank)
+        except SystemExit as e:
+            print(f"{base}: {e}")
+            continue
+        pays = [r for r in rows if r["profit"] >= a.least]
+        print(f"{base}: {len(rows)} with a place free seen in the last {a.fresh:g} h, {len(pays)} make {a.least:g} div or more" + (f", {statistics.median(r['profit'] for r in pays):.1f} in the middle" if pays else f"; the best {rows[0]['profit']:+.1f}" if rows else ""), flush=True)
+        for r in pays[:a.show]:
+            print(f"  {r['profit']:+.1f} div, loses {r['loses']:.0%}: pay {money(r['ask'])} (sells as it is for {money(r['now'])}), then {r['use']} ({money(r['cost'])})\n      {'; '.join(r['lines'])}\n      most often: " + ", ".join(f"{t} {p:.0%}" for t, p in r["ends"]))
+    print("Before you build on one: what do finished ones ask today (a search of them), and is the start still there?")
+    return 0
+
+
 def cmd_fracture(a) -> int:
     """Every way to lock a line, its odds, and what the item is worth to you with each line locked, going on or selling, beside leaving it as it is."""
     text = sys.stdin.read() if a.item == "-" else Path(a.item).read_text(encoding="utf-8")
@@ -1126,6 +1183,12 @@ def main() -> int:
         q.add_argument("--fresh", type=float, default=0, metavar="HOURS", help="only half-finished items of the very base that were for sale in the last so many hours, after a new search for them (craft_starts.py): most crafts fell because their start was gone")
     e.add_argument("--openings-only", action="store_true", help="only those: the bases were searched already")
     e.add_argument("--workers", type=int, default=3)
+    d = sub.add_parser("finish", help="half-finished rares on sale that one bone or exalt makes worth selling: every one seen in the last hours, each with its own profit")
+    d.add_argument("base", nargs="*", help="none: every base there are prices for")
+    d.add_argument("--fresh", type=float, default=24, metavar="HOURS")
+    d.add_argument("--bank", type=float, default=300.0)
+    d.add_argument("--least", type=float, default=2.0, help="the profit worth showing")
+    d.add_argument("--show", type=int, default=5)
     k = sub.add_parser("fracture", help="can a copied item get a locked line, with what odds, and is it worth it")
     k.add_argument("item", help="a file with the item as copied in game, or - for stdin")
     k.add_argument("--places", type=int, default=900)
@@ -1193,7 +1256,7 @@ def main() -> int:
     h.add_argument("--dry", action="store_true", help="don't save")
     sub.add_parser("record")
     a = p.parse_args()
-    done = {"find": cmd_find, "sweep": cmd_sweep, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
+    done = {"find": cmd_find, "sweep": cmd_sweep, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "finish": cmd_finish, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
     if step := {"show": "judge", "next": "miss", "tried": "miss"}.get(a.cmd):
         import job_guide
         job_guide.say("craft", step)

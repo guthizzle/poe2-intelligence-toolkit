@@ -14,6 +14,8 @@ crafts and no note is a source (decision 0047).
    **To keep it** (own gear)? Add `--own`: the cost until one is finished, failures sold, or not: `--misses-worthless`. Name all six lines, one of them a bone's: the search stops at what is named
    (owner, 2026-12-30: no crafts that stop half way). `craft.py lines "<base>"` shows them all. Equally good ones go in `--any`. `--short "<why>"` where less is better, and say so.
    **A total?** `--total "400 Energy Shield"`. **A jewel, or too few listings?** `find "Emerald" --want ... --sells 8`, and say where that price comes from.
+   **One step from done?** `craft.py finish "<base>" --fresh 24`: every rare on sale with a place free, and what one bone or exalt makes of each, sold at once. No base: all of them. A craft that many
+   starts fit can be made again and again, one that a single listing fits can't.
    **Fracture it or not?** `python tools/craft.py fracture <copied item> [--want ...]`.
 3. `python tools/craft.py show <craft id>`: what to buy, each step, and what every number rests on.
    **Corrupt it or not?** `python tools/craft.py vaal <copied item> [--sacrifice]`.

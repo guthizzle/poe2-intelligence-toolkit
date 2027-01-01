@@ -91,6 +91,15 @@ class Engine(unittest.TestCase):
             if p["to"]:
                 self.assertAlmostEqual(sum(q for _, q in p["to"]), 1, places=6)
 
+    def test_one_last_step_shows_every_line_it_can_bring(self):
+        e = self.opened(cost=COST | {"Exalted Orb": 0.1, "Omen of Dextral Exaltation": 0.1})
+        speed, dex = ({"text": t, "side": "suffix", "made": "roll", "locked": False} for t in ("22% increased Attack Speed", "+25 to Dexterity"))
+        ways = {" ".join([w["use"], *w["omens"]]): w for w in e("lasts", start={"rarity": "rare", "lines": [speed, dex]})}
+        orb = ways["Exalted Orb"]
+        self.assertAlmostEqual(sum(p for _, p in orb["sets"]), 1.0, places=6)
+        self.assertEqual({x["lines"][-1][0].split("% ")[-1] for x in orb["ends"] if "Physical" in x["lines"][-1][0]}, {"increased Physical Damage"})
+        self.assertEqual(e("lasts", start={"rarity": "magic", "lines": [speed]}), [])
+
     def test_items_that_look_the_same_get_one_step_and_are_one_place(self):
         """Which line has the lowest level shows on no item, and the plan told them apart by it (2026-12-30)."""
         e = self.opened(classes={"Phys1/roll": "P02", "Speed1/roll": "S0", "Acc1/roll": "P1"}, cost={**COST, "Exalted Orb": 0.02})
