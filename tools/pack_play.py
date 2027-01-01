@@ -394,5 +394,6 @@ def clears(skill: Skill, bursts: list[Burst], *, n: int, seed: int, speed: float
     mean = lambda key: sum(r[key] for r in runs) / n  # noqa: E731
     dead = sum(sum(r["by"].values()) for r in runs) or 1
     names = {k for r in runs for k in r["by"]}
-    return {**{k: mean(k) for k in ("seconds", "busy", "uses", "strikes", "let_go", "first", "left")}, "by": dict(sorted(((k, sum(r["by"].get(k, 0) for r in runs) / dead) for k in names), key=lambda x: -x[1])),
+    spread = (sum((r["seconds"] - mean("seconds")) ** 2 for r in runs) / max(n - 1, 1) / n) ** 0.5
+    return {"give_or_take": 2 * spread, **{k: mean(k) for k in ("seconds", "busy", "uses", "strikes", "let_go", "first", "left")}, "by": dict(sorted(((k, sum(r["by"].get(k, 0) for r in runs) / dead) for k in names), key=lambda x: -x[1])),
             "packs_ps": (field_["packs"] - mean("left") / field_["size"]) / mean("busy") if mean("busy") else 0.0}

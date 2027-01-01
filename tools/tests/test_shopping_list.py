@@ -245,6 +245,14 @@ class Jewels(unittest.TestCase):
         planned = {"explicit": ["Gain 12% of Damage as Extra Cold Damage", "2% increased Movement Speed"]}
         self.assertEqual(sl.other_lines({"mods": ["Gain 14% of Damage as Extra Cold Damage"]}, planned), ["2% increased Movement Speed"])
 
+    def test_a_line_only_a_base_brings_is_asked_for_as_one(self):
+        stats = trade_link.read_tsv("stats.tsv")
+        for text, both in (("Has 2 Charm Slots", True), ("+1 Suffix Modifier allowed", True), ("+50 to maximum Life", False)):
+            with self.subTest(text):
+                ids = trade_link.find_stat(text, stats, "accessory")[0]
+                self.assertEqual(any(i.startswith("implicit.") for i in ids), both)
+                self.assertTrue(any(i.startswith("explicit.") for i in ids))
+
     def test_the_legacies_of_a_mageblood_are_asked_for(self):
         ours, = trade_link.unique("Mageblood")
         from_pob = {**ours, "some_copies": [], "explicit": ["Legacy of Gold", "Legacy of Quicksilver", "Legacy of Ruby",   # as a fresh copy has it

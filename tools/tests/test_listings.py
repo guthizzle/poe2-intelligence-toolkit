@@ -411,6 +411,13 @@ Adds 50 to 150 Fire Damage
         self.assertEqual(spec["filters"], ["dps=720:"])
         self.assertTrue(listings.query(spec))
 
+    def test_a_search_finds_what_is_priced_in_any_currency(self):
+        price = lambda each: listings.query({"id": "x", "category": "belt", "mods": [], "min_div": 3, "max_div": 60}) ["query"]["filters"]["trade_filters"]["filters"]["price"] if not setattr(Book, "each", each) else None  # noqa: E731
+        Book = type("Book", (), {"price": lambda self, key: self.each})
+        with mock.patch.object(listings.prices, "Book", Book):
+            self.assertEqual(price(0.003), {"min": 1000, "max": 20000}, "no currency named: the site counts every price in exalted")
+            self.assertEqual(price(None), {"option": "divine", "min": 3, "max": 60})
+
     def test_true_matches_price_it_whatever_the_others_ask(self):
         self.add(*(self.staff(n, 30, "+3 to Level of all Attack Skills") for n in range(20)), *(self.staff(n, 200) for n in range(20, 24)))
         out = self.value()

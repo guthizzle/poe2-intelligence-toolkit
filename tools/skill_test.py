@@ -759,9 +759,10 @@ def ready(crew: Crew, a: argparse.Namespace, lend: list[tuple[Path, str]], folde
 
 
 def rough(a: argparse.Namespace, skills: list[str]) -> str:
-    """Many skills beside each other in borrowed gear alone, one saved build for each ascendancy and kind of weapon, no supports of their own: the order to look at them in."""
+    """Many skills beside each other in borrowed gear alone, no supports of their own: the order to look at them in. One saved build for each ascendancy and kind
+    of weapon lends it, or --donor alone: then they stand in the gear and at the price of a build you know."""
     rows, out, crew, unlike = [], [], Crew(), {}
-    for d in {f: (f, t) for f, t in donors(a.at)}.values():     # builds of one ascendancy with one kind of weapon are much alike: one of them stands for all
+    for d in [(a.donor, a.loadout)] if a.donor else {f: (f, t) for f, t in donors(a.at)}.values():     # builds of one ascendancy with one kind of weapon are much alike: one of them stands for all
         try:
             plan = make_build.plan_of(*d)
         except (make_build.BadPlan, KeyError, ValueError, AttributeError):
@@ -802,7 +803,8 @@ def rough(a: argparse.Namespace, skills: list[str]) -> str:
         lines.append(f"| {skill} | {' | '.join(best[:3])} | {drafts[0].name}{', ' + drafts[0].hands.split(',')[0] if drafts[0].hands else ''} | {note} |")
     return "\n".join([*lines, "", f"No damage or couldn't be tried: {', '.join(out)}" if out else "",
                       "Borrowed gear, no supports of its own, every condition PoB takes for granted: an order to look in, no number to quote. A limit, a cooldown or a",
-                      "placement PoB doesn't count makes a skill read high: read its text before the next step, skill_test.py on the best few."])
+                      "placement PoB doesn't count makes a skill read high: read its text before the next step, skill_test.py on the best few.",
+                      *(["What is typed into that build, its counts and its own skill's settings are left out, so its own skill reads far lower here than in the build."] if a.donor else [])])
 
 
 def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
@@ -910,7 +912,7 @@ def main() -> int:
     ap.add_argument("--lineage", action="store_true", help="try lineage supports too; they can be very dear")
     ap.add_argument("--long", action="store_true", help="search the supports of every starting build on its own")
     ap.add_argument("--keep", type=Path, metavar="FILE", help="write the best one as a build file")
-    ap.add_argument("--rough", action="store_true", help="only the borrowed gear, about 10 seconds a skill: puts fifty or a hundred skills in order before you pick one")
+    ap.add_argument("--rough", action="store_true", help="only the borrowed gear, about 10 seconds a skill: puts fifty or a hundred skills in order before you pick one. With --donor in that build's gear alone")
     a = ap.parse_args()
     job_guide.say("build", "make")
     told = a.level

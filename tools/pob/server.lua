@@ -69,6 +69,10 @@ setmetatable(_G, { __newindex = function(t, k, v)
 			if type(line) == "string" and line:lower() == "skills which leap into the air grant agility when you land" then
 				return { modLib.createMod("Condition:SprintedRecently", "FLAG", true, "") }
 			end
+			-- Splinter of Lorrata: PoB knows only the words from before 1.0. Necrotic Poison is what they said, any number on one target (keyword/necrotic-poison)
+			if type(line) == "string" and line:lower() == "poison inflicted with this weapon is necrotic" then
+				return f("Any number of Poisons from this Weapon can affect a target at the same time", ...)
+			end
 			local mods, extra = f(line, ...)
 			if mods and type(line) == "string" and line:lower():find("haven't dealt a critical hit recently", 1, true) then
 				for _, mod in ipairs(mods) do table.insert(mod, { type = "Condition", var = "CritsAllTheTime", neg = true }) end
@@ -1582,6 +1586,9 @@ local function parts(names, every)
 		if not ms or wanted and not wanted[name] then return end
 		local row = fight_part(build.calcsTab.mainOutput, ms, build.calcsTab.mainEnv)
 		row.group, row.nth, row.picked = group, n, true
+		local by = ms.minion and ms.minion.output or build.calcsTab.mainOutput
+		by, row.rolls = by.MainHand and next(by.MainHand) and by.MainHand or by, {}
+		for _, d in ipairs({ "Fire", "Cold", "Lightning" }) do row.rolls[d:lower()] = { num(by[d .. "Min"]), num(by[d .. "Max"]) } end
 		local g = build.skillsTab.socketGroupList[group]
 		row.counted, row.count, row.main = g.includeInFullDPS and true or false, num(g.groupCount or 1), group == was and n == chosen
 		list[#list + 1] = row

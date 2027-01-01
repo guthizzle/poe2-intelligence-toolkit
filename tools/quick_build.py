@@ -499,7 +499,8 @@ class Work:
         off = [k for k in x["config"] if k.lower() in idle and not has_skill(x, k)]
         alone = self.measure([with_loadout(self.plan, config={a: b for a, b in x["config"].items() if a != k}) for k in off])
         off = [k for k, m in zip(off, alone) if m and m["dps"] <= self.now["dps"] * 1.001]   # one that gives more when it is left out was set below what PoB assumes: that is the honest number
-        on = {k: v for k, v in own.items() if k not in x["config"]}
+        on = {k: v for k, v in own.items() if k not in x["config"] or k.lower() in idle}   # one set higher than the build can hold is set to what it can
+        off = [k for k in off if k not in on]
         if not off and not on:
             return "all supplied"
         self.plan = with_loadout(self.plan, config={**{k: v for k, v in x["config"].items() if k not in off}, **on})

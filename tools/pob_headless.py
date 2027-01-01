@@ -581,7 +581,8 @@ class Pob:
         """Every skill taken apart, for tools/fights.py: plain and crit_hit (damage of one hit on this enemy, not averaged), crit (%), lo and hi
         (a roll, 1 is the average), hits_ps as PoB counts them, cooldown, stored, triggers_ps, projectiles, and per ailment {plain, crit: damage a
         second of one application, on_hit, on_crit, seconds, most: how many count, 0 without limit}. every=True: also the stat sets that
-        aren't picked (an explosion, an infused hit), which PoB shows only when they are. part names the set, picked says which counts now."""
+        aren't picked (an explosion, an infused hit), which PoB shows only when they are. part names the set, picked says which counts now.
+        rolls: {fire, cold, lightning: (least, most) of a hit before the enemy's resistances}, for the picked ones."""
         r = self._ask({"cmd": "parts", "every": every, **({"names": sorted(set(names))} if names else {})})
         return [{"ailments": {}, "skill_part": None, **row} for row in r["parts"] or []]
 
