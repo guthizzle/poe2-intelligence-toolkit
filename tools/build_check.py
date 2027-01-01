@@ -1616,8 +1616,9 @@ def to_quote(rows: list[dict], out: Findings, build: str | None) -> None:
 
 
 def finish(path: Path, rows: list[dict], out: Findings, not_run: list[str], partial: bool = False) -> dict:
-    unused = excuse(out, receipt.reasons(path))
-    to_quote(rows, out, builds.of(path) if rows else None)
+    unused, seen = excuse(out, receipt.reasons(path)), len(out)
+    to_quote(rows, out, builds.of(path) if rows else None)     # needs the reasons weighed first, and its own findings take reasons too
+    unused = sorted(set(unused) & set(excuse(out[seen:], receipt.reasons(path))))
     order = ("fail", "warn", "info")
     return {"build": path.name, "ok": not any(f["level"] == "fail" and not f["reason"] for f in out),
             "loadouts": rows, "findings": sorted(out, key=lambda f: order.index(f["level"])),
