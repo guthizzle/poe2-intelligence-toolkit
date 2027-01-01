@@ -9,6 +9,7 @@
   gamble         a craft called a gamble: it is "unproven"
   checker-words  words of our own checks, such as CONDITIONAL or a finding's name, which say nothing to the owner. Say what is uncertain, and the damage either way
   unanswered     with --asked: a skill, support, unique or passive that the owner named, and neither the reply nor the notes say a word about it
+  walks          it says that you walk or move while using the skill, and leaves out how slowly (a build once moved at 9% of normal speed)
   long           over 1,500 characters: the detail belongs in what comes with it
 
 It reads words only, not whether they are true. A line that starts with "Receipt" isn't judged. Exit code 1 when it finds something. Stdlib only.
@@ -32,6 +33,15 @@ PART = re.compile(r"\b(?:list|relist|sell|ask|put up|price)\w*\b[^.\n]{0,50}?\b\
 OURS = re.compile(r"\b(CONDITIONAL|UNEVALUATED|NUMBERS UNCHECKED|UNCONFIRMED|(?:set-defence|owner-bar|loose-small|idle-passive|idle-support|rests-on|full-dps|no-recovery|small-worth|chaos-resistance|boss-time|blocked-support))\b")
 
 
+WALKS = re.compile(r"[^.\n;]*\b(?:walk|run|mov)(?:s|e|es|ing|ning)?\b[^.\n;,]{0,25}\b(?:while|as) (?:you |it |still )*(?:keep |hold |are )?(?:fir|shoot|attack|cast|us|hold|channel)\w*[^.\n;]*", re.I)
+SAYS_SLOW = re.compile(r"\b(?:slow\w*|crawl\w*|can't|cannot|not|never|no|hardly|barely|almost|nearly|only)\b|n't\b|\d ?%|m/s", re.I)
+
+
+def walks_said(text: str) -> str:
+    """The first sentence that says you walk while using the skill, and not how slowly."""
+    return next((m.group().strip() for m in WALKS.finditer(text) if not SAYS_SLOW.search(m.group())), "")
+
+
 def judge(text: str, kind: str = "", shown: list[str] = ()) -> list[tuple[str, str]]:
     """[(id, what is wrong)] of a message and the names of the files it comes with."""
     text = "\n".join(x for x in text.splitlines() if not x.strip().startswith("Receipt "))
@@ -47,6 +57,8 @@ def judge(text: str, kind: str = "", shown: list[str] = ()) -> list[tuple[str, s
     if kind in ("", "craft", "price"):
         found("gamble", re.compile(r"\bgambl\w+", re.I), "a craft without a sale is \"unproven\"")
     found("checker-words", OURS, "words of our own checks")
+    if kind in ("", "build") and (said := walks_said(text)):
+        out.append(("walks", f"it says that you walk while using the skill, and not how slowly: \"{said}\". Say the share of normal speed that build_check.py gives (slow-while-using)"))
     seen = re.sub(r"\[([^\]]*)\]\([^)\s]*\)", r"\1", text)     # a link's address isn't read
     if len(seen) > LONG:
         out.append(("long", f"{len(seen):,} characters, at most {LONG:,}: put the detail in what it comes with"))

@@ -410,6 +410,8 @@ def careful(d: Draft, skill: str) -> list[str]:
         out.append(f"mana runs out after {lasts:.0f} s ({-mana_fix.mana_net(d.best):,.0f} a second short), and PoB counts on: over {FIGHT} s it pays for {share:.0%} of the uses, {d.best['dps'] * share:,.0f} a second")
     if d.waits < 1:
         out.append(f"PoB counts it more often than its cooldown lets you use it: at the cooldown it does {d.best['dps'] * d.waits:,.0f} a second. Traps are like that")
+    if 0 < (d.best.get("move_using") or 0) < 1:
+        out.append(f"held, it lets you move at {d.best['move_using']:.0%} of normal speed with these supports")
     for name, dps in d.others:
         out.append(f"its {name} would be {dps:,.0f} a second, and isn't in the number: " + ("only while its condition holds" if UNSURE.search(name) else "add it where both hit the same enemy"))
     return out

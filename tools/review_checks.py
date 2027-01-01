@@ -31,6 +31,10 @@
   idle-support    supports of a skill that counts for damage which change no number but what it costs or needs
   anoint          an amulet without one, or another notable that clearly gives more
   unique-jewels   Megalomaniac, Pale Sovereign's Demand and the other unique jewels with the lines that do most on the last stage, in a jewel's place or a new socket (tools/unique_jewels.py)
+  slow-while-using  the main skill held slows you to under 3/10 of normal speed, or the notes say that you walk while using it and leave out how slowly
+  crit-unpaid     passives that pay only on a Critical Hit, on a build that seldom crits and has no passive for the chance
+  half-used       passives of which a line waits for something this build doesn't do, such as Combo, a Mark or a charm
+  late-gear       gear that can first be worn near the end of the stage it is planned for
   detour          its price in points, which a reason for keeping it has to state
 
 Each function adds to the findings it is given, and works from PoB's view of a loadout or from the tools above.
@@ -48,6 +52,8 @@ import builds
 import characters
 import ingame_build
 import make_build
+import map_speed
+import message_check
 import obtainable
 import owned_better
 import pob_facts
@@ -270,7 +276,7 @@ BETTER_ANOINT = math.log(1.10)                            # as much as 10% more 
 
 STANDING = {     # what holds for every build, so the maker settles it at every stage before anybody reads it: mended, or a reason in the reasons file (last_read.py pack)
     "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint", "unique-jewels",
-    "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar"}
+    "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear"}
 MOST_SKILLS = 9          # skill gems that fit in the skill panel
 AURA = 30                # the least Spirit that buys another skill: most persistent buffs ask 30
 SHIELD = 0.5             # mana under this share of life takes too little of a hit to be a shield: our choice
@@ -465,6 +471,93 @@ def never_crit(pob: Pob, name: str, base: dict, out) -> None:
     if lost > 0.01:
         out.add("not-crit-recently", "warn", name, f"{lost:.0%} of the damage needs no Critical Hit in the last 4 s, and this build has one in that time {often:.0%} of the time. "
                 "Tick \"Have you Crit Recently\" (conditionCritRecently) and choose by that number", "PoB result with the setting on")
+
+
+SLOW = 0.29              # our choice: under this share of normal speed you as good as stand still (a crossbow's own 70% penalty leaves 30%)
+
+
+def while_using(base: dict, skill: str = "the main skill") -> str:
+    """How fast you walk while the main skill is held, in words. PoB gives nothing for a skill that can't be used on the move."""
+    share = base.get("move_using") or 0
+    return f"{share:.0%} of normal speed, about {map_speed.RUN * base.get('move', 1) * share:.1f} m/s, while {skill} is held" if share else f"you stand still while using {skill}"
+
+
+def slow_while_using(name: str, skill: str, base: dict, out) -> None:
+    share, said = base.get("move_using") or 0, while_using(base, skill)
+    if 0 < share < SLOW:
+        out.add("slow-while-using", "warn", name, f"{said}: in play you stand still to attack, and everything that reaches you hits. Take out what slows you more, or say how this is played", "PoB result")
+    else:
+        out.add("slow-while-using", "info", name, said, "PoB result")
+
+
+def walks(speeds: dict[str, dict], notes: str, out) -> None:
+    """The notes' own claim against the slowest loadout."""
+    said = message_check.walks_said(notes)
+    if said and speeds and (slowest := min(speeds, key=lambda n: speeds[n].get("move_using") or 0)) and (speeds[slowest].get("move_using") or 0) < 0.5:
+        out.add("slow-while-using", "fail", None, f"the notes say \"{said}\", and leave out how slowly. {slowest}: {while_using(speeds[slowest])}", "the notes against PoB", "notes")
+
+
+SELDOM = 35              # our choice: percent chance to crit under which passives for what a crit does wait for their chance first
+CRIT_PAYS = re.compile(r"Critical Damage Bonus|Critical Hits? (?:deal|have|inflict|ignore|with)|dealt a Critical Hit|when you .*Critical", re.I)
+CRIT_CHANCE = re.compile(r"increased (?:\w+ )*Critical Hit Chance|to (?:\w+ )*Critical Hit Chance", re.I)
+
+
+def crit_unpaid(pob: Pob, name: str, view: dict, base: dict, out) -> None:
+    """Passives for what a Critical Hit does, without one for how often there is one."""
+    nodes = [n for n in view["nodes"] if n.get("stats")]
+    pays = [n for n in nodes if any(CRIT_PAYS.search(s) for s in n["stats"])]
+    if len(pays) < 2 or base["dps"] <= 0 or base["crit"] >= SELDOM or any(CRIT_CHANCE.search(s) for n in nodes for s in n["stats"]):
+        return
+    chance, always = (pob.with_settings({"customMods": x})["dps"] / base["dps"] - 1 for x in ("10% increased Critical Hit Chance", "10% increased Damage"))
+    each = [(n["name"], 1 - pob.eval(remove=[n["id"]])["dps"] / base["dps"]) for n in pays]
+    poor = [x for x in each if x[1] < max(chance, always)]
+    shown = ", ".join(dict.fromkeys(f"{n} {v:.1%}" for n, v in sorted(poor or each, key=lambda x: x[1])))
+    said = f"{base['crit']:.0f}% of hits are critical, {len(pays)} passives pay only on those, and no passive raises that chance. 10% increased Critical Hit Chance would give {chance:.1%} damage, 10% increased Damage {always:.1%}. "
+    if len(poor) > 1:
+        out.add("crit-unpaid", "warn", name, f"{said}{len(poor)} of them give less: {shown}. Get the chance first (weapon base, tree), or put the points in damage that always counts", "PoB results without each")
+    else:
+        out.add("crit-unpaid", "info", name, f"{said}They still pay for themselves: {shown}", "PoB results without each")
+
+
+WAITS = re.compile(r"\b(?:if|while|when|whenever|per|against|for each|for every|during|consumed?)\b|\bCombo\b|\bMark(?:ed|s)?\b|\bCharms?\b|\bRage\b|\bWarcr|\bMinions?\b|\bCompanions?\b|\bTotems?\b", re.I)
+HALVES = 3               # our choice: so many of them are a tree made of halves
+
+
+def half_used(pob: Pob, name: str, view: dict, out) -> None:
+    """Passives with one line that works and one that waits for what the build doesn't do. Each waiting line is typed in once more: it waits still when no number moves."""
+    plain = pob.with_settings({"customMods": ""})
+    moves: dict[str, bool] = {}
+
+    def idle(line: str) -> bool:
+        if line not in moves:
+            m = pob.with_settings({"customMods": line})
+            moves[line] = any(isinstance(v, (int, float)) and abs(m.get(k, 0) - v) > 1e-6 * max(1, abs(v)) for k, v in plain.items())
+        return not moves[line]
+    found = {}
+    for n in view["nodes"]:
+        lines = n.get("stats") or []
+        if len(lines) > 1 and n["type"] != "Keystone" and (wait := [x for x in lines if re.search(r"\d", x) and WAITS.search(x) and idle(x)]) and len(wait) < len(lines):
+            found.setdefault(n["name"], wait[0])
+    if found:
+        out.add("half-used", "warn" if len(found) >= HALVES else "info", name, f"{len(found)} passives are kept for a part of their text. These lines wait for something and change no number: "
+                + "; ".join(f"{k} (\"{v}\")" for k, v in found.items()) + ". For each: say what in the build sets it off, or try a passive that counts in full", "PoB results with each line once more")
+
+
+def wear_levels(items: dict[str, str]) -> dict[str, int]:
+    return {slot: int(m.group(1)) for slot, raw in items.items() if (m := re.search(r"^LevelReq: (\d+)", raw, re.M))}
+
+
+LATE_PART, BAND = 0.25, 10      # our choice: the last quarter of a stage that lasts at least so many levels
+
+
+def late_gear(needs: list[tuple[str, int, dict[str, int]]], out) -> None:
+    for name, level, wants in needs:
+        stage = build_stages.of(name, level)
+        end = min(stage.to_level, level) if level > stage.from_level else stage.to_level
+        late = {s: n for s, n in wants.items() if n > end - LATE_PART * (end - stage.from_level)}
+        if end - stage.from_level >= BAND and (len(late) > 1 or "Weapon 1" in late):
+            out.add("late-gear", "warn", name, f"{', '.join(f'{s} (level {n})' for s, n in sorted(late.items(), key=lambda x: x[1]))} can't be worn for most of levels {stage.from_level} to {end}. "
+                    f"Plan gear that fits earlier (gear_search.py --slot-ilvl \"{max(late, key=late.get)}={stage.from_level + (end - stage.from_level) // 2}\"), or say in the notes what is worn until then", "the items' level requirements")
 
 
 def first_hit(name: str, base: dict, out) -> None:

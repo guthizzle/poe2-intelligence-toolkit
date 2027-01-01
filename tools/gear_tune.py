@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import job_guide  # noqa: E402
 import affix_check  # noqa: E402
 import aims  # noqa: E402
+import build_stages  # noqa: E402
 import fight_average  # noqa: E402
 import gear_search  # noqa: E402
 import juice_boss  # noqa: E402
@@ -70,6 +71,7 @@ KICKS = 4          # when nothing helps any more: how many times it takes a big 
 AT_ONCE = 8        # changes of one round that may be made together
 GAINS = 25         # gains that fall short of a need which are tried beside another change
 SWAPS = {"Weapon 1 Swap": "Weapon 1", "Weapon 2 Swap": "Weapon 2"}
+ILVL = 82
 TUNED = (*gear_search.RARE, *SWAPS)   # the other weapon set's too: the main skill may use that one
 FREE = ("fire", "cold", "lightning", "chaos", "rarity", "attributes", "spirit", "mana", "life-cost", "recovery", "ehp", "move")
 
@@ -189,6 +191,8 @@ class Tune:
 
     def _open(self) -> None:
         a = self.a
+        if a.ilvl is None:
+            a.ilvl = min(ILVL, self.w.level or ILVL) if (self.w.level or ILVL) < build_stages.MAPS else ILVL    # before maps, what drops at the character's level
         self.aims = aims.of(a)
         goal, holds = self.aims.formula, self.aims.holds
         self.end = self.began + 60 * a.minutes
@@ -626,7 +630,7 @@ def main() -> int:
     ap.add_argument("--pick", action="append", default=[], metavar="\"A | B\"")
     ap.add_argument("--life", type=float, default=0, help="the least effective life (default: 97%% of what it has)")
     ap.add_argument("--rarity", type=float, help="the least item rarity (default: what it has, to 100)")
-    ap.add_argument("--ilvl", type=int, default=82)
+    ap.add_argument("--ilvl", type=int, help="the highest item level of new modifiers (default: 82, before maps the character's level)")
     ap.add_argument("--best-rolls", action="store_true", help="new modifiers at the top of their range, not the middle")
     ap.add_argument("--boss", default="full-juice-city", choices=sorted(juice_boss.PRESETS), help="the boss the mana must last")
     ap.add_argument("--minutes", type=float, default=2)

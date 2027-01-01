@@ -5,6 +5,7 @@ one resistance each can't cap. Path of Building is stood in for by a small adder
   python tools/tests/test_shopping_list.py
 """
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -110,6 +111,28 @@ class NamedBases(unittest.TestCase):
         got = PLANNER.rare(None, "Helmet", item, 21)
         self.assertEqual(got["job"]["f"]["lvl"], PLANNER.base_level("Runeforged Viper Cap"))
         self.assertGreater(got["need"], 21)
+
+
+class Checked(unittest.TestCase):
+    def test_every_boots_link_asks_for_movement_speed(self):
+        """A reader found a link that took boots without any (1 January 2027)."""
+        e = entry("Boots", rare("Daggerfoot Shoes", "30% increased Movement Speed", "+90 to maximum Life", "+120 to Evasion Rating", "+30% to Fire Resistance"), [0], kind="rare")
+        e |= PLANNER.rare(None, "Boots", e["item"], 80)
+        e |= {"last": 90, "counted": []}
+        sl.rare_links(e, PLANNER)
+        self.assertEqual(len(e["links"]), 2)
+        for _, q in e["links"]:
+            sl.check(q, PLANNER, "Standard")
+            self.assertIn({"id": "explicit.stat_2250533757", "value": {"min": 25}}, [f for g in q["query"]["stats"] if g["type"] == "and" for f in g["filters"]])
+
+    def test_a_list_loses_its_warning_once_the_build_has_its_receipt(self):
+        with tempfile.TemporaryDirectory() as d:
+            mine, other = Path(d, "shopping-list.md"), Path(d, "notes.md")
+            mine.write_text(f"# Shopping list: X\n\n{sl.UNCHECKED} not read yet.**\n\nRest\n", encoding="utf-8")
+            other.write_text(sl.UNCHECKED, encoding="utf-8")
+            self.assertEqual(sl.now_checked(Path(d)), ["shopping-list.md"])
+            self.assertEqual(mine.read_text(encoding="utf-8"), "# Shopping list: X\n\nRest\n")
+            self.assertEqual(other.read_text(encoding="utf-8"), sl.UNCHECKED)
 
 
 class Jewels(unittest.TestCase):

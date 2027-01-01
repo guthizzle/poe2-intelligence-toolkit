@@ -722,6 +722,10 @@ def finish(a, argv: list[str]) -> int:
     if path is None:
         path = paths.private("receipts", f"{dt.date.today()}-{receipt.seal(body)}.json")
     receipt.save(path, body)
+    if a.kind == "build" and body["ok"]:
+        import shopping_list
+        if lists := shopping_list.now_checked(path.parent):
+            print(f"{', '.join(lists)}: no longer says that the build hasn't been checked")
     if job:
         save_job({**job, "subject": subject, "finished": body["made"] if body["ok"] else None, "receipt": receipt.line(body),
                   "ended": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "outcome": "finished" if body["ok"] else "check failed", "time": spent})

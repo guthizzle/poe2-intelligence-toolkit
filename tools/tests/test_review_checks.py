@@ -427,6 +427,75 @@ class Piled(unittest.TestCase):
         self.assertEqual([(t, p) for t, p, _ in both], [("b", ["b"]), ("a", ["b", "a"])])
 
 
+class HowItIsPlayed(unittest.TestCase):
+    """What three readers said no to on a Rapid Shot build, 1 January 2027."""
+
+    class Fake:
+        """A PoB in which the lines in `works` move a number, and each passive gives its share of the damage."""
+        def __init__(self, works=(), gives=None):
+            self.works, self.gives = works, gives or {}
+
+        def with_settings(self, inputs):
+            return {"dps": 100.0 * (1 + dict(self.works).get(inputs["customMods"], 0)), "life": 1000}
+
+        def eval(self, remove):
+            return {"dps": 100.0 * (1 - sum(self.gives[i] for i in remove))}
+
+    def said(self, check, *args):
+        out = bc.Findings()
+        check(*args, out)
+        return [(f["id"].split("@")[0], f["level"], f["what"]) for f in out]
+
+    def test_a_skill_that_all_but_roots_you_is_a_warning_at_every_stage(self):
+        said = self.said(rc.slow_while_using, "L", "Rapid Shot", {"move": 1.959, "move_using": 0.09})
+        self.assertEqual(said[0][:2], ("slow-while-using", "warn"))
+        self.assertIn("9% of normal speed, about 0.7 m/s, while Rapid Shot is held", said[0][2])
+        self.assertEqual(self.said(rc.slow_while_using, "L", "Ice Shards", {"move": 1.5, "move_using": 0.3})[0][1], "info")
+        self.assertIn("you stand still", self.said(rc.slow_while_using, "L", "Slam", {"move": 1.5, "move_using": 0})[0][2])
+
+    def test_notes_that_say_you_walk_and_not_how_slowly_fail(self):
+        speeds = {"A": {"move": 1.5, "move_using": 0.3}, "B": {"move": 1.5, "move_using": 0.09}}
+        said = self.said(rc.walks, speeds, "Hold it. You can walk while you fire, always.")
+        self.assertEqual(said[0][1], "fail")
+        self.assertIn("B: 9%", said[0][2])
+        self.assertEqual(self.said(rc.walks, speeds, "You walk at 9% of normal speed while firing. You can't move while you cast."), [])
+        self.assertEqual(self.said(rc.walks, {"A": {"move": 1.5, "move_using": 0.9}}, "You can walk while you fire."), [])
+
+    def test_crit_passives_wait_for_their_chance_when_they_give_less(self):
+        node = lambda i, *stats: {"id": i, "name": f"N{i}", "type": "Normal", "stats": list(stats)}  # noqa: E731
+        bonus = [node(i, "15% increased Critical Damage Bonus") for i in (1, 2, 3)]
+        pob, base = self.Fake({"10% increased Critical Hit Chance": 0.02, "10% increased Damage": 0.03}.items(), {1: 0.01, 2: 0.01, 3: 0.05}), {"dps": 100.0, "crit": 8.0}
+        said = self.said(rc.crit_unpaid, pob, "L", {"nodes": bonus}, base)
+        self.assertEqual(said[0][1], "warn")
+        self.assertIn("2 of them give less: N1 1.0%, N2 1.0%", said[0][2])
+        pays = self.Fake(pob.works, {1: 0.04, 2: 0.04, 3: 0.05})
+        self.assertEqual(self.said(rc.crit_unpaid, pays, "L", {"nodes": bonus}, base)[0][1], "info")
+        self.assertEqual(self.said(rc.crit_unpaid, pob, "L", {"nodes": bonus}, {**base, "crit": 60.0}), [])
+        self.assertEqual(self.said(rc.crit_unpaid, pob, "L", {"nodes": [*bonus, node(4, "12% increased Critical Hit Chance")]}, base), [])
+
+    def test_passives_kept_for_half_their_text_are_named_together(self):
+        node = lambda name, *stats, type="Notable": {"id": 1, "name": name, "type": type, "stats": list(stats)}  # noqa: E731
+        works, combo = "20% increased Damage", "8% increased Damage per Combo consumed"
+        nodes = [node(f"Half {i}", works, combo) for i in range(3)]
+        pob = self.Fake({works: 0.1}.items())
+        said = self.said(rc.half_used, pob, "L", {"nodes": nodes})
+        self.assertEqual((said[0][:2], "Half 2" in said[0][2]), (("half-used", "warn"), True))
+        self.assertEqual(self.said(rc.half_used, pob, "L", {"nodes": nodes[:2]})[0][1], "info")
+        self.assertEqual(self.said(rc.half_used, self.Fake({works: 0.1, combo: 0.1}.items()), "L", {"nodes": nodes}), [])
+        self.assertEqual(self.said(rc.half_used, pob, "L", {"nodes": [node("Whole", combo, combo)]}), [])     # idle as a whole is another check's
+
+    def test_gear_that_fits_only_late_in_its_stage(self):
+        self.assertEqual(rc.wear_levels({"Boots": "Rarity: RARE\nX\nLevelReq: 78\nImplicits: 0", "Ring 1": "Rarity: RARE"}), {"Boots": 78})
+        said = self.said(rc.late_gear, [("Levels 60-80 (lvl 80)", 80, {"Boots": 80, "Gloves": 78, "Belt": 60})])
+        self.assertIn("Gloves (level 78), Boots (level 80)", said[0][2])
+        self.assertNotIn("Belt", said[0][2])
+        self.assertEqual(self.said(rc.late_gear, [("Levels 60-80 (lvl 80)", 80, {"Boots": 80, "Belt": 60})]), [])
+        self.assertEqual(self.said(rc.late_gear, [("Tiers 1-5 (lvl 82)", 82, {"Boots": 82, "Gloves": 82})]), [])
+
+    def test_a_reader_gets_none_of_them_unanswered(self):
+        self.assertTrue({"slow-while-using", "crit-unpaid", "half-used", "late-gear"} <= rc.STANDING)
+
+
 class Owned(unittest.TestCase):
     WAS = {"dps": 100.0, "ehp": 1000.0, "move": 1.0, "fire_res": 75, "cold_res": 20, "lightning_res": 75, "chaos_res": 0, "rarity": 0, "str": 50, "dex": 50, "int": 50, "req_str": 40, "req_dex": 0, "req_int": 0,
            "spirit_unreserved": 0, "mana_regen": 10.0, "mana_leech": 0.0, "mana_cost_ps": 0.0, "life_regen": 0.0, "life_leech": 0.0, "life_cost_ps": 0.0, "life": 1000.0, "mana": 100.0, "es": 0.0, "mana_unreserved": 100.0}

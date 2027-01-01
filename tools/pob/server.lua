@@ -891,7 +891,7 @@ local function metrics(o, override)
 		fire_res_total = num(o.FireResistTotal), cold_res_total = num(o.ColdResistTotal),
 		lightning_res_total = num(o.LightningResistTotal),
 		stun_threshold = num(o.StunThreshold), ailment_threshold = num(o.AilmentThreshold),
-		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed), roll = num(o.RollPace) * (num(o.EffectiveMovementSpeedMod) or 0),
+		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed), move_using = num(o.MovementSpeedWhileUsingSkillPercent) / 100, roll = num(o.RollPace) * (num(o.EffectiveMovementSpeedMod) or 0),
 		crit = num(o.CritChance), crit_multi = num(o.CritMultiplier), hit = num(o.AccuracyHitChance),
 		accuracy = num(o.Accuracy or o.MainHand and o.MainHand.Accuracy), ignite_s = num(o.GlobalIgniteDuration or o.IgniteDuration),
 		-- one Poison of average roll, for skills whose Poisons PoB can't stack the way the game does: its damage a second on this
