@@ -38,6 +38,20 @@ class Words(unittest.TestCase):
         self.assertNotIn(["b", "a"], names, "two sources in one place")
         self.assertFalse([n for n in names if "d" in n and len(n) > 1], "nothing beside what is enough alone")
 
+    def test_a_gem_is_lowered_to_the_attributes_the_build_has(self):
+        was = {"str": 50, "dex": 50, "int": 50, "req_str": 10, "req_dex": 20, "req_int": 30}
+        def try_it(texts):
+            n = int(texts[0].rsplit("= ", 1)[1])
+            return texts, {}, {**was, "req_dex": 5 * n}
+        got = ss.lowered("skill: +Herald of Ice, Clarity", try_it, was)
+        self.assertEqual(got[0], ["skill: +Herald of Ice, Clarity; level: Herald of Ice = 10"])
+        self.assertEqual(ss.plainly(got[0][0]), "Herald of Ice, Clarity at level 10, the most its attributes allow")
+        self.assertIsNone(ss.lowered("skill: +Herald of Ice", lambda t: (t, {}, {**was, "req_dex": 99}), was))
+        self.assertIsNone(ss.lowered("rune: Ring 1 = x", try_it, was))
+        turn = lambda *to: mock.Mock(level_out=lambda m: mock.Mock(attributes=[(1, b) for b in to]) if to else None)  # noqa: E731
+        short = {**was, "req_dex": 60}
+        self.assertEqual([ss.turns_mend(turn(*to), short) for to in ((), ("Dexterity",), ("Dexterity", "Dexterity"))], [False, False, True])
+
 
 class Whole(unittest.TestCase):
     def test_a_skill_is_paid_for_and_written(self):

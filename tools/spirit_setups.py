@@ -64,7 +64,34 @@ def buffs(plan: dict) -> list[str]:
 
 
 def plainly(text: str) -> str:
+    text = re.sub(r"; level: .+ = (\d+)$", r" at level \1, the most its attributes allow", text)
     return re.sub(r"^(?:socket: |skill: \+?)", "", text) if not text.startswith("skill: -") else "without " + text[8:]
+
+
+def short_of(m: dict, was: dict) -> bool:
+    """Whether an attribute falls short of what gear and gems ask, more than it did."""
+    return any(m[a] < m["req_" + a] and m[a] - m["req_" + a] < was[a] - was["req_" + a] for a in up.ATTRS.values())
+
+
+def turns_mend(u: up.Upgrades, m: dict) -> bool:
+    """Whether turning attribute passives alone gives every attribute that is short: then the gem keeps its level."""
+    step = u.level_out(m)
+    to = [b for _, b in step.attributes] if step else []
+    return all(m[k] + 5 * to.count(a) >= m["req_" + k] for a, k in up.ATTRS.items())
+
+
+def lowered(text: str, try_it, was: dict):
+    """(a wanted gem at the highest level whose attributes the build has, its variant as try_it gives it); None when level 1 asks too much as well, or it is no gem to add."""
+    found = re.match(r"(?:skill: \+|socket: )([^,;]+?)(?= in |,|$)", text)
+    low, high, best = 1, 19, None
+    while found and low <= high:
+        n = (low + high + 1) // 2
+        got = try_it([f"{text}; level: {found[1]} = {n}"])
+        if got and not short_of(got[2], was):
+            low, best = n + 1, got
+        else:
+            high = n - 1
+    return best
 
 
 class Source:
@@ -86,6 +113,8 @@ def sources(u: up.Upgrades) -> list[Source]:
     steps = [s for s in u.anoints() if GIVES.search("\n".join(notable(s.name)))]
     steps += [s for s in u.unique_steps() if any(GIVES.search(up.plain(x)) for raw in s.items.values() for x in raw.split("\n"))]
     steps += u.passives(GIVES)
+    if any("empty Charm slot" in t for t in u.raw.values()):
+        steps += [up.Step("charm", s, f"{s}: left empty, which the line on empty Charm slots pays for", {s: ""}) for s, t in u.raw.items() if s.startswith("Charm") and t]
     for slot in u.open:
         if u.fixed(slot):
             continue
@@ -164,6 +193,9 @@ def rank_spirit_setups(build: Path, loadout: str | None, want: list[str], drop: 
                     crew.free.put(pob)
 
             alone = [r for r in crew.pool.map(tried, [[t] for t in toggles + more]) if r]
+            for i, r in enumerate(alone):
+                if r[0][0] in toggles and short_of(r[2], was) and not turns_mend(u, r[2]) and (less := lowered(r[0][0], tried, was)):
+                    toggles[toggles.index(r[0][0])], alone[i] = less[0][0], less
             usable = [r[0][0] for r in alone if r[0][0] in toggles]
             gains = sorted((r for r in alone if r[0][0] in more and up.worth(r[2], was) > up.WORTH), key=lambda r: -up.worth(r[2], was))
             usable = [*usable, *(r[0][0] for r in gains[:max(0, TOGETHER - len(usable))])]
