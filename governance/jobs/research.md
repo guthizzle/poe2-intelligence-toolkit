@@ -9,6 +9,8 @@
 - **Ten pages that repeat one source are one source.** Find where it began.
 - **Two answers fit?** Find the case where they differ, and look there: that is also the test.
 - Players' words are evidence that something works, never of how much.
+- **Asked to find something?** Answer yes or no to what they asked, then the runners-up with their numbers beside the winner's. Measure a gain and what pays for it as ONE variant
+  (`try_out.py "<gain>; <payment>"`), and say what is left if the unproven part doesn't hold.
 - Stop when another source wouldn't change the answer. Say how sure you are and what it hangs on.
 
 ## Tools, and what each can't do
