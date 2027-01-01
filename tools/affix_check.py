@@ -309,6 +309,12 @@ def add_modifier_tags(raw):
     return "\n".join(lines)
 
 
+def tagged(texts):
+    """{slot: item text with its modifiers' tags} for the worn items that lack them. An Affinity of Pale Sovereign's Demand grows with the modifiers of its tag on the gear, and Path of Building only counts tagged
+    ones, so without this the jewel reads as next to nothing. Items with a catalyst stay: their numbers hold its quality already."""
+    return {s: new for s, raw in texts.items() if raw and not catalyst_of(raw) and (new := add_modifier_tags(raw)) != raw.strip()}
+
+
 def with_catalyst(raw, kind, quality):
     """The item with this catalyst quality, or None when none of its modifiers is of the kind."""
     top, found, rest = add_modifier_tags(raw).partition("\nItem Level:")

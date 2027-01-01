@@ -119,6 +119,7 @@ SUITES = [
     ("Path of Building tables", "quick", "unittest", "tools/tests/test_pob_facts.py"),
     ("passive tree points", "quick", "unittest", "tools/tests/test_tree_path.py"),
     ("review checks", "quick", "unittest", "tools/tests/test_review_checks.py"),
+    ("unique jewels", "quick", "unittest", "tools/tests/test_unique_jewels.py"),
     ("small passives", "quick", "unittest", "tools/tests/test_small_passives.py"),
     ("build places", "quick", "unittest", "tools/tests/test_build_place.py"),
     ("levelling trees", "quick", "unittest", "tools/tests/test_levelling_tree.py"),
