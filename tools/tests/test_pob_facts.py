@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -80,6 +81,13 @@ class Facts(unittest.TestCase):
         with mock.patch.object(pob_facts, "rows", lambda kind: every):
             self.assertEqual(pob_facts.skill("Ice Bolts")["levels"][4]["needs"], 20)
             self.assertEqual(pob_facts.skill("Zap"), every[0])
+
+    def test_jewel_sockets_and_limits_of_uniques(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "jewel.lua").write_text("return {\n[[\nLone Gem\nRuby\nLimited to: 1\n]],[[\nOld War\nDiamond\nLimited to: 1 Historic\n]],[[\nPlain\nRuby\n]],[[\nShell\nGarb\nSockets: J J\n]],\n}", encoding="utf-8")
+            (Path(d) / "Made.lua").write_text('\tlocal made = {\n\t\t"By Code",\n\t\t"Diamond",\n\t\t"Limited to: 3",\n\t}\n', encoding="utf-8")
+            got = {r["name"]: (r["jewels"], r["most"], r["most_of"]) for r in pob_facts.jewel_uniques(Path(d))}
+        self.assertEqual(got, {"By Code": (0, 3, None), "Lone Gem": (0, 1, None), "Old War": (0, 1, "Historic"), "Shell": (2, None, None)})
 
     def test_a_weapon_and_a_flask(self):
         text = '''

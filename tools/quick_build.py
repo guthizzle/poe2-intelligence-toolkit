@@ -518,7 +518,7 @@ class Work:
                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120 * minutes + 900)
         except subprocess.TimeoutExpired:
             raise CantBuild(f"{script} hadn't finished long after its {minutes:.1f} minutes. With --average sim give it more with --minutes, or search without it and play the result with fights.py") from None
-        if not done.returncode and "Nothing better found: no file written" in done.stdout:
+        if not done.returncode and re.search(r"(Nothing|anything) better (was )?found: no file written", done.stdout):
             return done.stdout
         if done.returncode or not end.exists():
             raise CantBuild(f"{script} stopped:\n{(done.stderr or done.stdout)[-1500:]}")
@@ -540,7 +540,7 @@ class Work:
         if self.from_worn:
             said = self.tool("gear_tune.py", "IN", "-o", "OUT", "--life", self.need["life"], "--rarity", self.need["rarity"], "--boss", self.boss, "--runes", "--bases",
                              *["--best-rolls"] * self.best_rolls, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
-            return re.search(r"(\d+ changes|Nothing better found)", said)[1] + same(said)
+            return re.search(r"(\d+ changes|Nothing better found|Out of time)", said)[1] + same(said)
         said = self.tool("gear_search.py", "IN", "-o", "OUT", "--life", self.need["life"], "--mana", self.mana, *["--no-corrupted"] * ("--corruptions" not in self.gear_words), "--boss", self.boss,
                          *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
         self.offers = [line for line in said.splitlines() if line.startswith(("CHOSEN LINES", "Each dropped copy"))]

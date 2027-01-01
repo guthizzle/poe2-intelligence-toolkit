@@ -180,6 +180,18 @@ class Legality(unittest.TestCase):
         self.assertEqual(hits("Boots", rune="Old Eye\nRune: Old Skull"), [("Late", "Old Eye and Old Skull", "worn together, limited to one Ancient Thing in all")])
         self.assertEqual(hits("Boots", rune="Old Eye\nRune: Common Rune"), [])
 
+    def test_a_limited_jewel_is_in_the_tree_once(self):
+        def hits(*names, nodes="1,2,3", limits={"Lone Gem": (1, ""), "Old War": (1, "Historic"), "Old Peace": (1, "Historic"), "Trio": (3, "")}):
+            items = "".join(f'<Item id="{i}">\nRarity: UNIQUE\n{n}\nDiamond\nImplicits: 0</Item>' for i, n in enumerate(names, 1))
+            sockets = "".join(f'<Socket nodeId="{i}" itemId="{i}"/>' for i in range(1, len(names) + 1))
+            with mock.patch.object(ob, "limited_jewels", lambda: limits):
+                return ob.too_many_jewels(ob.ET.fromstring(f'<P><Items>{items}</Items><Tree><Spec title="Late" nodes="{nodes}"><Sockets>{sockets}</Sockets></Spec></Tree></P>'))
+
+        self.assertEqual(hits("Lone Gem", "Lone Gem"), [("Late", "Lone Gem", "2 in the tree, limited to 1")])
+        self.assertEqual(hits("Lone Gem", "Lone Gem", nodes="1,3"), [], "a socket nobody took holds nothing")
+        self.assertEqual(hits("Trio", "Trio", "Trio"), [])
+        self.assertEqual(hits("Old War", "Old Peace"), [("Late", "Old Peace and Old War", "2 in the tree, limited to 1 Historic in all")])
+
     def test_the_limits_of_runes_come_from_the_games_tables(self):
         con = sqlite3.connect(":memory:")
         self.addCleanup(con.close)

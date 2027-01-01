@@ -1716,11 +1716,12 @@ def own_main(pob: Pob, info: dict) -> tuple[dict, str]:
     return {**info, "base": seen["base"], "context": seen["context"]}, was
 
 
+MEASURED_WITH = ("uptime", "custom-modifier", "condition", "mana")   # the reasons a loadout's own checks read while they measure. All others are only weighed afterwards (excuse)
 REUSED_FOR = 6 * 3600      # seconds: prices, owned pieces and fights move on in the records, which no fingerprint of a loadout shows
 
 
 def loadout_mark(path: Path, root: ET.Element, name: str, rest: tuple) -> str:
-    """A fingerprint of all that one loadout's own checks read: its tree, gear, skills and settings, how it is played, its reasons, the owner's minimums and the tools.
+    """A fingerprint of all that one loadout's own checks read: its tree, gear, skills and settings, how it is played, the reasons that measuring reads, the owner's minimums and the tools.
     Items go in by their text, because their numbers change when a file is written again. rest: what else the caller knows that they depend on."""
     items = {i.get("id"): (i.text or "").strip() for i in root.iter("Item")}
     raw = []
@@ -1737,8 +1738,10 @@ def loadout_mark(path: Path, root: ET.Element, name: str, rest: tuple) -> str:
             raw.append(ET.tostring(e, encoding="unicode").strip())
     build = {k: v for k, v in next(root.iter("Build")).attrib.items() if k != "viewMode"}
     tools = sorted((f.name, f.stat().st_mtime_ns) for p in ("*.py", "pob/*.lua") for f in Path(__file__).parent.glob(p))
-    bars = builds.of(path), sorted(map(repr, builds.bars().values()))
-    return hashlib.sha256(repr((name, raw, build, sorted(r for r in receipt.reasons(path).items() if "@" not in r[0] or r[0].endswith("@" + slug(name))), fight_rows.plan_of(path, name), bars, tools, rest)).encode()).hexdigest()[:32]
+    mine = builds.of(path)     # a draft belongs to no build; moved into its folder it stays as it was, unless the owner asked something of that one build
+    bars = sorted(repr(r) for r in builds.bars().values() if r["build"] in (None, mine))
+    why = sorted(r for r in receipt.reasons(path).items() if r[0].split("@")[0].split(":")[0] in MEASURED_WITH and ("@" not in r[0] or r[0].endswith("@" + slug(name))))
+    return hashlib.sha256(repr((name, raw, build, why, fight_rows.plan_of(path, name), bars, tools, rest)).encode()).hexdigest()[:32]
 
 
 def check(path: str | Path, loadout: str | None = None, preset: str = "", reuse: bool = False) -> dict:
@@ -1870,7 +1873,7 @@ def unsettled(path: Path) -> list[dict]:
     file = _kept(path)
     if file.is_file() and file.stat().st_mtime > max(f.stat().st_mtime for f in Path(__file__).parent.glob("*.py")):
         return json.loads(file.read_text(encoding="utf-8"))
-    return remember(path, check(path))
+    return remember(path, check(path, reuse=True))
 
 
 def remember(path: Path, r: dict) -> list[dict]:

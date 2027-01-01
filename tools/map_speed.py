@@ -14,7 +14,7 @@ Not from it: running at 3.7 m/s before movement speed, Rending Dash's 9 m, and 0
 The roll is dodge rolling without a pause, for a build without Blink: PoB's own formula, which assumes no gap between rolls, with the
 distance and roll speed read from the worn items (a Gemling's Cast on Dodge quality isn't counted). A build with Rending Dash rolls
 between its dashes when that is faster; a dash waiting for a roll to end isn't counted.
-The last line is a --hold for the searches (tools/aims.py) that keeps this speed in metres a second.
+A search keeps such a speed with --hold "travel >= 10", in metres a second (tools/aims.py). The last line is that same line written out.
 Shroud comes back on every kill, so it is ready again after each pack. --warp <metres> adds one Lightning Warp into each next pack.
 It knows no other way to travel: for Stampede, Shield Charge or Rampage use the table in mechanics/map-speed. It says so
 when the build has one.
@@ -123,11 +123,11 @@ def fastest(found: dict, items: dict[str, str]) -> tuple[float, str]:
     return max(ways)
 
 
-def as_formula(found: dict, items: dict[str, str]) -> str:
-    """fastest() in the words of tools/formula.py, so that a search can keep it with --hold while movement speed and cooldown change."""
+def as_formula(found: dict) -> str:
+    """fastest() in the words of tools/formula.py, so that a search can keep it with --hold while movement speed, roll distance and cooldown change."""
     run = f"{RUN} * move"
     if rolls(found):
-        run = f"{max(RUN, roll(1, items)):.3f} * move"
+        run = f"max({RUN} * move, roll)"
     ways = [f"({far:g} + {run} * max([{name}].cooldown - [{name}].cast, 0)) / (max([{name}].cooldown, [{name}].cast) + {LAG})" for name, _, _, far, *_ in found["jumps"]]
     return f"max({', '.join([run, *ways])})" if ways else run
 
@@ -182,7 +182,7 @@ def main() -> int:
     if best <= alone:
         print(f"Dodge rolling without a pause: {roll(base['move'], items):.1f} m/s (PoB's formula, not timed in game). Blink takes the roll away")
     print(f"Sprinting: {sprint(base['move']):.1f} m/s, until a skill is used; a hit builds up Heavy Stun (mechanics/map-speed, not timed in game)")
-    print(f"To keep it in a search: --hold \"{as_formula(found, items)} >= {math.floor(best * 10) / 10}\"")
+    print(f"To keep it in a search: --hold \"{as_formula(found)} >= {math.floor(best * 10) / 10}\"")
     if found["others"]:
         print(f"Not counted: {', '.join(found['others'])}. If the build travels by it, use the table in mechanics/map-speed")
     return 0

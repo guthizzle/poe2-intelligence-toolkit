@@ -252,12 +252,12 @@ class Finish(Case):
         said = ("--skip", "saved=t", "--skip", "last-read=t", "--skip", "started=t", "--gaps", "none")
         import build_check
         with mock.patch.object(task, "check_build", CHECK_BUILD), \
-                mock.patch.object(build_check, "check", lambda f: {"loadouts": [], "findings": []}):
+                mock.patch.object(build_check, "check", lambda f, **_: {"loadouts": [], "findings": []}):
             code, out = self.run_task("finish", "build", str(planner), *said)
             self.assertEqual((code, "it has no receipt" in out), (1, True), out)
         self.passed()
         with mock.patch.object(task, "check_build", CHECK_BUILD), \
-                mock.patch.object(build_check, "check", lambda f: {"loadouts": [], "findings": []}):
+                mock.patch.object(build_check, "check", lambda f, **_: {"loadouts": [], "findings": []}):
             code, out = self.run_task("finish", "build", str(planner), *said)
             self.assertEqual(code, 0, out)
             self.assertIn("in-game file checked", out.splitlines()[-1])
