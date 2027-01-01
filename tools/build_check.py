@@ -116,6 +116,7 @@ Exit code: 0 passes, 1 has unexcused fails, 2 could not be checked.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -522,6 +523,10 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
                 out.add("poor-branch", "fail", name, f"{said_}: take that instead, or say what this is for", "PoB result (tools/small_passives.py)", str(end))
         if slack:
             out.add("slack-branches", "warn", name, f"{'; '.join(slack)}. Search the tree again (tree_weights.py optimise), or say what they are for", "PoB result (tools/small_passives.py)")
+
+    if campaign and later and level >= ALL_ASCENDED:
+        on = on or small_passives.OnBuild(pob, tree, info["context"]["class"], set(nodes))
+        review_checks.late_payoff(on, set().union(*later), name, out)
 
     # Travel: attribute passives, and idle ones that only carry the path. Weapon set passives are kept as they are.
     dead = {n["id"] for n in idle["nodes"] if n["type"] in ("Normal", "Notable")}
@@ -1401,8 +1406,11 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     swap_key(name, view, use, out)
     counted_parts(name, view, use, out)
     review_checks.full_dps(name, view, use, lambda s: bool(LASTS & tags(s)), out)
-    if when != "campaign":
+    if when != "campaign" or level >= ALL_ASCENDED:
         empty_supports(name, view, out)
+        review_checks.spare_spirit(name, view, base, out)
+        review_checks.shield_mana(name, view, base, out)
+    if when != "campaign":
         review_checks.left_empty(name, view, base, out)
         review_checks.no_recovery(name, base, out)
         review_checks.rests_on(pob, name, base, out)
@@ -1679,6 +1687,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
 
     finished: dict[str, str] = {}            # loadout -> main skill, for those no campaign stage
     worn: list[tuple[str, int, dict]] = []   # what each campaign loadout wears
+    dressed: list[tuple[str, int, dict]] = []   # and each later one
+    stood: list[tuple[str, int, str]] = []   # every loadout's level and main skill
     tried: list[tuple[str, int, list]] = []  # the owned pieces tried in each loadout
 
     def judge(pob: Pob, info: dict, some: list[str | None], many: bool) -> list[tuple[dict, Findings]]:
@@ -1704,6 +1714,9 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
                 clear_checks(pob, title, info, row, found)
             if (info["context"]["level"] or 999) <= MAPS_LEVEL:
                 worn.append((title, info["context"]["level"], view))
+            if row["stage"] != "campaign":
+                dressed.append((title, info["context"]["level"], view))
+            stood.append((title, info["context"]["level"] or 999, info["context"]["main_skill"]))
             if (info["context"]["level"] or 0) >= ENDGAME_LEVEL and row["stage"] != "campaign":
                 finished[title or ""] = info["context"]["main_skill"]
             done.append((row, found))
@@ -1728,6 +1741,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
         giving = [(title, later) for title, later in giving_back(path) if not loadout or later == loadout]
         review_checks.respecs(first, path, giving, level_in, out)
         review_checks.gear_changes(worn, out)
+        review_checks.bought_twice(dressed, out)
+        review_checks.stage_gaps(stood, root.findtext("Notes") or "", out)
         review_checks.enablers(path, finished, out)
         review_checks.played(path, tried, out)
         for name in receipt.unread_reasons(path):
@@ -1744,6 +1759,35 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
     for _, found in judged:
         out.extend(found)
     return finish(path, [row for row, _ in judged], out, [], partial=bool(loadout))
+
+
+def _kept(path: Path) -> Path:
+    """Where this copy keeps what the last check of these very bytes found, its reasons included. Only to save a second run: delete it at any time."""
+    return Path(__file__).resolve().parent.parent / "local" / "checks" / (hashlib.sha256((receipt.fingerprint(path) + repr(sorted(receipt.reasons(path).items()))).encode()).hexdigest()[:24] + ".json")
+
+
+def unsettled(path: Path) -> list[dict]:
+    """What has to be settled in this file before anybody reads it (review_checks.unsettled). Runs the check, unless these very bytes were just checked by this toolkit."""
+    file = _kept(path)
+    if file.is_file() and file.stat().st_mtime > max(f.stat().st_mtime for f in Path(__file__).parent.glob("*.py")):
+        return json.loads(file.read_text(encoding="utf-8"))
+    return remember(path, check(path))
+
+
+def remember(path: Path, r: dict) -> list[dict]:
+    found, file = [{k: f[k] for k in ("id", "level", "loadout", "what")} for f in review_checks.unsettled(r["findings"])], _kept(path)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
+    return found
+
+
+def told(found: list[dict], most: int = 2) -> str:
+    """These findings by kind, so that each kind is mended at every stage at once."""
+    kinds: dict[str, list[dict]] = {}
+    for f in found:
+        kinds.setdefault(f["id"].split("@")[0].split(":")[0], []).append(f)
+    return "\n".join(f"  {kind}{f', {len(fs)} times' if len(fs) > 1 else ''}:\n" + "\n".join(f"    {f['loadout'] + ': ' if f['loadout'] else ''}{f['what'][:420]}" for f in fs[:most])
+                     + (f"\n    and {', '.join(more)}" if (more := [x for x in dict.fromkeys(str(f["loadout"]) for f in fs[most:]) if x not in {str(f["loadout"]) for f in fs[:most]}]) else "") for kind, fs in kinds.items())
 
 
 def played(x: dict) -> str:
@@ -1808,6 +1852,9 @@ def main() -> int:
         print(json.dumps(r, indent=1, ensure_ascii=False))
     else:
         show(r, a.all)
+        if not a.loadout and not a.boss and Path(a.build).suffix == ".xml" and (found := remember(Path(a.build), r)):
+            print(f"\nBEFORE THE FIRST READ, {len(found)} to settle. Rules that hold for every build: mend each kind at every stage at once, or give its reason (one for all stages: the id up to the @). "
+                  "Then rebuild once. last_read.py pack waits for these:\n" + told(found, 1))
         job_guide.say("build", "finish")
         print(whats_left.after_check(a.build, r, not a.loadout))
     return 0 if r["ok"] else 1

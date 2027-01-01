@@ -138,7 +138,12 @@ def find(pob: Pob, info: dict, view: dict, everything: bool = False) -> list[Bet
             if slot.startswith("Weapon 2") and hands[0] in skill_test.TWO_HANDS and hands[1] != kind:
                 continue
             change, turns = [{"slot": s, "raw": x["pob"]} for s in places], []
-            m = pob.swap(items=change)
+            try:
+                m = pob.swap(items=change)
+            except PobError as e:
+                if "out of the build" in str(e):       # the worn piece gives the main skill
+                    continue
+                raise
             if m["dps"] > 0 and any(m[k] < m["req_" + k] for k in NAMES.values()) and upgrades.worth(m, was) >= CLEARLY / 2:   # PoB gives the whole piece also where it can't be worn
                 m, turns = turned(pob, change, m, view)
             gain = upgrades.worth(m, was)

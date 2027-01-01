@@ -312,6 +312,67 @@ class Checks(unittest.TestCase):
             self.assertEqual("doesn't count" in out[0]["what"], not kept)
 
 
+class BeforeTheFirstRead(unittest.TestCase):
+    """What seven readers of one build of ten stages found, one after another (decision 0077)."""
+    def said(self, check, *args):
+        out = bc.Findings()
+        check("L", *args, out)
+        return [(f["id"], f["level"]) for f in out]
+
+    def test_what_has_to_be_settled_first(self):
+        f = lambda ident, level, reason=None: {"id": ident, "level": level, "reason": reason}  # noqa: E731
+        found = [f("points:ascendancy@l20", "warn"), f("empty-support@l20", "warn", "nothing fits"), f("resist-cap", "fail"), f("idle-support:x@maps", "warn"), f("rings", "info")]
+        self.assertEqual([x["id"] for x in rc.unsettled(found)], ["points:ascendancy@l20", "resist-cap"])
+
+    def test_every_standing_rule_is_a_finding_of_the_check(self):
+        text = "".join(f.read_text(encoding="utf-8") for f in Path(rc.__file__).parent.glob("*.py"))
+        self.assertEqual([x for x in rc.STANDING if not any(f'add({q}"{x}{end}' in text for q in ("", "f") for end in ('"', ":"))], [])
+
+    def test_mana_in_front_of_life_that_is_hardly_there(self):
+        with_it = {"nodes": [{"name": "Mind Over Matter"}]}
+        self.assertEqual(self.said(rc.shield_mana, with_it, {"mana_unreserved": 357, "life": 989}), [("shield-mana@l", "warn")])
+        self.assertEqual(self.said(rc.shield_mana, with_it, {"mana_unreserved": 3000, "life": 989}), [])
+        self.assertEqual(self.said(rc.shield_mana, {"nodes": []}, {"mana_unreserved": 0, "life": 989}), [])
+
+    def gaps(self, stood, notes):
+        out = bc.Findings()
+        with mock.patch.object(rc, "first_level", {"Mudball": 1, "Big Mudball": 52}.get):
+            rc.stage_gaps(stood, notes, out)
+        return [f["id"] for f in out]
+
+    def test_levels_that_nothing_is_made_for(self):
+        early, late = ("To 40", 40, "Mudball"), ("To 60", 60, "Big Mudball")
+        self.assertEqual(self.gaps([late, early], ""), ["stage-gap:start", "stage-gap@to-60"])
+        self.assertEqual(self.gaps([early, ("To 51", 51, "Mudball"), late], "At level 1 throw mud."), [])
+        self.assertEqual(self.gaps([late], ""), [], "a file for one stage promises no others")
+
+    def test_a_gem_starts_at_the_level_of_its_tier(self):
+        tables = {"tier": 13}, {"levels": [{"level": 1, "needs": 0}, {"level": 13, "needs": 52}]}
+        with mock.patch.object(rc.obtainable, "gem_index", lambda: {"mudball": tables[0]}), mock.patch.object(rc.pob_facts, "skill", lambda name: tables[1]):
+            self.assertEqual(rc.first_level("Mudball"), 52)
+        with mock.patch.object(rc.obtainable, "gem_index", dict), mock.patch.object(rc.pob_facts, "skill", lambda name: None):
+            self.assertEqual(rc.first_level("Unheard"), 0)
+
+    def test_a_piece_bought_for_one_map_stage_only(self):
+        wears = lambda line: {"items": [{"slot": "Belt", "name": "Mud Belt, Heavy", "lines": [line]}, {"slot": "Flask 1", "name": line, "lines": []}]}  # noqa: E731
+        def said(*rows):
+            out = bc.Findings()
+            rc.bought_twice(list(rows), out)
+            return [f["what"] for f in out]
+        self.assertIn("Early to Late: Belt (Mud Belt)", said(("Early", 82, wears("+1")), ("Late", 90, wears("+2")))[0])
+        self.assertEqual(said(("Early", 82, wears("^x8888FF+1")), ("Late", 90, wears("+1"))), [], "a colour isn't another item")
+        self.assertEqual(said(("Maps", 90, wears("+1")), ("Low life", 90, wears("+2"))), [], "two versions of one stage")
+
+    def test_points_that_a_later_stage_spends_better(self):
+        def said(worth):
+            on = mock.Mock(nodes={1: {"name": "Mud Mastery", "stats": []}, 2: {"name": "Loud", "stats": []}})
+            on.offers.return_value, on.weakest.return_value, on.big.return_value = [[{2}]], ([(1.0, [1] * 10, 1)], [(worth, {2, 3, 4, 5})]), "Loud"
+            with mock.patch.object(rc.tree_path, "view", lambda n: n):
+                return self.said(lambda name, out: rc.late_payoff(on, {2}, name, out))
+        self.assertEqual(said(5.0), [("late-payoff:1@l", "warn")])
+        self.assertEqual(said(2.5), [], "6% is no reason to reorder a tree")
+
+
 class NextLevels(unittest.TestCase):
     def test_each_weapon_sets_points_come_beside_the_others(self):
         S = ro.Step
@@ -347,6 +408,8 @@ class Owned(unittest.TestCase):
                 return {"raw": f"LevelReq: {needs}"}
 
             def swap(self, items, attributes=()):
+                if isinstance(changed, str):
+                    raise ob.PobError(changed)
                 m = {**Owned.WAS, **changed}
                 for t in attributes:
                     m["str"], m["dex"] = m["str"] + 5, m["dex"] - 5
@@ -375,6 +438,12 @@ class Owned(unittest.TestCase):
             where, what = said["worn-replaced"]
             self.assertEqual((where, what.count("band"), "charm" in what, "sash" in what), ("80", 1, True, False))
             self.assertIn("read long ago", said["character"][1])
+
+    def test_a_weapon_that_gives_the_main_skill_stays(self):
+        """The check of a build around such a weapon stopped with an error (2027-01-01)."""
+        self.assertEqual(self.find("this takes the main skill Mudball out of the build"), [])
+        with self.assertRaises(ob.PobError):
+            self.find("anything else")
 
     def test_attribute_passives_turn_for_a_heavier_piece(self):
         """Wide Slam Titan, level 60: a second hammer it owned was +34% damage, and only lacked Strength."""
