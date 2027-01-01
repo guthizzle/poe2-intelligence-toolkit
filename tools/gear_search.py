@@ -217,7 +217,7 @@ def with_corruption(raw: str, line: str) -> str:
 
 
 def other_legacies(raw: str, changed: int = 2) -> list[tuple[str, ...]]:
-    """Every set of Legacies that differs from this Mageblood's in at most so many: two, as a pair of one kind raises them all."""
+    """Every set of Legacies that differs from this Mageblood's in at most so many: two, as a pair of one kind raises them all. Four is every set there is."""
     now = legacies(raw)
     out = {now} if now else set()
     for _ in range(changed):
@@ -723,8 +723,9 @@ class Search:
             x = self.worn[slot]
             raw = self.text(x)
             if self.a.legacies and not self.late:
-                while self.better([{slot: Worn(with_legacies(raw, p))} for p in other_legacies(raw)]):
-                    raw = self.text(x := self.worn[slot])
+                for changed in (2, 4):       # pairs first, as often as one helps, then every set of four once: about 2,400
+                    while not self.late and self.better([{slot: Worn(with_legacies(raw, p))} for p in other_legacies(raw, changed)]):
+                        raw = self.text(x := self.worn[slot])
             if self.a.corruptions and not self.late:
                 lines = [c for c in other_corruptions(raw, self.a.corruptions == "all", self.a.best_rolls) if not self.aims.no("modifier", c, slot)]
                 if not any(self.aims.line_stays(slot, untagged(raw.strip().split("\n")[i])) for i in enchanted(raw)):

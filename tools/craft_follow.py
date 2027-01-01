@@ -302,9 +302,9 @@ def main() -> int:
     r = craft.route(a.craft)
     if a.page:
         made = json.loads(gzip.decompress(a.page.read_bytes()))
-        made["crafts"] = [c for c in made["crafts"] if c["id"] == r["id"]]   # the app's own file holds them all, and the first one was played whatever was asked for
+        made["crafts"] = [c for c in made["crafts"] if c["id"] == r["craft"]]   # the app's own file holds them all, and the first one was played whatever was asked for
         if not made["crafts"]:
-            raise SystemExit(f"{a.page} has no page of {r['id']}")
+            raise SystemExit(f"{a.page} has no page of {r['craft']}")
     else:
         made = craft_page.page([r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": 0.0}], [], prices.Book().rate("c"))
     f = route_finder.Finder(r["base"], say=lambda text: None)
