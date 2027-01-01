@@ -43,10 +43,12 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ailments  # noqa: E402
 import build_check  # noqa: E402
 import build_xml  # noqa: E402
 import db  # noqa: E402
 import fight_rows  # noqa: E402
+import gem_fit  # noqa: E402
 import gear_search  # noqa: E402
 import gear_tune  # noqa: E402
 import make_build  # noqa: E402
@@ -59,12 +61,10 @@ import support_check  # noqa: E402
 import tree_path  # noqa: E402
 import tree_search  # noqa: E402
 import upgrades  # noqa: E402
+from conditions import SCENES, called, missing, share, states, things, uptimes  # noqa: E402, F401
 from pob_headless import Pob, PobError  # noqa: E402
 from uptimes import cast_share, plain, without  # noqa: E402
 
-THING = {"unique_id": "unique", "node": "passive", "gem_id": "gem", "modifier_id": "modifier", "item": "rune or other"}
-SCENES = ("boss", "pack")
-UNKNOWN = 0.5       # the share of the time a state counts for when nobody settled it: our choice, and always said
 REACH = 6           # passives at most to a notable
 FAR = 12            # passives at most to an enabler or a payoff: what a whole package pays for
 STEPS = 3           # changes of the tree that come with an enabler
@@ -75,59 +75,16 @@ FELT = 0.02         # of the damage: a state that adds less, or a package that g
 MOSTLY = 0.4        # of the fight the state has to hold for a search to count on it, always at its share
 MENDED = 0.6        # of the effective life lost with a resistance: what other gear is thought to win back, so that a near miss gets its search
 MENDS = 0.2         # of the score: how far behind a package may be before its gear is made again
+NEARLY = 0.95       # of the fight: a state that holds so long already needs no second enabler
 SPIRIT = 50         # how much missing Spirit other gear is thought to give back; an amulet rolls about as much
 SKILLS = 9          # skill gems a character can use at once (unverified: from memory, no library page says it)
 HIT = re.compile(r"(?:(\d+(?:\.\d+)?)% (?:global )?chance to|\balways|^crushes|^blind)\b.*\bon hit\b", re.I)
 ON_CRIT = re.compile(r"(\d+(?:\.\d+)?)% chance to gain .*when you deal a critical hit", re.I)
 AT_TIMES = re.compile(r"full life|ambush|boosted|companion|minion|totem|block|warcr|chilled|drenched|primed|\b(if|while|when|instead)\b", re.I)      # a hit alone isn't enough
 NOT_ALONE = re.compile(r"corpse|shapeshift|consum|glory|combo|\bfrozen\b.*target", re.I)      # a skill that needs something else first
+OWN_HITS = {"enemy-shocked": "shock", "enemy-chilled": "chill", "enemy-ignited": "ignite", "enemy-bleeding": "bleed", "enemy-poisoned": "poison", "enemy-frozen": "freeze",
+            "enemy-electrocuted": "electrocute", "enemy-pinned": "pin", "enemy-heavy-stunned": "heavy stun"}      # states the build's own hits bring about, as tools/ailments.py works them out
 LOSES = 0.6         # an enabler that costs more than this share of the damage by itself, state on, isn't looked at further
-
-
-# --- the tables -------------------------------------------------------------------
-def things(side: str, where: str = "", args: tuple = ()) -> list[dict]:
-    """Rows of condition_enabler or condition_payoff, each with the kind of thing it is and its name."""
-    con = db.game()
-    rows = con.execute(f"""select c.*, coalesce(u.name, t.name, g.name, c.modifier_id, c.item, c.modifier_id) as thing, u.slot, t.ascendancy, u.obtainable
-        from condition_{side} c left join unique_item u on u.id = c.unique_id left join tree_node t on t.node = c.node left join gem g on g.id = c.gem_id
-        {where} order by c.condition_id, c.id""", args)
-    names = [d[0] for d in rows.description]
-    out = [dict(zip(names, r)) for r in rows]
-    return [{**r, "kind": next(k for c, k in THING.items() if r[c] is not None)} for r in out]
-
-
-def states() -> dict[str, dict]:
-    con = db.game()
-    rows = con.execute("select c.id, c.name, c.who, c.setting, c.label, coalesce(k.text, c.rule) as rule from condition c left join keyword k on k.id = c.keyword_id")
-    names = [d[0] for d in rows.description]
-    return {r[0]: dict(zip(names, r)) for r in rows}
-
-
-def missing() -> str:
-    """Why nothing can be said here, when this copy has no table of states yet."""
-    return "" if db.game().execute("select 1 from condition limit 1").fetchone() else "this copy has no table of states yet: python tools/get.py conditions (on Windows it comes with your saved tables)"
-
-
-def called(s: dict) -> str:
-    return s["name"] if s["who"] == "player" else f"enemy {s['name'].lower()}"
-
-
-@lru_cache(None)
-def uptimes() -> dict[tuple[str, str | None, str], dict]:
-    con = db.game()
-    rows = con.execute("select condition_id, enabler_id, scene, share, near, needs, basis, why from condition_uptime")
-    names = [d[0] for d in rows.description]
-    return {r[:3]: dict(zip(names, r)) for r in map(tuple, rows)}
-
-
-def share(state: str, enablers: list[str], scene: str, near: float = 1.0) -> tuple[float, dict | None]:
-    """(how much of the time the state holds with these enablers, the row that says so). Without a row it is UNKNOWN. near: how much of a fight the main skill is played within a few metres."""
-    known = uptimes()
-    rows = [r for e in enablers if (r := known.get((state, e, scene)))]
-    best = max(rows, key=lambda r: r["share"], default=None if enablers else known.get((state, None, scene)))
-    if best and near < 1 and best["near"]:
-        best = {**best, "share": best["share"] * near, "needs": f"{best['needs']}; counted at {near:.0%} of that, the share of a fight the main skill is played that close"}
-    return (best["share"], best) if best else (UNKNOWN, None)
 
 
 # --- what there is to try ---------------------------------------------------------
@@ -145,7 +102,13 @@ class Package:
         self.back: list[int] = []
         self.on = self.off = None                       # PoB's numbers with the state on and off
         self.gain: dict[str, float] = {}
-        self.why = ""
+        self.why = self.own = ""                        # own: the skill whose hits do it with nothing added
+
+    @property
+    def unproven(self) -> str:
+        """What its share on a boss rests on when nothing proves it: "a guess", "an estimate", else ""."""
+        row = self.shares["boss"][1]
+        return "a guess" if not row else "an estimate" if row["basis"] == "estimate" else ""
 
     def change(self, take=(), back=(), items=(), gems=()) -> dict:
         new = {i["slot"] for i in items}
@@ -163,9 +126,9 @@ class Package:
         names = [self.name] * bool(self.take) + [n for n, _ in self.steps if n in self.pays]
         return [*self.kept, *(f"item: {s}" for s in sorted(self.slots - ({self.slot} if self.kept else set()))), *(f"passive: {n}" for n in dict.fromkeys(names)), *(f"support: {g['name']}" for g in self.gems)]
 
-    def at(self, scene: str, on: dict | None = None, off: dict | None = None) -> dict:
-        """The numbers over a whole fight in this scene."""
-        on, off, part = on or self.on, off or self.off, self.shares[scene][0]
+    def at(self, scene: str, on: dict | None = None, off: dict | None = None, part: float | None = None) -> dict:
+        """The numbers over a whole fight in this scene. part: for another share of it."""
+        on, off, part = on or self.on, off or self.off, self.shares[scene][0] if part is None else part
         m = on if part >= 1 or not off else {**on, **{k: part * on[k] + (1 - part) * off[k] for k in ("dps", "ehp", "move")}}
         return {**m, "dps": m["dps"] * (1 - self.time)} if self.time else m
 
@@ -204,8 +167,8 @@ def best_roll(raw: str, lines: list[str]) -> str:
 
 
 class Rank:
-    def __init__(self, build: Path, loadout: str | None, scene: str = "boss", steps: int = STEPS, deep: int = DEEP, only: str = "", say=lambda line: None):
-        self.build, self.scene, self.steps, self.deep, self.say, self.only = Path(build), scene, steps, deep, say, only.lower()
+    def __init__(self, build: Path, loadout: str | None, scene: str = "boss", steps: int = STEPS, deep: int = DEEP, only: str = "", say=lambda line: None, most: int = 99):
+        self.build, self.scene, self.steps, self.deep, self.say, self.only, self.most = Path(build), scene, steps, deep, say, only.lower(), most      # most: states followed in any case
         self.folder = tempfile.TemporaryDirectory(prefix="poe2-packages-")
         self.local, self.open = threading.local(), []
         first = self.pob(None, loadout)
@@ -224,6 +187,7 @@ class Rank:
         self.near = fight_rows.close(build_check.tags(self.main))[0]
         self.texts = first.describe()["items"]
         self.tags = build_check.tags(self.main)
+        self.at = self.local.level if self.local.level < skill_test.ENDGAME else 0       # no unique it can't wear yet
         self.level, self.bases = self.local.level, {b["name"]: b for b in db.where(gear_search.ROOT / "data/item-bases/bases.jsonl")}
         self.hits = next((x["hits_ps"] for x in first.parts() if x["main"] and x["picked"]), self.was["speed"]) * self.was["hit"] / 100
         groups = [g for g in first.describe()["groups"] if g["enabled"] and g["gems"]]
@@ -232,6 +196,7 @@ class Rank:
         self.sockets_used = sum(not g.get("from") for g in make_build.plan_of(self.build, loadout)["loadouts"][0]["skills"])
         self.sockets = self.places(groups)
         self.ways = self.reachable()
+        self.by_hits = self.own_hits(first)
         self.states = states()
         self.skipped: dict[str, list[str]] = defaultdict(list)
 
@@ -341,6 +306,12 @@ class Rank:
                 out.append((slot, upgrades.runed(raw, [*now[:-1], r["thing"]], lines), f"in the socket of {now[-1] if now[-1] != 'None' else 'nothing'}", (f"rune: {slot}",)))
         return out
 
+    def own_hits(self, pob: Pob) -> dict[str, tuple[float, str]]:
+        """State -> (its share of the boss fight, the skill that does it) for each that the build's hits bring about with nothing added."""
+        m = ailments.on_boss(pob, pob.loadout(self.loadout))
+        all_ = {**m["enemy"], **m["held"]}
+        return {state: (e["share"], e["by"][0]) for state, kind in OWN_HITS.items() if (e := all_[kind])["share"] > 0 and e["by"]}
+
     def says_here(self, r: dict, slot: str, base: dict) -> bool:
         """Whether a rune has this line in this kind of item, and the character can use it: a Bonded line needs Wisdom of the Maji."""
         bonded = any("benefits of Bonded modifiers" in s for n in self.view["nodes"] for s in n.get("stats") or [])
@@ -439,7 +410,7 @@ class Rank:
         for r in things("enabler"):
             rows[r["condition_id"]].append(r)
         slots = defaultdict(list)
-        for name, slot, kind in skill_test.uniques():
+        for name, slot, kind in skill_test.uniques(self.at):
             slots[name].append((slot, kind))
         pob = self.pob(None)
         for state_id, found in rows.items():
@@ -453,6 +424,8 @@ class Rank:
             if not state["setting"]:      # Path of Building sees such a state only by the skill that makes it
                 found = [r for r in found if r["kind"] == "gem" and self.castable(r)]
             stops = [r["thing"] for r in found if r["does"] == "prevents" and self.has(r)]
+            if stops:
+                self.by_hits.pop(state_id, None)
             by_thing = defaultdict(list)
             for r in found:
                 if r["does"] != "prevents":
@@ -462,6 +435,12 @@ class Rank:
             if mine:
                 out.append(Package(state, mine, near=self.near))
                 settled = out[-1].shares[self.scene][0] if out[-1].shares[self.scene][1] else 0.0
+            if state_id in self.by_hits and self.by_hits[state_id][0] > settled:
+                p = Package(state, [], near=self.near)
+                settled, p.own = self.by_hits[state_id]
+                p.name = f"the hits of {p.own}"
+                p.shares = {s: (settled, {"basis": "worked out", "needs": f"{p.own}'s own hits do it, on the juiced boss", "why": "", "near": 0}) for s in SCENES}
+                out.append(p)
             for (kind, thing), its in by_thing.items():
                 if any(self.has(r) for r in its):
                     continue
@@ -469,7 +448,7 @@ class Rank:
                     self.skipped["turns a state round that nothing here brings about"].append(f"{thing} ({called(state)})")
                 elif stops:
                     self.skipped[f"{', '.join(stops)} prevents it"].append(f"{thing} ({called(state)})")
-                elif settled and all(r["does"] == "makes" for r in its) and share(state_id, [r["id"] for r in its], self.scene, self.near)[0] <= settled:
+                elif settled and all(r["does"] == "makes" for r in its) and ((known := share(state_id, [r["id"] for r in its], self.scene, self.near))[1] and known[0] <= settled or settled > NEARLY):
                     self.skipped["the build has the state already"].append(f"{thing} ({called(state)})")
                 elif kind == "passive":
                     way = min((self.ways[i] for r in its for i in self.same(r) if i in self.ways), key=len, default=None)
@@ -529,6 +508,12 @@ class Rank:
     def payoffs(self, state: str, kind: str) -> list[dict]:
         return [r for r in self.paid if r["condition_id"] == state and r["kind"] == kind]
 
+    def unread(self, state: str) -> list[str]:
+        """What waits for this state with a damage line Path of Building can't read, for a skill with these tags: the gain leaves it out."""
+        near = {r["node"] for r in self.payoffs(state, "passive") if self.same(r) & self.ways.keys()}
+        return list(dict.fromkeys(f"{r['thing']} ({r['line']})" for r in self.paid if r["condition_id"] == state and not r["pob"] and r["kind"] in ("unique", "passive") and not self.has(r)
+                                  and (r["kind"] == "unique" and r["obtainable"] or r["node"] in near) and gem_fit.helps(r["line"]) and gem_fit.fits_line(r["line"], frozenset(self.tags)) is not None))
+
     def waits(self, state: str) -> set[int]:
         """The passives that count for more once this state holds."""
         return {i for r in self.payoffs(state, "passive") for i in self.same(r)}
@@ -563,7 +548,7 @@ class Rank:
         for r in self.payoffs(p.state["id"], "unique"):
             if self.has(r) or r["thing"] == p.name:
                 continue
-            for name, slot, cls in skill_test.uniques():
+            for name, slot, cls in skill_test.uniques(self.at):
                 if name != r["thing"] or name in {n for n, _ in p.beside} or slot in {i["slot"] for i in p.items}:
                     continue
                 try:
@@ -621,7 +606,7 @@ class Rank:
         left = sorted((p for p in found if p.on["dps"] > (1 - LOSES) * self.was["dps"]), key=lambda p: -p.could)
         seen, chosen, first = set(), defaultdict(list), {}
         for p in left:      # the best of each state whose share is settled is followed in any case: what it is worth shows only with its payoffs
-            if p.shares[self.scene][1] and p.shares[self.scene][0]:
+            if p.shares[self.scene][1] and p.shares[self.scene][0] and (len(first) < self.most or p.state["id"] in first):
                 first.setdefault(p.state["id"], p)
         for p in [*first.values(), *left]:
             key = p.state["id"], p.name
@@ -646,11 +631,13 @@ class Rank:
         return sorted(found, key=lambda p: (-p.deep, -(p.adds > 0.002), -p.score))
 
     def worth_trying(self, found: list[Package]) -> list[Package]:
-        """Those a search should make gear and tree around: the state holds most of the fight by a settled share, it adds damage, and what the enabler costs is no more than new
-        gear can mend. The most promising first."""
-        best = sorted((p for p in found if p.deep and p.adds > FELT and p.shares[self.scene][1] and p.shares[self.scene][0] >= MOSTLY and p.gain[self.scene] > FELT and p.hope > -MENDS and p.on["spirit_unreserved"] >= -SPIRIT), key=lambda p: -p.hope)
+        """Those a search should make gear and tree around: the state holds most of the fight, it adds damage, and what the enabler costs is no more than new gear can mend.
+        The most promising first, and one at most whose share nobody settled."""
+        best = sorted((p for p in found if p.deep and p.adds > FELT and p.shares[self.scene][0] >= MOSTLY and p.gain[self.scene] > FELT and p.hope > -MENDS and p.on["spirit_unreserved"] >= -SPIRIT), key=lambda p: -p.hope)
         # a search is minutes: of the skills that do the same, such as two curses, only the best gets one
-        return [p for i, p in enumerate(best) if not (p.skill and any(q.skill and q.state is p.state for q in best[:i]))]
+        best = [p for i, p in enumerate(best) if not (p.skill and any(q.skill and q.state is p.state for q in best[:i]))]
+        guessed = [p for p in best if p.unproven == "a guess"]
+        return [p for p in best if p not in guessed[1:]]
 
     def put_on(self, plan: dict, p: Package) -> dict:
         """This plan of one loadout with the package in it: enabler, payoffs, the passives given back for them, and the state ticked where Path of Building doesn't see it itself."""
@@ -736,7 +723,7 @@ def said(p: Package) -> str:
 
 
 def told(p: Package, book: prices.Book) -> list[str]:
-    what = f"skill {p.name}, cast beside the main one" if p.skill else f"{said(p)} in {p.slot}, {p.where}" if p.kept else f"{p.name} in {p.slot}, {price(book, p.name)}" if p.slot else f"passive {p.name}, {len(p.take)} point{'s' * (len(p.take) > 1)}" if p.take else f"support {p.name} {p.where}" if p.where else f"nothing to buy: {', '.join(sorted({r['thing'] for r in p.rows}))} on this build does it"
+    what = f"skill {p.name}, cast beside the main one" if p.skill else f"{said(p)} in {p.slot}, {p.where}" if p.kept else f"{p.name} in {p.slot}, {price(book, p.name)}" if p.slot else f"passive {p.name}, {len(p.take)} point{'s' * (len(p.take) > 1)}" if p.take else f"support {p.name} {p.where}" if p.where else f"nothing to buy, {p.name} do it" if p.own else f"nothing to buy: {', '.join(sorted({r['thing'] for r in p.rows}))} on this build does it"
     out = [f"{called(p.state).capitalize()}: {what}"]
     out.append("   damage " + ", ".join(f"{percent(p.gain[s])} {'on a boss' if s == 'boss' else 'in packs'}" for s in SCENES) + f"; effective life {percent(p.life)}")
     holds = [f"{p.shares[s][0]:.0%} {'on a boss' if s == 'boss' else 'in packs'} ({row['basis'] + ': ' + row['needs'] if (row := p.shares[s][1]) else 'a guess, nobody settled it'})" for s in SCENES]
@@ -765,6 +752,44 @@ def save(build: str, loadout: str, scene: str, p: Package, was: dict, now: dict,
     records.save("package-tries", {"id": uuid.uuid4().hex[:12], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "build": fight_rows.key(build), "loadout": loadout, "state": p.state["id"], "scene": scene,
                                    "share": p.shares[scene][0], "dps_without": was["dps"], "dps_with": now["dps"], "life_without": was["ehp"], "life_with": now["ehp"], "kept": kept, "why": why,
                                    "game_version": db.version("uniques"), "parts": parts})
+
+
+def save_look(build: Path, r: Rank, found: list[Package]) -> None:
+    """That this build's enablers were looked at, and the best of them: the final check asks for it (review_checks.enablers)."""
+    best = next((p for p in found if p.deep and p.adds > FELT and p.gain["boss"] > 0), None)
+    records.save("package-looks", {"id": uuid.uuid4().hex[:12], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "build": fight_rows.key(build), "loadout": r.loadout, "skill": r.main, "looked": len(found),
+                                   "state": best and best.state["id"], "best": best and (said(best) or "what the build has"), "gain": best and best.gain["boss"], "share": best and best.shares["boss"][0],
+                                   "unproven": best and best.unproven or "", "game_version": db.version("uniques")})
+
+
+GLANCE = 4          # packages a glance follows to their payoffs, and the states it follows beside them
+
+
+def best_of(build: Path, loadout: str | None) -> tuple[Rank, Package | None, list[Package]]:
+    """The enabler that does most for a build in the gear it wears, as a glance sees it: fewer payoffs than `rank`, so that every skill of a comparison gets one."""
+    with Rank(build, loadout, steps=1, deep=GLANCE, most=GLANCE) as r:
+        found = r.run()
+    good = [p for p in found if p.deep and p.adds > FELT and p.gain["boss"] > FELT and p.life > -LOSES]
+    return r, max(good, key=lambda p: p.score, default=None), found
+
+
+def glance(build: Path, loadout: str, save: bool = False) -> str:
+    """One line on the best enabler, for a tool that compares skills or ideas."""
+    r, best, found = best_of(build, loadout)
+    if save:
+        save_look(build, r, found)
+    if not best:
+        return f"Enablers: none of {len(found)} adds damage here with what it switches on"
+    return f"Enablers: {glanced(best)}, the best of {len(found)}. All of them: python tools/packages.py rank \"{build}\" --loadout \"{loadout}\""
+
+
+def cmd_glance(build: Path, loadout: str | None) -> None:
+    _, best, found = best_of(build, loadout)
+    print(json.dumps({"said": glanced(best) if best else f"none of {len(found)} adds damage here", "gain": best.gain["boss"] if best else 0}, ensure_ascii=False))
+
+
+def glanced(p: Package) -> str:
+    return f"{said(p)} ({called(p.state)}) {percent(p.gain['boss'])} damage, {percent(p.life)} effective life, its state at {p.shares['boss'][0]:.0%} of a boss fight" + (f", UNPROVEN ({p.unproven})" if p.unproven else "")
 
 
 def cmd_tried(words: str) -> None:
@@ -816,6 +841,8 @@ def cmd_rank(a: argparse.Namespace) -> None:
     begun = time.monotonic()
     with Rank(a.build, a.loadout, a.scene, a.steps, a.deep, a.state, say=lambda line: print(f"[{time.monotonic() - begun:3.0f} s] {line}", file=sys.stderr)) as r:
         found = r.run()
+    if not a.state:
+        save_look(a.build, r, found)
     if a.json:
         print(json.dumps([as_json(p) for p in found], ensure_ascii=False, indent=1))
         return
@@ -827,6 +854,8 @@ def cmd_rank(a: argparse.Namespace) -> None:
         if (p.state["id"], p.name) not in seen:
             seen.add((p.state["id"], p.name))
             print("\n".join(told(p, book)))
+            if left := r.unread(p.state["id"]):
+                print(f"   not in the gain, since Path of Building can't read it: {'; '.join(left[:3])}{f' and {len(left) - 3} more' if len(left) > 3 else ''}")
     rest = [p for p in [*pays[a.show:], *(p for p in found if p not in pays)] if (p.state["id"], p.name) not in seen]
     if more := [p for p in pays[a.show:] if (p.state["id"], p.name) not in seen]:
         print("\nThe state counts here too, and what the enabler costs is more: " + "; ".join(f"{p.name or 'what the build has'} ({called(p.state)}) {percent(p.gain[a.scene])} damage, {percent(p.life)} life" for p in more))
@@ -848,6 +877,9 @@ def main() -> None:
     p.add_argument("state", nargs="*")
     p = sub.add_parser("tried", help="what the searches tried, and why each lost")
     p.add_argument("build", nargs="?", default="")
+    p = sub.add_parser("glance", help="the best one alone, in half a minute, as JSON for a tool that compares skills (skill_test.py)")
+    p.add_argument("build", type=Path)
+    p.add_argument("--loadout")
     p = sub.add_parser("rank", help="which enablers pay on a build")
     p.add_argument("build", type=Path)
     p.add_argument("--loadout")
@@ -862,7 +894,7 @@ def main() -> None:
     if a.cmd != "tried" and (gone := missing()):
         sys.exit(gone)
     try:
-        {"list": lambda: cmd_list(" ".join(a.state)), "tried": lambda: cmd_tried(a.build), "rank": lambda: cmd_rank(a)}[a.cmd]()
+        {"list": lambda: cmd_list(" ".join(a.state)), "tried": lambda: cmd_tried(a.build), "rank": lambda: cmd_rank(a), "glance": lambda: cmd_glance(a.build, a.loadout)}[a.cmd]()
     except (PobError, make_build.BadPlan) as e:
         sys.exit(str(e))
 

@@ -10,6 +10,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import conditions
 import db
 import paths
 import records
@@ -107,6 +108,14 @@ def key(build: str | Path) -> str:
         return path.relative_to(paths.data_dir().resolve()).as_posix()
     who = re.search(rb'<Build [^>]*ascendClassName="([^"]+)"', path.read_bytes()) if path.is_file() else None
     return path.as_posix() + (f" ({who[1].decode()})" if who else "")
+
+
+def looks(build: str | Path) -> list[dict] | None:
+    """The looks at this build's enablers in this version of the game (packages.py saves them); None when this copy has no table of states to look with.
+    A copy of the file under the same name counts as the build."""
+    if conditions.missing():
+        return None
+    return [r for r in records.rows("package-looks") if (r["build"] == key(build) or Path(r["build"].split(" (")[0]).name == Path(build).name) and r["game_version"] == db.version("uniques")]
 
 
 def plans(build: str | Path) -> dict[str, dict]:

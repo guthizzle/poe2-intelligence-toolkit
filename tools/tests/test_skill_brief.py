@@ -23,7 +23,24 @@ class Brief(unittest.TestCase):
 
     def test_it_stays_a_page(self):
         for name in ("Cyclone", "Ice Shot", "Whirling Assault", "Comet", "Essence Drain"):
-            self.assertLess(len(skill_brief.brief(name)), 9000, name)
+            self.assertLess(len(skill_brief.brief(name)), 10000, name)
+
+    def test_a_line_fits_by_the_tags(self):
+        fit, grenade = skill_brief.gem_fit.fits_line, frozenset({"Attack", "Projectile", "Grenade", "Fire", "AoE"})
+        self.assertEqual(fit("20% increased Grenade Damage with Attacks", grenade), {"Grenade", "Attack"})
+        self.assertEqual(fit("20% increased Damage while Surrounded", grenade), set())
+        for line in ("30% increased Melee Damage", "Spells fire 2 additional Projectiles", "20% increased Cold Damage"):
+            with self.subTest(line=line):
+                self.assertIsNone(fit(line, grenade))
+        self.assertIsNone(fit("20% increased Damage with Bows", grenade, "Crossbow"))
+        self.assertEqual(fit("20% increased Damage with Crossbows", grenade, "Crossbow"), set())
+
+    @needs("conditions", "keywords")
+    def test_its_tags_lead_to_states_it_never_names(self):
+        text = "\n".join(skill_brief.states_of(skill_brief.obtainable.gem_index()["cluster grenade"]))
+        self.assertIn("Surrounded: brought about by Constricting Command", text)
+        self.assertIn("its own Fire hits", text)
+        self.assertNotIn("Melee Damage", text)
 
     def test_another_word_can_be_asked_for(self):
         self.assertIn("- Rage:", skill_brief.brief("Whirling Assault", ["Rage"]))

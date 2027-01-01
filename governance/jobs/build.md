@@ -9,7 +9,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `builds.py list`, `show <build>` | **Every build made here**, numbers that hold; save `status`, `withdraw`, `tested` | PoB only |
 | `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick`). Repair its list only. **Changing a finished build: `search --from-worn`**, all lines at once, not gear and tree by turns. `beside`: a clear skill too | Ideas: yours |
 | `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one plan, the `.build` file; a changed copy | Chooses nothing |
-| `skill_test.py "<skill>"` | First look; `--at 45`: levelling. `skill_brief.py`: its facts | A start, no verdict |
+| `skill_test.py "<skill>"` | First look, its best enabler included; `--at 45`: levelling. `skill_brief.py`: its facts, and the states its tags lead to | A start, no verdict |
 | `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings` | Rough rare prices |
 | `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions all`, `--legacies` | Same rolls |
 | **Every search** (`aims.py`): `--keep "tree: Levels 20-40"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest ||
@@ -19,7 +19,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `owned_set.py <build.xml> -o <new.xml>` | **Before anything is bought: the best set of what they own**, rares too. `owned.py list`: all of it | Flasks, charms, jewels. Sync: P-gear-page |
 | `characters.py list` | **Their character** | |
 | `upgrades.py <build.xml>` | Next upgrades; `--budget 20`; `--target`: a build; `--corruptions Belt` | No keystones, radius jewels |
-| `packages.py rank <build.xml>`; `list "surrounded"`; `tried` | **Uniques, passives, modifiers, runes and skills that pay only together**: a state, what brings it about, what it switches on. `search` tries the best two (`--packages N`) | Corruptions, warcries. A skill it adds is one more button: say so |
+| `packages.py rank <build.xml>`; `list "surrounded"`; `tried` | **Uniques, passives, modifiers, runes and skills that pay only together**: a state, what brings it about, what it switches on. `search` tries the best two (`--packages N`); one that rests on a guess lies beside the build, "unproven" | Corruptions, warcries. A skill it adds is one more button: say so |
 | `spirit_setups.py <build.xml> --want "<aura>"` | What the Spirit fits, paid how | PoB only |
 | `try_out.py <build.xml> "gem: A > B" ...` | Ideas side by side; `--apply` keeps one | Whether supports work |
 | `fair_compare.py "<a.xml>::<loadout>" "<b.xml>::<loadout>"` | **Which class or build is better**; refuses an unfair pair | Clear, travel |

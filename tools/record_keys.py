@@ -35,7 +35,7 @@ SAVED = {   # key table -> the columns whose ids it holds: the first is the tabl
     "known_build": ("build.id",), "known_rule": ("owner_rule.id",), "known_note": ("verdict.id", "combo.id", "prediction.id", "pob_delta.id", "upgrade_price.id"), "known_job": ("job.id", "run.job_id"),
     "known_receipt": ("receipt.id", "build_receipt.id"), "known_craft": ("craft_run.craft",), "known_craft_run": ("craft_run.id",), "known_roll": ("craft_roll.id",), "known_reveal": ("bone_reveal.id",), "known_try": ("craft_try.id", "craft_roll.attempt_id"),
     "known_fight": ("boss_fight.id",), "known_trade_item": ("listing_seen.listing_id", "own_sale.item_id", "sale_seen.item_id", "own_mark.listing_id", "own_listing.listing_id", "own_price.listing_id", "craft_said.id", "price_told.item_id"),
-    "known_owned": ("owned_item.id",), "known_page": ("app_menu.id",), "known_file": ("build_file.path", "build_receipt.path", "fight_plan.build", "fight_run.build", "package_try.build")}
+    "known_owned": ("owned_item.id",), "known_page": ("app_menu.id",), "known_file": ("build_file.path", "build_receipt.path", "fight_plan.build", "fight_run.build", "package_try.build", "package_look.build")}
 
 UNIQUE = "case when rarity = 'unique' collate nocase then name end"   # a rare's name is made up by the game
 PAGED = "case when instr(thing, '/') then substr(thing, instr(thing, '/') + 1) end"   # "currency/Chaos Orb"; anything else is a search's own name

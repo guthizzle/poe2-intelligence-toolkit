@@ -275,23 +275,27 @@ class Whole(unittest.TestCase):
                 qb.search(a, folder)  # never over a file
 
     def test_an_enabler_stays_only_when_the_whole_build_is_better_for_it(self):
-        """Each gets gear and tree of its own on a copy: a loser leaves the build as it was, a winner is what the search ends with."""
+        """Each gets gear and tree of its own on a copy: a loser leaves the build as it was, a winner is what the search ends with, unless its share is a guess."""
         with tempfile.TemporaryDirectory() as tmp:
-            for gives, stays in ((0.8, False), (1.3, True)):
-                p = mock.Mock(state={"id": "s", "name": "Surrounded", "who": "player"}, slots=set(), gems=[], back=[], keeps=["item: Helmet"], shares={"boss": (0.9, None)}, deep=True, adds=0.1, skill="", rows=[])
+            for gives, row, stays in ((0.8, {"basis": "game text"}, False), (1.3, {"basis": "game text"}, True), (1.3, None, False)):
+                p = mock.Mock(state={"id": "s", "name": "Surrounded", "who": "player"}, slots=set(), gems=[], back=[], keeps=["item: Helmet"], shares={"boss": (0.9, row)}, unproven="" if row else "a guess", deep=True, adds=0.1, skill="", rows=[],
+                              at=lambda scene, on, off, part: {**on, "dps": part * on["dps"]})
                 p.name = "Hat"
                 rank = mock.MagicMock()
                 rank.__enter__.return_value = mock.Mock(run=lambda: [p], worth_trying=lambda found: found, put_on=lambda plan, p: {**plan, "hat": True})
                 plain, m = plan(), {"dps": 100.0, "ehp": 10.0}
                 w = SimpleNamespace(plan=plain, now=m, best=(plain, m), title="x (lvl 95)", skill="s", need={}, aims=qb.aims.Aims(), rest=lambda: None, over=lambda: 0, score=lambda m: m["dps"],
                                     file=lambda: Path(tmp) / f"{gives}.xml", measure=lambda plans: [{**m, "dps": 100.0 * gives}] * len(plans), gear=lambda share: "", new_tree=lambda share: "")
-                w.whole_fight = lambda plan, p: w.measure([plan])[0]
-                with mock.patch.object(qb.packages, "Rank", return_value=rank), mock.patch.object(qb.packages, "save") as save, mock.patch.object(qb.packages, "missing", return_value=""), mock.patch.object(qb.gear_search, "lacks", return_value=[]):
+                w.whole_fight, w.measured = lambda plan, p: w.measure([plan])[0], [{**m, "dps": 100.0 * gives}] * 2
+                with mock.patch.object(qb.packages, "Rank", return_value=rank), mock.patch.object(qb.packages, "save") as save, mock.patch.object(qb.packages, "save_look"), mock.patch.object(qb.make_build, "make") as made, mock.patch.object(qb.packages, "missing", return_value=""), mock.patch.object(qb.gear_search, "lacks", return_value=[]):
                     qb.Work.packages(w, 2, Path("out.xml"))
                 self.assertEqual("hat" in w.plan, stays)
                 self.assertEqual("hat" in w.best[0], stays)
                 self.assertEqual("item: Helmet" in w.aims.said.get("keep", []), stays, "a later step keeps what won, and is free of what lost")
                 self.assertIs(save.call_args[0][6], stays)
+                self.assertEqual([c[0][1].name for c in made.call_args_list if "unproven" in c[0][1].name], [] if row else ["out - unproven, Hat.xml"])
+                if not row:
+                    self.assertIn("UNPROVEN (a guess): it wins from 80% of the fight on", w.tried[0])
 
     def test_mana_that_costs_too_much_damage_is_not_bought(self):
         for left, kept in ((0.5, True), (0.9, False)):

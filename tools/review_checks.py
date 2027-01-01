@@ -9,6 +9,7 @@
   empty-slot      charm slots with no charm, and rune sockets with no rune
   no-recovery     no life comes back but by a pressed flask
   rests-on        damage that holds only at one distance, or while stacks are full that a hit takes away
+  enablers        an endgame build whose enablers nobody looked at with their payoffs (packages.py)
   owner-bar       what the owner asked of a finished build and it misses, by the build's own numbers (tools/builds.py bar)
   set-defence     defensive passives in one weapon set only: the other set's skills are used without them (the owner, 2026-12-30). Effective life with each set in hand
   gear-changes    a campaign that asks for a new belt, amulet or pair of gloves more than twice
@@ -41,6 +42,7 @@ import ingame_build
 import make_build
 import obtainable
 import owned_better
+import fight_rows
 import respec_order
 import small_passives
 import tree_path
@@ -195,6 +197,18 @@ def rests_on(pob: Pob, name: str, base: dict, out) -> None:
             m = pob.with_settings({var: 0})
             if m["dps"] < (1 - SHARE / 2) * base["dps"] or m["ehp"] < (1 - SHARE) * base["ehp"]:
                 out.add("rests-on", "info", name, f"counts {float(known[var]['value']):g} stacks of {what}: {say(m)} damage and {m['ehp']:,.0f} effective life without", "PoB result", var)
+
+
+def enablers(path: Path, late: dict[str, str], out) -> None:
+    """One warning for the whole build, and only when it has a finished loadout: a campaign stage never asks for it. late: {loadout: its main skill}."""
+    if not late or (saved := fight_rows.looks(path)) is None:
+        return
+    looks = [r for r in saved if r["skill"] in late.values()]
+    if not looks:
+        out.add("enablers", "warn", None, "nobody looked at this build's enablers: what brings a state about (Surrounded, Shocked, Low Life ...) counts nothing until it is tried with what it switches on. "
+                f"A minute: python tools/packages.py rank \"{path}\" --loadout \"{next(iter(late))}\"", "the package_look table")
+    elif (best := max(looks, key=lambda r: r["at"]))["unproven"]:
+        out.add("enablers", "info", None, f"the best enabler at the last look was {best['best']}, {best['gain']:+.0%} damage with its state at {best['share']:.0%} of the fight, which is {best['unproven']}", "the package_look table", "best")
 
 
 def under_bar(name: str, base: dict, out, build: str | None = None, speed: float | None = None) -> None:
