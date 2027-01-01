@@ -73,8 +73,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `quick_build.py`: one endgame build, from idea to finished files
 - `make_build.py`: a build with several stages, from a short plan
 - `whats_left.py`: what a build still needs before it is finished, in order
-- `skill_brief.py`: one page of facts about a skill
-- `skill_test.py`: a one-minute look at how strong a skill could be, at endgame or at any level
+- `skill_brief.py`: one page of facts about a skill, with the states its tags lead to
+- `skill_test.py`: a two-minute look at how strong a skill could be, its best enabler included, at endgame or at any level
 - `mechanic.py`: everything in the game that gives, uses or scales a mechanic
 - `event_pairs.py`: what makes something happen often, beside what goes off each time it happens
 - `ingame_build.py`: the in-game planner file, also with the whole finished build shown from a level you name

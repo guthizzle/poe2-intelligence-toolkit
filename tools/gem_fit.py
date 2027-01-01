@@ -7,6 +7,7 @@
 
 PoB counts a buff such as Wind Dancer whatever is held; the game doesn't. The weapons come from the gem pages (data/skill-gems-1_0),
 the classes of what is worn from data/item-bases, because PoB calls a quarterstaff and a caster's staff the same.
+`fits_line` says whether a line on an item or passive is meant for a skill with these tags, and `helps` whether it is about damage at all.
 COMPARE looks at the first part of each skill at levels 1 and 20, and at the Spirit it reserves. PoB writes the other parts as what
 they add to the first, so those aren't compared. Run it again after moving a pin.
 """
@@ -37,6 +38,27 @@ MELEE = MARTIAL - {"Bows", "Crossbows", "Traps"}
 SWORDS = {"One Hand Swords", "Two Hand Swords"}
 SHIELDS = {"Tower Shields", "Crest Shields", "Targes", "Bucklers"}
 NEAR = 0.011    # a rounding apart is no difference
+TAG_WORDS = {"AoE": r"Area", "Attack": r"Attacks?|Attacking", "Spell": r"Spells?", "Projectile": r"Projectiles?", "Melee": r"Melee|Strikes?", "Grenade": r"Grenades?", "Slam": r"Slams?", "Fire": r"Fire|Elemental Damage",
+             "Cold": r"Cold|Elemental Damage", "Lightning": r"Lightning|Elemental Damage", "Chaos": r"Chaos", "Physical": r"Physical", "Minion": r"Minions?|Companions?", "Nova": r"Novas?", "Totem": r"Totems?", "Warcry": r"Warcr(?:y|ies)",
+             "Curse": r"Curses?|Hex(?:es)?", "Mark": r"Marks?", "Channelling": r"Channelling", "Trap": r"Traps?", "Hazard": r"Hazards?", "Herald": r"Heralds?", "Shapeshift": r"Shapeshift\w*", "Ammunition": r"Ammunition|Bolts?"}
+WEAPON_WORDS = ("Bow", "Crossbow", "Spear", "Quarterstaff", "Staff", "Wand", "Sceptre", "Mace", "Sword", "Axe", "Dagger", "Claw", "Flail", "Talisman", "Unarmed")
+DAMAGE_LINE = re.compile(r"damage|critical|\bspeed\b|projectile|area of effect|cooldown|penetrat|exposure|\badditional\b|\btwice\b|chain|fork|pierce", re.I)
+OF_A_KIND = TAG_WORDS.keys() - {"Fire", "Cold", "Lightning", "Chaos", "Physical", "AoE", "Curse", "Mark"}      # a line that names one of these is for such skills alone
+WORSE = re.compile(r"\bapplies to\b|\breduced\b|\bless\b|\bcannot\b|\bonly\b", re.I)
+NO_DAMAGE = re.compile(r"\btaken\b|\byou take\b|\brecover|\brecoup|\bregenerat|\bblock|\bon you\b|\bagainst you\b|\bprevented\b|\ballies\b|\bminion|\bflask|\bresistance|\brarity\b|\bcannot be\b|\bby an enemy\b|\bper dodge", re.I)
+
+
+def fits_line(line: str, tags: frozenset[str], weapons: str = "") -> set[str] | None:
+    """The tags of a skill that a line names; None when the line is for another kind of skill, such as "increased Melee Damage" for a Projectile one."""
+    named = {t for t, words in TAG_WORDS.items() if re.search(rf"\b(?:{words})\b", line)}
+    held = [w for w in WEAPON_WORDS if re.search(rf"\b{w}s?\b", line)]
+    if named and not named & tags or (named & OF_A_KIND) - tags or held and weapons and not any(w in weapons for w in held):
+        return None
+    return named & tags
+
+
+def helps(line: str) -> bool:
+    return bool(DAMAGE_LINE.search(line)) and not NO_DAMAGE.search(line) and not WORSE.search(line)
 
 
 @lru_cache(None)

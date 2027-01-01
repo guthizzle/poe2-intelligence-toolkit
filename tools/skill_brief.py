@@ -10,6 +10,9 @@ runs no PoB; damage by gem level comes from its files, when they are here.
 "Speaks its words" means: the skill's text uses a game term few things use, such as "Blood Stance" or "Frozen", and the gems,
 uniques and passives listed name the same term. That is where combinations are found. It is no proof that they work together,
 nor a full list: a term most of the game uses (hits, duration, area) is left out, and so is what works without naming it.
+
+Its tags (Projectile, Grenade, Fire ...) lead to the rest: states that switch something on for such a skill, with what brings each about, and the uniques and
+passives that name the most of its tags, the rarer a tag the higher. What they are worth on a build: tools/packages.py rank; tools/skill_test.py tries them on a skill.
 """
 from __future__ import annotations
 
@@ -22,8 +25,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blind  # noqa: E402
+import conditions  # noqa: E402
 import db  # noqa: E402
 import game_index  # noqa: E402
+import gem_fit  # noqa: E402
 import gem_page  # noqa: E402
 import obtainable  # noqa: E402
 import pob_facts  # noqa: E402
@@ -131,6 +136,55 @@ def words_of(row: dict, extra: list[str]) -> list[tuple[str, dict[str, list[str]
     return out
 
 
+OWN_HITS = {"Fire": {"enemy-ignited": "Ignite"}, "Cold": {"enemy-chilled": "Chill", "enemy-frozen": "Freeze"}, "Lightning": {"enemy-shocked": "Shock"}}      # what a skill's own hits can do to an enemy by its damage
+STATES = 6        # states its tags lead to
+SHORT = 80        # characters of one line in a list
+
+
+def states_of(row: dict) -> list[str]:
+    """The states that switch on most for a skill with these tags: what brings each about, and what it switches on."""
+    if conditions.missing():
+        return []
+    tags, by, pays, called = frozenset(t.strip() for t in f"{row['tags']},{row['gem_type']}".split(",")), {}, {}, conditions.states()
+    for side, into in (("enabler", by), ("payoff", pays)):
+        for r in conditions.things(side):
+            if r["does" if side == "enabler" else "line"] == "prevents" or r["kind"] == "modifier" or r["kind"] == "unique" and not r["obtainable"]:
+                continue
+            got = gem_fit.fits_line(r["line"], tags, row["weapons"] or "")
+            if got is not None and (side == "enabler" or gem_fit.helps(r["line"])):
+                into.setdefault(r["condition_id"], {}).setdefault(r["thing"], (len(got), r))
+    own = {state: f"its own {t} hits, when they can {does}" for t in sorted(tags & OWN_HITS.keys()) for state, does in OWN_HITS[t].items()}
+    out, seen = [], set()
+    for state in sorted((by.keys() | own.keys()) & pays.keys(), key=lambda s: -sum(1 + 3 * n for n, _ in pays[s].values()))[:STATES]:
+        does = [*([own[state]] if state in own else []), *(f"{thing}{f' ({share:.0%} of a boss fight, ' + row['basis'] + ')' if row else ''}" for share, row, thing in
+                 sorted(((*conditions.share(state, [r["id"]], "boss"), thing) for thing, (_, r) in by.get(state, {}).items()), key=lambda x: (-x[0], x[2])) if share)]
+        on = []
+        for thing, (_, r) in sorted(pays[state].items(), key=lambda x: (-x[1][0], x[1][1]["kind"] == "passive" and " while " not in x[1][1]["line"], x[0])):
+            if (plain := re.sub(r"[\d.()\u2014-]+", "#", r["line"])) not in seen and thing not in seen:      # the same line on ten small passives is one lead, and so is one that waits for any ailment
+                seen |= {plain, thing}
+                on.append(f"{thing} ({r['line'][:SHORT]})")
+        out += [f"- {conditions.called(called[state])}: brought about by {', '.join(does[:4])}{f' and {len(does) - 4} more' if len(does) > 4 else ''}",
+                *([f"  switches on: {'; '.join(on[:3])}{f'; and {len(on) - 3} more' if len(on) > 3 else ''}"] if on else ["  switches on what the states above do"])]
+    return ["\nStates its tags lead to (an enabler is worth nothing without what it switches on; all of one: python tools/packages.py list <state>):", *out] if out else []
+
+
+def by_tags(row: dict) -> list[str]:
+    """The uniques and passives with a damage line for the most of its tags at once, a rare tag counting for more."""
+    tags, found, often = frozenset(t.strip() for t in f"{row['tags']},{row['gem_type']}".split(",")), {"uniques": [], "passives": []}, {}
+    for kind in found:
+        for name, text in everything()[kind]:
+            lines = [(got, x.strip("- ")) for x in re.split(r"\n| / ", text) if gem_fit.helps(x) and (got := gem_fit.fits_line(x, tags, row["weapons"] or ""))]
+            if lines:
+                found[kind].append((name, lines))
+                for t in set().union(*(g for g, _ in lines)):
+                    often[t] = often.get(t, 0) + 1
+    out = []
+    for kind, rows in found.items():
+        rows = sorted(((max((sum(1 / often[t] for t in g), x) for g, x in lines), name) for name, lines in rows), key=lambda r: (-r[0][0], r[1]))
+        out += [f"  {kind}: " + "; ".join(f"{name} ({x[:SHORT]})" for (_, x), name in rows[:SHOWN // 2 + 1])] if rows else []
+    return ["\nWhat names the most of its tags (a lead, not proof):", *out] if out else []
+
+
 def ladder(name: str) -> list[str]:
     """Which ascendancies use it most: the share of their ladder characters, on the newest day saved."""
     found = records.connect("meta").execute("""
@@ -156,6 +210,7 @@ def brief(name: str, extra: list[str] = ()) -> str:
     for term, got in words_of(row, list(extra)):
         out.append(f"- {term}: {terms().get(term, '').splitlines()[0][:DEFINED] if terms().get(term) else ''}")
         out += [f"  {kind}: {', '.join(names[:SHOWN])}{f' and {len(names) - SHOWN} more' if len(names) > SHOWN else ''}" for kind, names in got.items() if names]
+    out += [*states_of(row), *by_tags(row)]
     return "\n".join(line for line in out if line)
 
 
@@ -164,7 +219,6 @@ SELDOM = {"Empowered"}   # conditions of a build that PoB leaves off, and no sea
 UNREAD_TEXT = 200   # characters of one support's lines
 DAMAGE_STAT = re.compile(r"damage|resistance|critical|penetrat|repeats|overload|cascade")
 NO_DAMAGE_STAT = re.compile(r"damage_taken_from|ailment_threshold|armour_break|is_area_damage|duration_ms|area_of_effect|leech|stun_multiplier|show_overload")
-NO_DAMAGE = re.compile(r"\btaken\b|\byou take\b|\brecover|\brecoup|\bregenerat|\bblock|\bon you\b|\bagainst you\b|\bprevented\b|\ballies\b|\bminion|\bflask|\bresistance|\brarity\b|\bcannot be\b|\bby an enemy\b|\bper dodge", re.I)
 
 
 def unread(pob, name: str) -> list[tuple[str, list[str]]]:
@@ -172,7 +226,6 @@ def unread(pob, name: str) -> list[tuple[str, list[str]]]:
 
     A search that goes by PoB's number never finds these. A weapon counts when the skill can be used with it, another item when such
     a line names one of the skill's tags."""
-    import gem_fit
     from pob_headless import PobError
     row, gone, found = obtainable.gem_index()[name.lower()], obtainable.uniques()[1], []
     tags = [pattern(re.sub(r"ing$", "", t.strip())) for t in f"{row['tags']},{row['gem_type']}".split(",") if t.strip() and t.strip() not in ("AoE", "Duration")]
@@ -188,7 +241,7 @@ def unread(pob, name: str) -> list[tuple[str, list[str]]]:
             lines = pob.item_text(unique=u["name"])["unread"]
         except PobError:   # one PoB doesn't have at all
             lines = [*u["implicit"], *u["explicit"]] if weapon else []
-        lines = list({re.sub(r"[\d.()-]+", "#", x): x for x in lines if x and not NO_DAMAGE.search(x) and (not other.search(x) or row["gem_type"] == "Attack" and "Attack" in x)}.values())
+        lines = list({re.sub(r"[\d.()-]+", "#", x): x for x in lines if x and not gem_fit.NO_DAMAGE.search(x) and (not other.search(x) or row["gem_type"] == "Attack" and "Attack" in x)}.values())
         points = [(sum(bool(t.search(x)) for t in tags) + (0.5 if weapon else 0) + (0.5 if WEAPONS_NAME.search(x) else 0), x) for x in lines]
         points = [p for p in points if p[0] >= 1 or weapon]
         if points:

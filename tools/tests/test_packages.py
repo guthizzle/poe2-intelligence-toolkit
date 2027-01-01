@@ -12,6 +12,7 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
+import conditions  # noqa: E402
 import conditions_build as cb  # noqa: E402
 import db  # noqa: E402
 import own_data  # noqa: E402
@@ -57,11 +58,11 @@ class Shares(unittest.TestCase):
              ("surrounded", "surrounded/Constricting_Command/1", "boss"): {"share": 0.9, "near": 1, "needs": "stay near", "basis": "estimate", "why": ""}}
 
     def test_a_share_nobody_settled_counts_half_and_says_so(self):
-        with mock.patch.object(packages, "uptimes", lambda: self.known):
+        with mock.patch.object(conditions, "uptimes", lambda: self.known):
             share = packages.share
             self.assertEqual(share("surrounded", [], "boss")[0], 0)
             self.assertEqual(share("surrounded", ["surrounded/Constricting_Command/1"], "boss")[0], 0.9)
-            self.assertEqual(share("surrounded", ["surrounded/Other/1"], "boss"), (packages.UNKNOWN, None))
+            self.assertEqual(share("surrounded", ["surrounded/Other/1"], "boss"), (conditions.UNKNOWN, None))
             part, row = share("surrounded", ["surrounded/Constricting_Command/1"], "boss", near=0.5)
             self.assertAlmostEqual(part, 0.45)      # a skill that hits from afar isn't always within 3 metres
             self.assertIn("is played that close", row["needs"])
@@ -103,7 +104,7 @@ class Worked(unittest.TestCase):
 
 class Rares(unittest.TestCase):
     def package(self, **more) -> packages.Package:
-        with mock.patch.object(packages, "uptimes", dict):
+        with mock.patch.object(conditions, "uptimes", dict):
             return packages.Package(SURROUNDED, rows("x", thing="Mod7"), **more)
 
     def test_a_changed_rare_keeps_only_what_it_was_changed_for(self):
@@ -131,7 +132,7 @@ class Packages(unittest.TestCase):
     line = "Require (2—4) fewer enemies to be Surrounded"
 
     def package(self) -> packages.Package:
-        with mock.patch.object(packages, "uptimes", lambda: Shares.known):
+        with mock.patch.object(conditions, "uptimes", lambda: Shares.known):
             return packages.Package(SURROUNDED, rows(self.line), items=[{"slot": "Helmet", "raw": self.raw}], slot="Helmet")
 
     def test_the_roll_to_buy_is_the_one_that_does_it(self):
@@ -159,7 +160,7 @@ class Packages(unittest.TestCase):
         self.assertEqual(p.change(back=[9]), {"items": p.items, "gems": p.gems, "add": [1, 2, 3], "remove": [9]})
 
     def test_a_near_miss_gets_its_search(self):
-        """What a replaced rare gave in resistances comes back with new gear; a settled share is asked for, and damage from the state itself."""
+        """What a replaced rare gave in resistances comes back with new gear; damage has to come from the state itself, and one search at most goes to a share nobody settled."""
         r = packages.Rank.__new__(packages.Rank)
         r.scene = "boss"
         def one(**more):
@@ -169,9 +170,29 @@ class Packages(unittest.TestCase):
             return p
         near, far, idle, guess, unpaid = one(), one(hope=-0.5), one(adds=0.0), one(), one(on={"spirit_unreserved": -160})
         guess.shares = {"boss": (0.5, None)}
-        self.assertEqual(r.worth_trying([far, near, idle, guess, unpaid]), [near])
+        self.assertEqual(r.worth_trying([far, near, idle, guess, unpaid]), [near, guess])
+        self.assertEqual((near.unproven, guess.unproven), ("an estimate", "a guess"))
+        self.assertEqual(r.worth_trying([guess, one(shares={"boss": (0.5, None)}, hope=0.3)])[0].hope, 0.3)
+        self.assertEqual(len(r.worth_trying([guess, one(shares={"boss": (0.5, None)}, hope=0.3)])), 1)
         worse, curse = one(skill="Despair", hope=0.1), one(skill="Enfeeble", hope=0.2)      # two skills for one state would take both searches
         self.assertEqual(r.worth_trying([worse, near, curse]), [curse, near])
+
+    def test_the_builds_own_hits_are_an_enabler(self):
+        """A build that shocks by itself never had what waits for Shocked counted: nobody had to buy anything for it."""
+        r = packages.Rank.__new__(packages.Rank)
+        r.loadout, zero = "x", {"share": 0.0, "by": []}
+        hits = {"enemy": {k: zero for k in packages.ailments.KINDS} | {"shock": {"share": 0.85, "by": ["Rapid Shot"]}}, "held": {"pin": zero, "heavy stun": zero}}
+        with mock.patch.object(packages.ailments, "on_boss", return_value=hits):
+            self.assertEqual(r.own_hits(mock.Mock()), {"enemy-shocked": (0.85, "Rapid Shot")})
+
+    def test_a_look_is_saved_with_its_best_and_found_again(self):
+        saved, p = [], self.package()
+        p.deep, p.adds, p.gain = True, 0.1, {"boss": 0.07}
+        r = mock.Mock(loadout="x (lvl 95)", main="Spark")
+        with mock.patch.object(packages.records, "save", lambda kind, row: saved.append(row)), mock.patch.object(packages.db, "version", lambda name: "1.0"), mock.patch.object(packages.records, "rows", lambda kind: saved):
+            packages.save_look("/tmp/none/Bolt.xml", r, [p])
+            self.assertEqual([(x["best"], x["unproven"], x["looked"]) for x in packages.fight_rows.looks("/tmp/other/Bolt.xml")], [("Constricting Command", "an estimate", 1)])
+            self.assertEqual(packages.fight_rows.looks("/tmp/none/Spark.xml"), [])
 
     def test_what_was_tried_can_be_read_again(self):
         saved, said, p = [], io.StringIO(), self.package()

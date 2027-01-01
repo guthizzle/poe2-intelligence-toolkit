@@ -13,20 +13,23 @@ Each saved endgame loadout lends its gear, its tree and the buffs that Spirit ke
 hand-typed modifiers and all its settings stay out: the enemy is PoB's Pinnacle boss with that boss's own resistances, not shocked, withered or broken
 by anything but the skill and those buffs. When fewer than three hold a weapon the skill can use, the others get one: a saved build's, or a rare made up in PoB (a Sceptre for a
 minion skill). A skill that an ascendancy grants (Hollow Resonance) is tried on that ascendancy, with only the points to it. The skill goes into each, the best few get their supports searched, then every unique is tried in its slot, one at a time
-and then together. A minute or two a skill. Several in one call share the machine properly; calls beside each other only wait for one another.
+and then together. Last, the best one gets every enabler: what brings a state about (Surrounded, Shocked, Low Life), a curse, or what the skill's own hits do, with what that switches on,
+each at the share of a fight the state holds (tools/packages.py; the table ranks by it). About two minutes a skill. Several in one call share the machine properly; calls beside each other only wait for one another.
 To rate a skill beside a build you have, such as a map skill, use tools/try_out.py "skill: +<skill>, <supports>".
 
-It never says a skill is bad. What PoB takes for granted and the skill's text doesn't give away (Glory, a target to cull, mana, damage of a second part) is said under CAREFUL. The tree and the rare items still belong to another skill, and combinations with other skills,
-passives and jewels aren't tried, so the number is a start and not what the skill can reach. Quote it only with the line the
+It never says a skill is bad. What PoB takes for granted and the skill's text doesn't give away (Glory, a target to cull, mana, damage of a second part) is said under CAREFUL. The tree and the rare items still belong to another skill, and combinations with other skills'
+damage and jewels aren't tried, so the number is a start and not what the skill can reach. Quote it only with the line the
 tool prints beside it. Next steps for a skill worth more: tools/tree_weights.py for the tree, then tools/task.py finish build.
 """
 from __future__ import annotations
 
 import argparse
 import copy
+import json
 import os
 import queue
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -65,6 +68,7 @@ SLOTS = {"Body Armours": ["Body Armour"], "Helmets": ["Helmet"], "Gloves": ["Glo
          "Tower Shields": ["Weapon 2"]}
 TWO_HANDS = {"Bow", "Crossbow", "Staff", "Quarterstaff", "Warstaff", "Two Hand Mace", "Two Hand Sword", "Two Hand Axe", "Talisman",  # PoB's names
              "Bows", "Crossbows", "Staves", "Quarterstaves", "Two Hand Maces", "Two Hand Swords", "Two Hand Axes", "Traps", "Talismans"}        # the library's
+GLANCE_S = 300   # the longest the look at enablers may take
 WORTH = 1        # percent: a smaller gain isn't worth a slot
 LIFE = 0.3       # what 1% of effective life counts for beside 1% of damage, as in tools/tree_weights.py
 TREE = "the tree"   # the name of typed lines that stand for a tree another class can't take
@@ -435,6 +439,7 @@ class Draft:
         self.found: list[dict] = []    # uniques that help on their own
         self.worn: list[dict] = []     # those worn together
         self.others: list[tuple[str, float]] = []   # its other damage, which the number leaves out
+        self.enabler, self.enabled = "", 0.0        # the best enabler with its payoffs, in words, and the damage with it
         self.waiting: list[dict] = []  # supports that would do more if their condition held
         try:
             lent = lent or make_build.plan_of(donor[0], donor[1])
@@ -757,6 +762,17 @@ def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
         crew.close()
 
 
+def enable(d: Draft, folder: Path) -> None:
+    """The best of everything that brings a state about (Surrounded, Shocked, Low Life ...), with what it switches on: a skill that is only good with one would be dropped for its plain number."""
+    try:
+        make_build.make(d.wearing(), file := folder / "enablers.xml")
+        got = subprocess.run([sys.executable, str(ROOT / "tools/packages.py"), "glance", str(file), "--loadout", d.donor[1]], capture_output=True, text=True, encoding="utf-8", timeout=GLANCE_S)     # it builds on this module
+        said = json.loads(got.stdout) if not got.returncode else {"said": f"couldn't be tried: {(got.stderr.strip().splitlines() or ['no reason given'])[-1]}", "gain": 0}
+    except (make_build.BadPlan, PobError, KeyError, ValueError, subprocess.TimeoutExpired) as e:
+        said = {"said": f"couldn't be tried: {e}", "gain": 0}
+    d.enabler, d.enabled = said["said"], d.best["dps"] * (1 + said["gain"]) if said["gain"] else 0.0
+
+
 def report(skill: str, deep: list[Draft], drafts: list[Draft], failed: list[Draft], seconds: float) -> str:
     book, texts, out = prices.Book(), build_view.gem_catalogue(), []
     for d in deep:
@@ -769,6 +785,8 @@ def report(skill: str, deep: list[Draft], drafts: list[Draft], failed: list[Draf
                 f"- uniques: {', '.join(priced(u) for u in d.worn) or 'none helped'}",
                 f"- after that: fire, cold and lightning resistance {caps}, effective life {d.best['ehp']:,.0f}"
                 + (f", skill part {d.part}" if d.part > 1 else "") + (f", its {d.stat_set} damage" if d.stat_set else "") + (f", with {d.hands}" if d.hands else "")]
+        if d.enabler:
+            out.append(f"- best enabler with its payoffs: {d.enabler}" + (f". With it {d.enabled:,.0f}" if d.enabled else ""))
         lent = [name_of_group(g) for g in d.plan["loadouts"][0]["skills"][1:]]
         out.append(f"- counts the lender's buffs: {', '.join(dict.fromkeys(lent)) or 'none'}")
         out += [f"- CAREFUL: {x}" for x in careful(d, skill)]
@@ -792,6 +810,7 @@ def main() -> int:
     ap.add_argument("--loadout", help="the donor's loadout")
     ap.add_argument("--at", type=int, default=0, metavar="LEVEL", help="for a character of about this level: gear, gem level and uniques they can use")
     ap.add_argument("--no-uniques", dest="uniques", action="store_false", help="only what the loadouts wear: faster, to rank many skills")
+    ap.add_argument("--no-enablers", dest="enablers", action="store_false", help="leave out the half minute that tries what brings a state about, with what it switches on")
     ap.add_argument("--level", type=int, help="of the gem; else 20, or the highest that --at allows")
     ap.add_argument("--quality", type=int, help="of the gem; else 20, or 0 below level 65")
     ap.add_argument("--inside", metavar="META", help="the gem the skill sits in, such as a totem or a Cast on ... gem")
@@ -821,10 +840,10 @@ def main() -> int:
 
 def table(ends: list[tuple[str, Draft | None]]) -> str:
     """The skills beside each other, most damage first."""
-    done = sorted(((s, d) for s, d in ends if d), key=lambda e: -e[1].best["dps"])
-    out = [f"| Skill | Borrowed gear | With supports | With uniques | What its mana pays for in {FIGHT} s | Gear from |", "|---|---|---|---|---|---|"]
-    out += [f"| {s} | {d.base['dps']:,.0f} | {d.linked['dps']:,.0f} | {d.best['dps']:,.0f} | {d.best['dps'] * paid_for(d.best)[1]:,.0f} | {d.name} |" for s, d in done]
-    out += [f"| {s} | couldn't be tried | | | | |" for s, d in ends if not d]
+    done = sorted(((s, d) for s, d in ends if d), key=lambda e: -max(e[1].best["dps"], e[1].enabled))
+    out = [f"| Skill | Borrowed gear | With supports | With uniques | With its best enabler | What its mana pays for in {FIGHT} s | Gear from |", "|---|---|---|---|---|---|---|"]
+    out += [f"| {s} | {d.base['dps']:,.0f} | {d.linked['dps']:,.0f} | {d.best['dps']:,.0f} | {format(d.enabled, ',.0f') + ': ' if d.enabled else ''}{d.enabler or 'not tried'} | {d.best['dps'] * paid_for(d.best)[1]:,.0f} | {d.name} |" for s, d in done]
+    out += [f"| {s} | couldn't be tried | | | | | |" for s, d in ends if not d]
     return "\n".join([*out, "", "Quick tests in other builds' gear: starts, not limits, so the order can change once a skill has a tree of its own."])
 
 
@@ -842,6 +861,8 @@ def one(a: argparse.Namespace) -> tuple[int, Draft | None]:
     began = time.time()
     with tempfile.TemporaryDirectory() as tmp:
         deep, drafts = run(a, Path(tmp))
+        if deep and a.enablers and deep[0].best["dps"]:
+            enable(deep[0], Path(tmp))
     failed = [d for d in drafts if not d.file]
     if not deep:
         print(f"no starting build could take {a.skill}: " + ("; ".join(d.why for d in failed[:3]) or ("no saved loadout is near that level" if a.at else "there are no saved endgame builds here") + ", so give --donor"),

@@ -19,6 +19,27 @@ SUPPORTS = {"Controlled Destruction": "ControlledDestruction", "Armour Implosion
 UNIQUES = [("The Bringer of Rain", "Helmet", "Helmets"), ("Headhunter", "Belt", "Belts"), ("Prism of Belief", "Ring 1", "Rings")]
 
 
+class Enablers(unittest.TestCase):
+    """A skill that is only good with its enabler was dropped for its plain number."""
+
+    def draft(self, **more):
+        return mock.Mock(**{"best": {"dps": 100.0, "mana_cost_ps": 0}, "base": {"dps": 1.0}, "linked": {"dps": 1.0}, "donor": (Path("x.xml"), "x (lvl 95)"), "enabler": "", "enabled": 0.0} | more)
+
+    def test_the_best_enabler_comes_from_packages(self):
+        for code, out, err, want in ((0, '{"said": "a hat +30% damage", "gain": 0.3}', "", ("a hat +30% damage", 130.0)), (0, '{"said": "none of 60 adds damage here", "gain": 0}', "", ("none of 60 adds damage here", 0.0)),
+                                     (1, "", "no table of states", ("couldn't be tried: no table of states", 0.0))):
+            with self.subTest(out=out), mock.patch.object(st.make_build, "make"), mock.patch.object(st.subprocess, "run", return_value=mock.Mock(returncode=code, stdout=out, stderr=err)):
+                d = self.draft()
+                st.enable(d, Path("."))
+                self.assertEqual((d.enabler, round(d.enabled, 6)), want)
+
+    def test_the_table_ranks_by_it(self):
+        with mock.patch.object(st, "paid_for", return_value=(0, 1)):
+            rows = st.table([("Plain", self.draft(best={"dps": 120.0})), ("Hidden", self.draft(enabler="a hat", enabled=150.0))]).splitlines()
+        self.assertTrue(rows[2].startswith("| Hidden") and "150: a hat" in rows[2])
+        self.assertIn("not tried", rows[3])
+
+
 class Hands(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

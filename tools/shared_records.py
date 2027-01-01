@@ -22,7 +22,7 @@ import paths  # noqa: E402
 import records  # noqa: E402
 
 KINDS = ("owner-rules", "owner-bars", "owner-tests", "owner-questions", "verdicts", "combos", "predictions", "stat-prices", "builds", "build-status", "build-withdrawn",
-         "build-game", "build-receipts", "fight-plans", "fight-runs", "package-tries", "old-ids")
+         "build-game", "build-receipts", "fight-plans", "fight-runs", "package-tries", "package-looks", "old-ids")
 NEEDED = {"owner-rules": "rules", "owner-bars": "minimums", "verdicts": "verdicts", "build-status": "builds they picked or refused"}
 SETTING = paths.ROOT / "local" / "paths.json"
 WAIT = 20        # seconds for the repository's own update

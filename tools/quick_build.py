@@ -17,7 +17,7 @@ YOUR PART is what no search finds, because PoB only counts what it is told: whic
 charges and what supplies them, a condition a support needs, a unique whose text PoB doesn't read. The draft prints the skill's
 parts, the supports that wait for a condition and the uniques with such text; tools/skill_brief.py lists what shares its words. On Cyclone two such ideas were
 worth five times the damage. Two or three rounds of try_out.py are enough. When two ideas are close, give each a
-`search --quick` (about five minutes), and only the winner the full search.
+`search --quick` (about five minutes, and it names the best enabler of each), and only the winner the full search.
 
 --keep, --ban, --goal and --hold say what stays and what it aims for, the same words in every search
 (tools/aims.py). --from-worn improves the gear it wears instead of searching a new set: right for a build whose gear is good already.
@@ -530,8 +530,8 @@ class Work:
         return re.search(r"([\d,]+ tries)", said)[1]
 
     def whole_fight(self, plan: dict, p) -> dict | None:
-        """The numbers of a plan with this package over a whole fight: its state holds for its share of it, and is gone for the rest."""
-        got = self.measure([plan, packages.lapsed(plan, p)])
+        """The numbers of a plan with this package over a whole fight: its state holds for its share of it, and is gone for the rest. `measured` keeps both sides."""
+        got = self.measured = self.measure([plan, packages.lapsed(plan, p)])
         return p.at("boss", *got) if all(got) else None
 
     def packages(self, most: int, build: Path | None = None) -> str:
@@ -544,6 +544,8 @@ class Work:
         make_build.make(self.plan, f)
         with packages.Rank(f, self.title) as r:
             found = r.run()
+            if build:
+                packages.save_look(build, r, found)
             self.rest()
             held = self.aims.slots(self.plan["loadouts"][0]["items"])
             free = [p for p in r.worth_trying(found) if not self.aims.no("item", p.name) and not p.slots & held and not (p.gems and self.aims.support_stays(self.skill, "all")) and not (p.back and "" in self.aims.trees())]
@@ -553,7 +555,7 @@ class Work:
         for p, plan in tries:
             self.plan, self.aims = plan, aims.Aims(**{**without[2].said, "keep": [*without[2].said["keep"], *p.keeps]}, name=without[2].name)
             self.now = self.measure([plan])[0]
-            top = None
+            top, guess = None, p.unproven == "a guess"
             for step, share in (("gear", 1.0), ("new_tree", 1.1), ("gear", 0.6)) if self.now else ():
                 try:
                     getattr(self, step)(share)
@@ -562,17 +564,25 @@ class Work:
                     break
                 m = self.whole_fight(self.plan, p)
                 if m and self.over() <= 0 and (top is None or self.score(m) > top[0]):
-                    top = self.score(m), m, self.plan
+                    top = self.score(m), m, self.plan, self.measured
             if not top:
                 told.append(f"{packages.said(p)}: no build that works came of it")
             else:
                 lacks = gear_search.lacks(top[1], self.need)
                 won = top[0] > score
-                why = f"score {top[0] - score:+.3f} against the best so far, its state at {p.shares['boss'][0]:.0%} of the fight" + (f"; still short of {', '.join(lacks)}" if lacks else "")
+                pays = next((x / 20 for x in range(21) if self.score(p.at("boss", *top[3], part=x / 20)) > score), None)     # the least share of the fight at which it wins
+                why = f"score {top[0] - score:+.3f} against the best so far, its state at {p.shares['boss'][0]:.0%} of the fight" + (f", which is UNPROVEN ({p.unproven}): it "
+                    + (f"wins from {pays:.0%} of the fight on" if pays is not None else "would lose even if the state always held") if p.unproven else "") + (f"; still short of {', '.join(lacks)}" if lacks else "")
                 if build:
-                    packages.save(build, self.title, "boss", p, without[1], top[1], won, why)
+                    packages.save(build, self.title, "boss", p, without[1], top[1], won and not guess, why)
                 told.append(f"{packages.said(p)} ({packages.called(p.state)}) {'WON' if won else 'lost'}: {top[1]['dps'] / without[1]['dps'] - 1:+.0%} damage, {top[1]['ehp'] / without[1]['ehp'] - 1:+.0%} effective life; {why}")
-                if won:
+                if won and guess:      # nobody settled its share, so the build goes on without it, and this one lies beside it
+                    beside = Path(build or "build.xml").with_name(f"{Path(build or 'build.xml').stem} - unproven, {re.sub(r'[^A-Za-z ]', '', p.name)}.xml")
+                    if build:
+                        beside.unlink(missing_ok=True)
+                        make_build.make(top[2], beside)
+                    told[-1] += f". The build goes on without it; with it: {beside}"
+                elif won:
                     best, score = (top[2], top[1], self.aims, p), top[0]
             self.plan, self.now, self.aims = without
             self.need["aims"] = self.aims
@@ -969,6 +979,9 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         w.so_far.unlink(missing_ok=True)
         w.so_far = None   # the build itself is there now, also while a search for mana goes on
         if a.quick:
+            if getattr(a, "packages", 0) and not packages.missing():
+                w.rest()
+                print(packages.glance(a.out, w.title, save=True))
             print("\n".join([*want.told(first, w.now), ""]) if want.own_goal or want.holds else weaker(began_at, w.now["dps"]), end="")
             print("\n".join(beyond(a.out, w.title, w.skill, a.boss)))
             print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes: a quick search, to compare ideas with. It is no finished build and wasn't checked.\n"

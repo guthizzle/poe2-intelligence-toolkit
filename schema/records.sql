@@ -2441,6 +2441,27 @@ CREATE TABLE "package_try" (
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );
 
+-- One look at every enabler on a build, in the gear it wears (tools/packages.py rank, and every search): how many were measured and the best of them. The final check warns
+-- about an endgame build without a row. unproven: what the best one's share of the fight rests on when nothing proves it, such as a guess.
+CREATE TABLE "package_look" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "build" TEXT REFERENCES known_file(id) DEFERRABLE INITIALLY DEFERRED,
+  "loadout" TEXT,
+  "main_skill" TEXT,
+  "looked" INTEGER,
+  "condition_id" TEXT REFERENCES known_condition(id),
+  "best" TEXT,
+  "gain" REAL,
+  "share" REAL,
+  "unproven" TEXT,
+  "game_version" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
 -- What a package was made of: the enabler and each payoff, by name, with the passive's place on the tree.
 CREATE TABLE "package_try_part" (
   "save" TEXT NOT NULL,

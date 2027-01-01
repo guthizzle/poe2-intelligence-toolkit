@@ -207,6 +207,16 @@ class Order(unittest.TestCase):
         self.assertIn("effective life 16,000 of 40,000", found[0][1])
         self.assertNotIn("rarity", found[0][1])
 
+    def test_a_finished_build_whose_enablers_nobody_looked_at_is_named(self):
+        look = {"at": "2027-01-01T00:00:00Z", "skill": "Spark", "best": "a hat", "gain": 0.1, "share": 0.5, "unproven": ""}
+        for late, looks, said in (({}, [], None), ({"Endgame (lvl 95)": "Spark"}, [], "packages.py rank"), ({"Endgame (lvl 95)": "Spark"}, [{**look, "skill": "Comet"}], "packages.py rank"),
+                                  ({"Endgame (lvl 95)": "Spark"}, [look], None), ({"Endgame (lvl 95)": "Spark"}, [{**look, "unproven": "a guess"}], "which is a guess")):
+            with self.subTest(late=late, looks=looks), mock.patch.object(rc.fight_rows, "looks", return_value=looks):
+                found = []
+                rc.enablers(Path("x.xml"), late, mock.Mock(add=lambda *a: found.append(a[3])))
+                self.assertEqual(len(found), said is not None)
+                self.assertTrue(said is None or said in found[0])
+
     def test_a_campaign_that_changes_its_belt_at_every_stage_is_named(self):
         worn = lambda belt: {"items": [{"slot": "Belt", "lines": [belt]}, {"slot": "Gloves", "lines": ["one pair"]}, {"slot": "Ring 1", "lines": [belt]}]}
         found = []

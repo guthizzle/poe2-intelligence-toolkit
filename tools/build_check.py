@@ -94,7 +94,7 @@ What each check looks at:
   uptime                     each condition, stack, charge and buff the damage counts all the time, its share of the boss fight, and the damage with that counted (tools/uptimes.py)
   planner-stale              the .build file beside it shows other passives, skills or supports than any finished loadout: a warning
   set-defence                defensive passives only one weapon set has, so the other set's skills are used without them
-  empty-slot, no-recovery, rests-on, owner-bar, gear-changes, stages, slow-support, fed-support, idle-support, idle-line, not-crit-recently, no-catalyst, free-affix, holds-itself, first-hit, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
+  empty-slot, no-recovery, rests-on, enablers, owner-bar, gear-changes, stages, slow-support, fed-support, idle-support, idle-line, not-crit-recently, no-catalyst, free-affix, holds-itself, first-hit, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
@@ -1677,6 +1677,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
         """The trees of the stages past this level, the next one first."""
         return [claims[t] for t in sorted((t for t in claims if t and (level_in(t) or 0) > level), key=level_in)]
 
+    finished: dict[str, str] = {}            # loadout -> main skill, for those no campaign stage
     worn: list[tuple[str, int, dict]] = []   # what each campaign loadout wears
     tried: list[tuple[str, int, list]] = []  # the owned pieces tried in each loadout
 
@@ -1703,6 +1704,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
                 clear_checks(pob, title, info, row, found)
             if (info["context"]["level"] or 999) <= MAPS_LEVEL:
                 worn.append((title, info["context"]["level"], view))
+            if (info["context"]["level"] or 0) >= ENDGAME_LEVEL and row["stage"] != "campaign":
+                finished[title or ""] = info["context"]["main_skill"]
             done.append((row, found))
         return done
 
@@ -1725,6 +1728,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
         giving = [(title, later) for title, later in giving_back(path) if not loadout or later == loadout]
         review_checks.respecs(first, path, giving, level_in, out)
         review_checks.gear_changes(worn, out)
+        review_checks.enablers(path, finished, out)
         review_checks.played(path, tried, out)
         for name in receipt.unread_reasons(path):
             out.add("reasons-file", "warn", None, f"{name} isn't read: this build's reasons are in \"{receipt.reasons_file(path).name}\". Rename it", "the files beside the build", name)
