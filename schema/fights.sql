@@ -285,6 +285,7 @@ INSERT INTO "fight_setting" VALUES
   ('screen_wide', 24, 'm', 'What one screen shows from left to right. Our estimate'),
   ('screen_high', 14, 'm', 'What one screen shows from top to bottom. Our estimate'),
   ('strike_reach', 2, 'm', 'How near you go for a melee skill without a dash of its own. Our estimate'),
+  ('chain_reach', 3.5, 'm', 'How far a projectile jumps when it Chains. Our estimate: no text or table gives it'),
   ('far_reach', 12, 'm', 'How far a skill reaches that is no melee skill: half a screen. Our estimate'),
   ('shotgun_share', 0.5, 'of the projectiles', 'Our estimate where the game lets several hit one target and nobody measured how many: Molten Shower gave 3 of 6'),
   ('shortest_cooldown', 0.1, 's', 'No trigger goes off faster than this, however far its cooldown is cut'),

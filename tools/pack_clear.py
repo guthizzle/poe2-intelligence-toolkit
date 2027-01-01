@@ -36,6 +36,8 @@ FISSURES = re.compile(r"creates? (an|\d+) additional fissures?\b", re.I)
 MORE_FISSURES = re.compile(r"([\d.]+)% (?:surpassing )?chance to create an additional fissure", re.I)
 BURNS = re.compile(r"Ignites as though dealing \+?([\d.]+)% of\s+Overkill damage")
 WILDFIRE = re.compile(r"Ignites inflicted by Supported Skills Spread to other\s+enemies that stay within ([\d.]+) metres")
+CHAINED = re.compile(r"deal (\d+)% less (?:Hit )?damage after Chaining", re.I)
+PIERCED = re.compile(r"deal (\d+)% less Damage (?:if they've Pierced|for each Enemy they Pierce)", re.I)
 WAITS = re.compile(r"Explodes after enemy is dealt damage equal to \d+% of its Ailment Threshold")
 STORE = "PlagueBearerNovaPlayer"
 DEBUFFS = re.compile(r"^(conditionEnemy|multiplier.*(Enemy|Wither)|.*OnEnemy)", re.I)
@@ -175,6 +177,10 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
               necrotic="Poison inflicted is Necrotic" in mine, first=known.get("first") or 0, extra=float(extra[1]) / 100 if extra else 0.0, extra_gap=float(extra[2]) if extra else 2.0,
               grows=known.get("grows") or 0.0, grows_most=known.get("grows_most") or 0.0,
               fuse=(r.get("detonation") or 0.0) if {"Grenade", "Hazard"} & set(types["skill_types"]) else 0.0)
+    if "Projectile" in types["skill_types"] and not radius:
+        kept = lambda rx: 1 - float(m[1]) / 100 if (m := rx.search("\n".join(lines))) else 1.0  # noqa: E731
+        s.chains, s.chain_reach, s.chain_share = r.get("chains") or 0.0, fight_rows.setting("chain_reach"), kept(CHAINED)
+        s.pierces, s.pierce_share = r.get("pierces") or 0.0, kept(PIERCED)
     strikes, waited = r.get("strikes") or 1, ""
     if known.get("shape") == "jumps":
         s.jumps, s.per_kill, s.per_magic, s.climbs = strikes, known["per_kill"], known["per_magic"], known["climbs"]
@@ -229,7 +235,9 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     if known:
         assumed.append(f"{name}: {known['why']} [{known['source']}]")
     if not radius and not splash and not known.get("shape"):
-        assumed.append(f"PoB gives {name} no area, so one use hits {s.targets} at most: piercing isn't in it")
+        assumed.append(f"PoB gives {name} no area, so one use hits {s.targets} at most, one for each projectile")
+        if s.chains or s.pierces:
+            assumed.append(f"each goes on through {s.pierces:g} behind it and jumps {s.chains:g} times to one within {s.chain_reach:g} m (our estimate); forks aren't in it")
     if waited:
         assumed.append(waited)
     if s.fuse:
