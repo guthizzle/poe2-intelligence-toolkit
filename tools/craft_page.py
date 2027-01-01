@@ -446,6 +446,14 @@ def one_price(r: dict) -> None:
         if p.get("dps") and not p.get("dead"):
             groups.setdefault(tuple(sorted(least(x) for x in p["lines"] if x["good"] and "to Level of" in x["text"])), []).append(p)
     first, was = r["places"][0], r["places"][0]["worth"]
+    held = {market.shape(x["text"]): x for x in first["lines"] if x["good"] and re.match(r"Adds .* (Fire|Cold|Lightning) Damage$", x["text"])}
+    for p in ends:   # an end met by another way too can have a low roll of the very line this item started with: no step here swaps it
+        for x in p["lines"]:
+            own = held.get(market.shape(x["text"]))
+            if own and p.get("dps") and size(x["text"]) < size(least(own)) * 0.9:
+                speed = sum(float(m[1]) for y in p["lines"] if (m := re.match(r"([\d.]+)% increased Attack Speed$", y["text"])))
+                p["dps"] += (size(own["text"]) - size(x["text"])) / 2 * (1 + speed / 100) * weapon(r)["rate"]
+                x.update({k: own[k] for k in ("text", "good", "floor", "bought") if k in own})
     for l in groups.values():
         points = [(d, v, p["met"] / len(rolls) + 1e-6) for p in l for rolls in [p.get("rolled") or [(p["dps"], p["sells"])]] for d, v in rolls]
         if len(points) < 6:
@@ -509,10 +517,10 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
             if not p.get("use") and p["n"] in hits:
                 fair = p["sells"] / (sum(v for _, v in hits[p["n"]]) / len(hits[p["n"]]))   # the page's own prices are brought down to the lower of two sums, or up to a weaker one's
                 p["rolled"] = [[d, round(v * fair, 2)] for d, v in hits[p["n"]]]
-        was = {p["n"]: p["rolled"][-1][1] for p in r["places"] if p.get("rolled")}
+        top = {p["n"]: p["rolled"][-1][1] for p in r["places"] if p.get("rolled")}
         one_price(r)
         listed = {int(b["what"].rsplit(" ", 1)[1]): b["says"].split(" | ") for b in r["basis"] if b["what"].startswith(craft.ORDER)}
-        brought = statistics.median([was[p["n"]] / hits[p["n"]][-1][1] for p in r["places"] if p.get("rolled")] or [1.0])   # what every price of the page was brought down by
+        brought = statistics.median([top[p["n"]] / hits[p["n"]][-1][1] for p in r["places"] if p.get("rolled")] or [1.0])   # what every price of the page was brought down by
         for p in r["places"]:
             if p["n"] in listed:
                 p["order"] = {"take": [[m[1], round(float(m[2]) * brought, 1)] for x in listed[p["n"]] if (m := re.match(r"take (.*): ([\d.]+) div$", x))], "leave": [x[len("leave "):] for x in listed[p["n"]] if x.startswith("leave ")],
