@@ -104,6 +104,11 @@ class OnABuild(unittest.TestCase):
             self.assertIn("1 pieces", ep.undecided(self.b.skill))
             self.assertEqual(ep.decide([self.b.skill, "--out", "Dream Fragments = the other ring carries the resistances"]), 0)
             self.assertEqual(ep.undecided(self.b.skill), "")
+            with mock.patch.object(self.b, "who", "another class"):                                                # a second class lists the same pieces again
+                ep.keep(self.b, MANA, r)
+            self.assertIn("2 pieces", ep.undecided(self.b.skill))
+            self.assertEqual(ep.decide([self.b.skill, "--in", "Mnemonic Ring", "--out", "Dream Fragments = the other ring carries the resistances"]), 0)
+            self.assertEqual(ep.undecided(self.b.skill), "")
         self.assertEqual(os.environ.get("POE2_DATA_DIR"), old)
 
 

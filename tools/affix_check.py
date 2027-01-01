@@ -83,6 +83,9 @@ def classify(text, pools, raw):
     if ess:
         return "essence", side_of(ess[0][3]) or "prefix", {r[3] for r in ess}
     des = [r for r in rows if r[0].startswith("desecrated")]
+    opened = [r for r in rows if re.match(r"special: \w+ tag", r[0])]   # a rune's own pool ("Can roll Chronomancy modifiers"): an ordinary modifier
+    if opened and not any(all(have[0] <= top[1] for have, top in zip(nums, r[2])) for r in des):
+        return "normal", side_of(opened[0][3]) or "prefix", {r[3] for r in opened}
     if des:
         return "desecrated", SIDE[des[0][0]], {r[3] for r in des}
     return "unknown", "", set()
