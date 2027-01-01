@@ -339,7 +339,7 @@ def lords() -> list[list]:
 
 
 def scan(hours: float, kinds: list[str]) -> list[dict]:
-    """Every weapon with +levels seen on sale in the last hours, magic or rare, and what the best way on from it makes of it: [{"gain", "middle", "loses", "price", "worth", "now", "go"}],
+    """Every weapon with +levels or a damage line seen on sale in the last hours, magic or rare, and what the best way on from it makes of it: [{"gain", "middle", "loses", "price", "worth", "now", "go"}],
     best first by the lower of average and usual result.
     A magic one gets its attack speed by essence first. Prices: only what asks allow, so a slot with few listings of its +levels isn't looked at."""
     import craft_page
@@ -347,7 +347,7 @@ def scan(hours: float, kinds: list[str]) -> list[dict]:
     bases = {b["name"]: b for b in craft_sim.bases().values() if b.get("rate")}
     for x in listings.saved(None):
         b = bases.get(x["base"])
-        if not b or x["gone"] or not x["div"] or "to Level of all" not in x["mods"] or (now - x["time"]).total_seconds() > hours * 3600 or kinds and b["pool"] not in kinds or listings.stats_of(x).get("corrupted"):
+        if not b or x["gone"] or not x["div"] or (now - x["time"]).total_seconds() > hours * 3600 or kinds and b["pool"] not in kinds or listings.stats_of(x).get("corrupted"):
             continue
         if "{P" not in x["mods"] and "{S" not in x["mods"]:
             continue
@@ -356,6 +356,8 @@ def scan(hours: float, kinds: list[str]) -> list[dict]:
         found, many = asked(b["name"], b["pool"], lv)
         if many >= MANY:
             if max(sum(y["side"] == s for y in lines) for s in ("prefix", "suffix")) > 3:
+                continue
+            if not lv and not any(y.get("flat") or re.search("increased Physical Damage|Adds .* Damage", y["text"]) for y in lines):   # without +levels it sells by its damage alone
                 continue
             rarity = "magic" if len(lines) < 3 and all(sum(y["side"] == s for y in lines) < 2 for s in ("prefix", "suffix")) else "rare"
             by.setdefault((b["name"], lv, min(int(x["ilvl"]), 82)), []).append({"lines": lines, "rarity": rarity, "price": x["div"], "seen": x["time"].strftime("%Y-%m-%dT%H:%MZ")})
