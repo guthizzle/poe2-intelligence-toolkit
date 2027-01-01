@@ -477,5 +477,14 @@ class ScoreOfAChangedBuild(unittest.TestCase):
         self.assertEqual(asked, [[[1, 1, "Spark"]]] * 2)
 
 
+class EveryHit(unittest.TestCase):
+    def test_what_a_hit_gives_counts_for_the_small_grenades_too(self):
+        rows = [part(part="Primary", hits_ps=6.0), part(part="Mini", hits_ps=6.0, count=18, main=False), part(name="Other", main=False)]
+        m = {**BASE, "mana_leech": 6.0, "mana_on_hit": 6.0, "life_leech": 50.0, "life_on_hit": 18.0}   # 1 mana and 3 life a hit, and 32 life leeched
+        got = fights.all_hits(rows, m)
+        self.assertEqual((got["mana_leech"], got["life_leech"]), (6.0 * 19, 50.0 + 18.0 * 18))
+        self.assertEqual(fights.all_hits(rows, BASE), BASE)
+
+
 if __name__ == "__main__":
     unittest.main()

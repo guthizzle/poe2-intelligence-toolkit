@@ -219,6 +219,9 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
     import charge_budget    # it reads cycles with this module
     plan, casts = plan or {}, pob.costs()
     base = juice_boss.leeched(info["base"], pob.parts([scored["damage_skill"]]), boss, scored["damage_skill"]) if info["base"]["life_leech"] or info["base"]["mana_leech"] else info["base"]
+    if base.get("life_on_hit") or base.get("mana_on_hit"):
+        import fights   # it reads fights with this module
+        base = fights.all_hits(pob.parts(), base)
     items = pob.describe()["items"] or {}
     flask = flask_of(items, "\n".join(items.values()), pob.describe().get("flasks"))
     seen = pob.view()
