@@ -405,12 +405,10 @@ def still_there(before: dict, plan: dict) -> list[str]:
     main, start, asc, asc_start = make_build.graphs(nodes, plan["class"], plan["ascendancy"])
     for i in sorted(asked & taken):
         graph, at = (main, start) if i in main else (asc, asc_start)
-        reached, todo = {at}, [at]
-        while todo:
-            todo += (fresh := (graph.get(todo.pop(), set()) & taken) - reached - {i})
-            reached |= fresh
-        lost = sorted((taken & graph.keys()) - reached - {i}, key=lambda j: not nodes[j].get("isNotable") and not nodes[j].get("isKeystone"))
-        why = f"{', '.join(nodes[j]['name'] for j in lost[:3])}{f' and {len(lost) - 3} more' if len(lost) > 3 else ''} hang on it: take those out too" if lost else "it is on the shortest way to the rest"
+        whole, left = (tree_path.connected(graph, at, t | {at}) for t in (taken, taken - {i}))     # a campaign reward joins nothing, so it hangs on nothing
+        lost = sorted(whole - left - {i}, key=lambda j: not nodes[j].get("isNotable") and not nodes[j].get("isKeystone"))
+        hangs = ", ".join(f"{nodes[j]['name']} ({j})" for j in lost[:3])
+        why = f"{hangs}{f' and {len(lost) - 3} more' if len(lost) > 3 else ''} hang{'s' * (len(lost) == 1)} on it: take {'it' if len(lost) == 1 else 'those'} out too" if lost else "it is on the shortest way to the rest"
         out.append(f"{nodes[i]['name']} ({i}) is NOT taken out: {why}")
     return out
 

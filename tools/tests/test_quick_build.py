@@ -187,6 +187,34 @@ class Parts(unittest.TestCase):
             qb.one_ring(x, set())
         self.assertEqual(x["items"], {"Ring 1": "a", "Ring 2": "b"})
 
+    def test_either_worn_ring_may_be_the_one_that_is_copied(self):
+        def rings(**more):
+            x = {"name": NAME, "items": {"Ring 1": "a", "Ring 2": "b"}, "skills": [{"gems": ["Comet"]}], **more}
+            pob = mock.MagicMock()
+            pob.return_value.__enter__.return_value.item_text.return_value = {"raw": "Kalandra's Touch"}
+            with mock.patch.object(qb, "Pob", pob):
+                return x, qb.one_ring(x, set())
+        x, other = rings()
+        self.assertEqual(x["items"], {"Ring 1": "a", "Ring 2": "Kalandra's Touch"})
+        self.assertEqual(other, {"Ring 1": "Kalandra's Touch", "Ring 2": "b"})
+        self.assertIsNone(rings(items={"Ring 1": "a"})[1], "one ring only: nothing to choose")
+        self.assertIsNone(rings(skills=[{"gems": ["Comet"]}, {"gems": ["Spark"], "from": "Ring 2"}])[1])
+
+    def test_the_copied_ring_is_tuned_alone_and_the_better_one_stays(self):
+        # the lost ring's resistances came out of the helmet and the amulet: 30.6M to 21.7M (2027-01-01)
+        plan, asked = {"loadouts": [{"name": NAME, "items": {"Ring 1": "a", "Ring 2": "copy"}}]}, []
+        w = SimpleNamespace(plan=plan, now=None, best=None, need={"life": 1, "rarity": 1}, boss="b", best_rolls=False, gear_words=[], life_words=lambda: [], aims=SimpleNamespace(words=lambda: []),
+                            score=lambda m: m["s"], measure=lambda plans: [{"s": 1 if p["loadouts"][0]["items"]["Ring 1"] == "a" else 0} for p in plans])
+
+        def tool(script, *words, minutes):
+            asked.append(words[words.index("--slots") + 1])
+            w.now = {"s": w.now["s"] * 2 + 3 * (asked[-1] == "Ring 2")}
+        w.tool = tool
+        self.assertIn("the one in Ring 2", qb.Work.ring(w, {"Ring 1": "copy", "Ring 2": "b"}))
+        self.assertEqual(asked, ["Ring 1", "Ring 2"])
+        self.assertEqual(w.best, (w.plan, {"s": 3}))
+        self.assertEqual(w.plan["loadouts"][0]["items"]["Ring 2"], "b")
+
     def test_a_strong_buff_that_lacks_only_spirit_is_said(self):
         work = SimpleNamespace(geared=False, plan={"loadouts": [{"skills": [{"gems": ["Comet"]}]}]}, now={"power": 1.0, "spirit_unreserved": 10}, fits_weapon=lambda n: True,
                                score=lambda m: m["power"], power=lambda m: m["power"], measure=lambda plans: [{"power": 1.2, "spirit_unreserved": -30} for _ in plans])

@@ -634,7 +634,7 @@ def find_supports(crew: Crew, d: Draft, skill: str, lineage: bool, own: int = 1,
     a bleed to consume, flask charges, Combo, Glory, Rage): they are where a skill's interactions are, and need someone to say how the build supplies it.
     """
     every, picks = mana_fix.support_gems(3, lineage, False), []
-    sure = {n for n in obtainable.allowed("supports", conditional=False) if not obtainable.fed_by(n)}
+    sure = obtainable.sure_supports()
     if own == 1 and (known := takes(skill)):
         every = {n: f for n, f in every.items() if n in known}   # PoB would count one that adds a skill of its own, such as Caltrops, on any weapon
     taken = {every.get(n, n) for n in stay}

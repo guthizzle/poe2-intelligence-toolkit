@@ -18,6 +18,13 @@ def boss(preset="giga-juice", case="expected", **change):
 
 
 class Boss(unittest.TestCase):
+    def test_mana_that_comes_by_itself_counts_as_mana_to_spend(self):
+        # the supports step gave up Payload though flask and Remnants paid for it: 23.7M to 21.5M (2027-01-01)
+        seen = {"flask": None, "work": 1e6, "sure": 0.8}
+        m = {"dps": 1e4, "mana_unreserved": 0, "mana": 1000, "mana_flask": 1.5}
+        self.assertEqual(mf.spare(m, seen), 0)
+        self.assertAlmostEqual(mf.spare(m, {**seen, "itself": 100, "found": 0.2}), 0.8 * (150 + 200))
+
     def test_the_older_presets_kept_their_numbers(self):
         self.assertEqual([boss("full-juice-city", c)["effective_hp"] for c in ("expected", "worst")], [56155563, 71674690])
         self.assertEqual([boss("full-juice-6mod", c)["effective_hp"] for c in ("expected", "worst")], [25052362, 40300193])

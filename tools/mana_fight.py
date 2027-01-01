@@ -264,22 +264,29 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
 
 
 def outlook(pob: Pob, info: dict, share: float = 1.0, preset: str = "full-juice-city") -> dict:
-    """What `spare` needs to know of the loadout PoB is on: {"flask", "work": the damage in PoB's numbers that kills this boss, "sure"}."""
+    """What `spare` needs to know of the loadout PoB is on: {"flask", "work": the damage in PoB's numbers that kills this boss, "sure",
+    "itself": mana a second from flasks that run by themselves, "found": what Remnants and scraps bring a second, as a share of the pool}."""
+    import charge_budget    # it reads cycles with this module
     items = pob.describe()["items"] or {}
     flask = flask_of(items, "\n".join(items.values()), pob.describe().get("flasks"))
     t = juice_boss.live_ttk(pob, info, juice_boss.build_boss(juice_boss.PRESETS[preset], "expected"))
-    return {"flask": flask, "work": t["ttk_exact_s"] * info["base"]["dps"] if t else 0.0, "sure": share * fight_rows.setting("counted_on")}
+    texts, pool = "\n".join(items.values()), info["base"]["mana"]
+    alone = runs_itself(items, texts, any(n["name"] == "Mind Over Matter" for n in pob.view()["nodes"]))["mana"]
+    found = remnants_of(pob, info, charge_budget.lines_of(pob)[0])["mana"] / pool if pool else 0.0
+    return {"itself": alone, "found": found, "flask": flask, "work": t["ttk_exact_s"] * info["base"]["dps"] if t else 0.0, "sure": share * fight_rows.setting("counted_on")}
 
 
 def spare(m: dict, seen: dict | None) -> float:
-    """Mana a second a build may spend beyond what comes back and still last its boss fight, from its pool and flask.
+    """Mana a second a build may spend beyond what comes back and still last its boss fight, from its pool and flask
+    and from what comes by itself: constant flasks, Remnants, scraps.
 
     A quick estimate for searches that measure thousands of versions, on the careful side; fight() has the last word."""
     if not seen or not seen["work"] or m["dps"] <= 0:
         return 0.0
     seconds, f = min(fight_rows.setting("longest"), max(fight_rows.setting("short_fight"), seen["work"] / m["dps"])), seen["flask"]
     drunk = f["mana"] * min(f["charges"] // f["per_use"], max(0.0, seconds - f["seconds"]) / f["seconds"]) if f else 0.0
-    return seen["sure"] * (max(0.0, m["mana_unreserved"]) + drunk) / seconds
+    steady = seen.get("itself", 0.0) * (m.get("mana_flask") or 1) + seen.get("found", 0.0) * m.get("mana", 0.0)
+    return seen["sure"] * ((max(0.0, m["mana_unreserved"]) + drunk) / seconds + steady)
 
 
 def said(r: dict) -> str:

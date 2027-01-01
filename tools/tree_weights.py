@@ -901,7 +901,11 @@ def cmd_supports(path: Path, a: argparse.Namespace) -> None:
         print(f"DPS below is your goal {want.formula.text}" + (", less where a line you hold falls short" if want.holds else ""))
     for skill in got["skills"]:
         print(f"{skill['skill']}: {skill['tried']} swaps tried")
-        for x in skill["swaps"][:a.top]:
+        sure = [x for x in skill["swaps"] if x["new"] in obtainable.sure_supports()]
+        waits = [x for x in skill["swaps"] if x not in sure and x["score"] > 0][:5]
+        for x in [*sure[:a.top], *waits]:
+            if waits and x is waits[0]:
+                print("  Only while something holds that PoB takes for granted and multiplies with every hit (read the gem: armour broken, a Bleeding to eat, a trigger that can go off once). Say how the build supplies it:")
             print(f"  {x['score']:+6.1f}  {x['old']} -> {x['new']}: DPS {x['dps_pct']:+.1f}%, effective life {x['ehp_pct']:+.1f}%, mana cost {x['mana_ps']:+.0f} a second"
                   + (f". Takes {takes}, which PoB counts as always there" if (takes := obtainable.fed_by(x["new"])) else ""))
     print("PoB sees damage on one enemy. Judge each by the job the old support does (clear, reach, triggers, life), and run tools/build_check.py on the result.")
