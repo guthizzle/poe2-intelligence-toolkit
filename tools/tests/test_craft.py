@@ -3,6 +3,8 @@
 
   python tools/tests/test_craft.py
 """
+import contextlib
+import io
 import json
 import math
 from collections import Counter
@@ -974,6 +976,20 @@ class Joined(unittest.TestCase):
         r["places"][0]["lines"] = [*fillers[:2], level]
         self.assertEqual(craft_page.quick(r), "", "with a prefix missing the essence can take the +levels")
 
+
+    def test_the_widest_openings_are_searched_long_and_without_an_aim(self):
+        """With an aim a miss counts as the cheapest thing with its lines: the sweep said no to a staff that pays."""
+        import argparse
+        import types
+        import craft_targets
+        ran = []
+        run = lambda cmd, **k: ran.append(cmd[3:]) or types.SimpleNamespace(returncode=1, stderr="x")  # noqa: E731
+        a = argparse.Namespace(bank=100.0, quick=300, deep=5, openings=2, keep=0, fresh=0, openings_only=True, workers=1)
+        with mock.patch.multiple(craft, saved_counts=lambda: ({}, []), priced_bases=lambda: ["A", "B"]), mock.patch.object(craft.subprocess, "run", run), \
+             mock.patch.object(craft_targets, "best", lambda *x: [{"base": "B"}, {"base": "B"}, {"base": "A"}]), contextlib.redirect_stdout(io.StringIO()):
+            craft.cmd_sweep(a)
+        self.assertEqual([c[0] for c in ran], ["B", "A"])
+        self.assertTrue(all("--deep" in c and "--want" not in c for c in ran), ran)
 
     def test_weapons_without_levels_are_looked_at_by_their_damage(self):
         """They were left out, so a weapon that sells by its damage alone could never be found."""
