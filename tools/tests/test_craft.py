@@ -542,7 +542,9 @@ class Buyers(unittest.TestCase):
         rows = [{"base": "Oak Stick", "pool": "sticks", "corrupted": False, "features": {"dps": 100.0 + n, "# to level of all melee skills": 3.0}, "words": {"# to level of all melee skills": "+3 to Level of all Melee Skills"}} for n in range(20)]
         with mock.patch.object(craft_starts.item_value, "line_worth", lambda: types.SimpleNamespace(surely=lambda pool, line: 1.0)):
             got = craft_starts.search("weapon.stick", rows)
-        self.assertEqual((got["filters"][0], got["any"], got["any_min"], len(got["room"])), ("dps=110:", ["+3 to Level of all Melee Skills :: 3:"], 1, 2))
+        self.assertEqual((got["filters"][0], got["any"], got["any_min"], got["mods"]), ("dps=110:", ["+3 to Level of all Melee Skills :: 3:"], 1, ["# Empty Modifiers :: 1:"]))
+        import listings
+        self.assertLessEqual(set(got), listings.SPEC, "a field no search reads is left out without a word")
         magic = [r | {"mods": "Adds 10 to 20 Fire Damage {P1} | F:50% increased Physical Damage {P1} | +3 to Level of all Melee Skills {S1}"} for r in rows]
         with mock.patch.object(craft_starts.item_value, "line_worth", lambda: types.SimpleNamespace(surely=lambda pool, line: 1.0)):
             got = craft_starts.search("weapon.stick", magic, magic=True)
