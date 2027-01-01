@@ -106,6 +106,20 @@ class Engine(unittest.TestCase):
         for p in e("plan", start=start, plan=easy, least=0, most=999):
             self.assertTrue(not p["to"] or abs(sum(q for _, q in p["to"]) - 1) < 1e-6)
 
+    def test_playing_a_plan_leaves_the_chances_exact(self):
+        """A few plays were counted as chances: one lucky hit made 4.8% of a line that comes 0.5% of the time (2027-01-01)."""
+        e = self.opened(classes={"Phys1/roll": "P02", "Speed1/roll": "S0", "Acc1/roll": "P1"}, cost={**COST, "Exalted Orb": 0.02})
+        start = {"rarity": "magic", "lines": [{"text": "22% increased Attack Speed", "side": "suffix"}], "cost": 0.05}
+        seen = e("explore", starts=[start], most=300, seconds=5)
+        plan = e("solve", sell={s["key"]: ("P02" in s["key"]) * 20 + 0.02 for s in seen["items"]}, starts=seen["from"], dear=0)["plan"]
+        first = lambda: dict(e("plan", start=start, plan=plan, least=0, most=999)[0]["to"])  # noqa: E731
+        was = first()
+        e("play", start=start, tries=5, plan=plan, learn=True)
+        now = first()
+        self.assertEqual(was.keys(), now.keys())
+        for k, chance in was.items():
+            self.assertAlmostEqual(chance, now[k], places=6)
+
     def test_what_the_game_refuses_is_never_tried(self):
         found = self.plan(50.0)[1]
         first = self.e("choices", start=found, most=9)
