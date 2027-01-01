@@ -183,6 +183,7 @@
    "upgrade_price": {"title": "Upgrades and prices", "name": "change", "sub": "build", "value": "dps_pct", "newest": "date", "show": ["change", "slot", "dps_pct", "price_name", "build", "date"]}}},
   {"name": "How the toolkit works", "fold": true, "tables": {
    "trade_search": {"title": "Trade searches read", "about": "How many were for sale each time a search was read.", "name": "id", "value": "listed", "newest": "seen_at", "show": ["id", "seen_at", "listed", "read"]},
+   "line_search": {"title": "Searches for one line alone", "about": "What a search asked for when it asked for one line and nothing else: what such an item costs for that line.", "name": "id", "value": "least", "show": ["id", "item", "words", "least", "locked"]},
    "gear_target": {"title": "Gear counted on top players", "about": "The items whose wearers are counted, and the creators whose gear is read.", "name": "name", "sub": "what", "newest": "at", "show": ["what", "name", "item", "base", "note"]},
    "own_character": {"title": "Your characters", "name": "name", "sub": "ascendancy", "value": "level", "newest": "read_at", "show": ["name", "ascendancy", "level", "league", "read_at", "account"]},
    "job": {"title": "Jobs", "name": "title", "sub": "kind", "value": "started_at", "newest": "started_at", "show": ["title", "kind", "started_at", "finished_at", "subject"]},
