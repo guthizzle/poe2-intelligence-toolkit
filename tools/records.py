@@ -482,6 +482,8 @@ KINDS: dict[str, Kind] = {
                                                                                        "game_version", state="condition_id"), ("id",),
                           parts=lambda row, save: {"package_try_part": [{"n": n, **{k: p[k] for k in ("does", "kind", "name", "place")}, "node_id": p["node"]} for n, p in enumerate(row["parts"], 1)]}),
     "package-looks": Kind("package_look", ("build-records/package-looks/*.jsonl",), same("id", "at", "build", "loadout", "looked", "best", "gain", "share", "unproven", "game_version", state="condition_id", skill="main_skill"), ("id",)),
+    "engine-pieces": Kind("engine_piece", ("build-records/engine-pieces/*.jsonl",), same("id", "at", "job_id", "ascendancy", "engine", "source", "piece", "standing", "damage", "life", "said", "verdict", "why", "game_version",
+                                                                                        skill="main_skill"), ("id", "at")),
     "owner-bars": Kind("owner_bar", ("build-records/bars/*.jsonl",), same("id", "at", "what", "gear", "least", "goal", "unit", "said", "build"), ("id",)),
     "owner-rules": Kind("owner_rule", ("owner-records/rules/*.jsonl",), same("id", "at", "place", "rule", "said", "said_at", "source", "build", "phase", "how", "instead_of", "why_dropped",
                                                                              dropped="dropped_at"), ("id", "at"), lambda row, save: {}, _lines("owner_rule_line", jobs="job", checks="check")),

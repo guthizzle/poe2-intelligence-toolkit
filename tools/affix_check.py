@@ -356,7 +356,7 @@ def base_facts():
 def base_name(lines):
     """The base of an item, also inside a magic item's full name; None when this copy doesn't know it."""
     known = next((x for x in [*lines[2:3], ob.unique_bases().get(lines[1].lower(), ""), lines[1]] if x in base_facts()), None)
-    inside = [] if known else [b for b in ob.bases() if re.search(rf"\b{re.escape(b)}\b", lines[1])]
+    inside = [] if known else [b for b in ob.bases() if b in lines[1] and re.search(rf"\b{re.escape(b)}\b", lines[1])]
     return known or max(inside, key=len, default=None)
 
 
@@ -487,6 +487,11 @@ def affixes(body, pools, raw):
 
 def check_item(raw):
     """[(level, reason)] for one PoB item text."""
+    return list(_check_item(raw))
+
+
+@lru_cache(4096)      # a search looks at the same gear again with every change it tries
+def _check_item(raw):
     lines = [x.strip() for x in raw.strip().splitlines() if x.strip()]
     if not lines or not lines[0].startswith("Rarity:"):
         return []
@@ -512,7 +517,7 @@ def modifiers(lines, raw):
     from_game = any(x.startswith("Unique ID:") for x in lines)
     base = lines[2] if rarity == "RARE" and len(lines) > 2 else lines[1]
     if base not in ob.bases():
-        inside = [b for b in ob.bases() if re.search(rf"\b{re.escape(b)}\b", base)]
+        inside = [b for b in ob.bases() if b in lines[1] and re.search(rf"\b{re.escape(b)}\b", base)]
         if not inside:
             return []
         base = max(inside, key=len)
