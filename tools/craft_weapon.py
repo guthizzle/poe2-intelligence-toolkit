@@ -119,6 +119,31 @@ def share(pool: str) -> tuple[list[list[float]], int, str]:
     return [[CHEAP[0], low], [CHEAP[1], high], [max(most, CHEAP[1] + 1), high], [2 * max(most, CHEAP[1] + 1), min(high, UNKNOWN)]], len(pairs), f"{len(pairs)} of your own sales brought {sum(a for a, *_ in pairs) / sum(b for _, b, _ in pairs):.0%} of what the cheapest ones about as strong asked then. {how[0].upper() + how[1:]}, and less above {most:.0f} div, the dearest of those asks, down to {min(high, UNKNOWN):.0%}"
 
 
+def part(shares: list[list[float]], ask: float) -> float:
+    """The share of an ask that is counted, as weapon.js has it."""
+    i = next((i for i, x in enumerate(shares) if x[0] >= ask), None)
+    if not i:
+        return shares[-1 if i is None else 0][1]
+    (a, u), (b, v) = shares[i - 1], shares[i]
+    return u + (v - u) * (ask - a) / (b - a)
+
+
+@lru_cache(None)
+def counted(base: str, pool: str, lines: str) -> tuple[list[list[float]], str]:
+    """share(), and lower where the owner's own sales of these very weapons, with the same +levels, brought less than it makes of today's asks: 12 hammers sold for 103 div where it said 146 (2027-01-01).
+    Never higher: asks may have fallen since."""
+    shares, _, how = share(pool)
+    kinds, now = {b["name"]: b["class"] for b in craft_sim.bases().values()}, datetime.now(timezone.utc)
+    need, like = {market.shape(t).lstrip("+"): float(re.search(r"\d+", t)[0]) for t in lines.split(",") if t}, asked(base, pool, lines)[0]
+    mine = [x for x in market.own_sales(pool) if x["features"].get("dps") and kinds.get(x["base"]) == kinds[base] and (now - x["time"]).total_seconds() < 2 * DAYS * 86400 and all(x["features"].get(k) == v for k, v in need.items())]
+    if len(mine) < FEW or not like:
+        return shares, how
+    said = sum((a := line(like, x["features"]["dps"])) * part(shares, a) for x in mine)
+    less = min(1.0, (sum(x["div"] for x in mine) + CHEAP[1]) / (said + CHEAP[1]))
+    how += f". {len(mine)} you sold with the same +levels brought {sum(x['div'] for x in mine):.0f} div where that makes {said:.0f} today" + (f", so all of it is lowered to {less:.0%}" if less < 0.98 else ", so nothing is taken off")
+    return ([[a, u * less] for a, u in shares] if less < 0.98 else shares), how
+
+
 def can(r: dict) -> bool:
     """Whether a craft is one of these: a weapon that sells by its damage, from a start with one damage line at least. Rare steps of another kind (an annulment at one place in sixty) don't matter: every step is chosen anew."""
     known = {n for n, _, _ in STEPS} | {"Reveal"}
@@ -139,7 +164,7 @@ def work_out(made: dict, r: dict, tries: int = 4000, **more) -> dict:
     curve: list[list[float]] = []
     for d, v in sorted(x for l in ends for x in l):
         curve.append([round(d), round(max(v, curve[-1][1] if curve else 0), 2)])
-    calc = {"steps": steps(), "curve": curve, "asks": asks(r), "under": share(r["pool"])[0],
+    calc = {"steps": steps(), "curve": curve, "asks": asks(r), "under": counted(r["base"], r["pool"], levels(first["lines"]))[0],
             "levels": levels(first["lines"]), "start": [[want.get(market.shape(x["text"]), x["text"]).replace("\n", " / "), int(x["side"] == "suffix"), int(bool(x["locked"]))] for x in first["lines"]], "first": begin}
     done = subprocess.run(["node", str(RUN)], input=json.dumps({"craft": made, "sim": str(craft_sim.exported(craft_sim.bases()[r["base"].lower()]["pool"])), "calc": calc, "tries": tries, **more}), capture_output=True, text=True, encoding="utf-8")
     if done.returncode:
@@ -152,7 +177,7 @@ def onto(made: dict, r: dict) -> dict:
     out, cost = work_out(made, r), craft_sim.material_prices()["div"]
     s, first = out["sums"], made["places"][0]
     many = asked(r["base"], r["pool"], levels(r["places"][0]["lines"]))[1]
-    mine = [["sale price", "market", f"what the cheapest ones about as strong with the same +levels ask, from {many} of them seen on sale in the last {DAYS} days. {share(r['pool'])[2]}"],
+    mine = [["sale price", "market", f"what the cheapest ones about as strong with the same +levels ask, from {many} of them seen on sale in the last {DAYS} days. {counted(r['base'], r['pool'], levels(r['places'][0]['lines']))[1]}"],
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
     keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
     day = s["sure"] * min(made["sells"], 10)
@@ -209,7 +234,7 @@ def scan(hours: float, kinds: list[str]) -> list[dict]:
     tasks = []
     for (base, lv, ilvl), items in by.items():
         b = bases[base]
-        tasks.append({"base": base, "level": ilvl, "levels": lv, "weapon": craft_page.weapon({"base": base, "places": [{"dps": 1}]}), "asks": asked(base, b["pool"], lv)[0], "under": share(b["pool"])[0], "items": items, "sim": str(craft_sim.exported(b["pool"]))})
+        tasks.append({"base": base, "level": ilvl, "levels": lv, "weapon": craft_page.weapon({"base": base, "places": [{"dps": 1}]}), "asks": asked(base, b["pool"], lv)[0], "under": counted(base, b["pool"], lv)[0], "items": items, "sim": str(craft_sim.exported(b["pool"]))})
     haste = craft_sim.material_prices()["div"]["Greater Essence of Haste"]
     run = lambda part: json.loads(subprocess.run(["node", str(RUN)], input=json.dumps({"scan": part, "steps": steps(), "haste": haste}), capture_output=True, text=True, encoding="utf-8", check=True).stdout)  # noqa: E731
     with ThreadPoolExecutor(WIDE) as pool:
@@ -236,7 +261,7 @@ def told(r: dict) -> str:
         part = [e for e in c["ends"] if low <= e[1] < high]
         if part:
             out.append(f"    {len(part) / len(c['ends']):6.1%}  sells for {n(sum(v for _, v in part) / len(part))} div on average, about {sum(d for d, _ in part) / len(part):.0f} damage per second")
-    out += ["", f"How a finished one is priced: by its damage per second at 20% quality with an iron rune in every socket, with {c['calc']['levels']}. It goes by what the cheapest ones about as strong ask: {share(r['pool'])[2]}. Those cheapest ones now (damage per second, div, base):",
+    out += ["", f"How a finished one is priced: by its damage per second at 20% quality with an iron rune in every socket, with {c['calc']['levels']}. It goes by what the cheapest ones about as strong ask: {counted(r['base'], r['pool'], levels(r['places'][0]['lines']))[1]}. Those cheapest ones now (damage per second, div, base):",
             "    " + "; ".join(f"{d} {v:g} {b}" for d, v, b in shown), "", "The steps, on an example. The page works out every step again from the lines the player's own item has, so each item gets its own.", got["plan"], "", "Where the numbers come from:"]
     out += [f"    {a} ({b}): {w}" for a, b, w in c["rests"]]
     return "\n".join(out)
