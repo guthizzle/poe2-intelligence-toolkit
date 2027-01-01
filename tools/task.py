@@ -33,7 +33,7 @@ its proof is build_numbers.py compare: judging someone else's build. Each file i
 An answer the owner acts on before the build is finished (a class, a respec, a purchase, a loadout to level with) has a finish of its own, and the job stays open:
   python tools/task.py finish build "<a.xml>" ["<b.xml>" ...] --interim "<what they would do>"
 When your own scripts tried many changes in PoB, record why with own-method first.
-A craft's odds and profits must be in the output of craft.py (find, best, show, next) or money_route.py show. Where they aren't, the receipt says NUMBERS
+A craft's odds and profits must be in the output of craft.py (find, best, show, next, batch) or money_route.py show. Where they aren't, the receipt says NUMBERS
 UNCHECKED: say so beside the result.
 A script written during the job is said too: it became a tool, is filed as a gap, or was for one use: --script <name>="once: <why>".
 Web visits for game data are logged first: python tools/gaps.py log. Where nothing watched the job's calls (tools/job_watch.py), say --web none if there
@@ -92,7 +92,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # A new capability is a new row, or a new script in one.
 PROOF: dict[str, dict[str, tuple[str, ...]]] = {
     "build": {},          # measured from the build file instead
-    "craft": {"craft.py": ("find", "best", "show", "next"), "craft_rules.py": (), "mods.py": (), "money_route.py": ("show",)},
+    "craft": {"craft.py": ("find", "best", "show", "next", "batch"), "craft_rules.py": (), "mods.py": (), "money_route.py": ("show",)},
     "price": {"prices.py": ("show", "history", "diff", "age", "moves"), "listings.py": ("find", "value", "trends"), "sold.py": ("show",), "item_value.py": (),
               "exchange_feed.py": ("now",), "flips.py": (), "ask.py": ("get_market_history", "get_item_value"), "my_listings.py": ("show", "now", "item"),
               "trade_link.py": (), "trade_service.py": ("result",), "set_price.py": ()},

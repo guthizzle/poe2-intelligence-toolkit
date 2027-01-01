@@ -61,5 +61,5 @@ The rules are rows in `schema/craft.sql`: change one with its library page, then
 - Say what each number rests on, as `show` prints it. Without own sales a craft is "unproven": say what is unproven, make one or two first,
   and never put it lower or leave it out for that (decision 0069).
 - Give the average, the middle try, how often it loses, what it spends and what 1 in 10 spends. Never the average alone.
-- Crafts for the same buyers share them: one craft per kind of item (`craft.py best --kinds`), with how many characters wear it (owner). A batch goes step by step together: `craft.py batch <id>:3 ...`
+- Crafts for the same buyers share them: one craft per kind of item (`craft.py best --kinds`), with how many characters wear it (owner). Made several at once, the usual batch counts: `craft.py batch <id>`
 - The finished item must pass `tools/affix_check.py`: `by-hand` runs it and refuses what fails.

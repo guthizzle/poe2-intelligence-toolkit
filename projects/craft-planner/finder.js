@@ -114,6 +114,9 @@ function solve({ sell, starts, prize, dear, least, time, anew }) { sells_ = sell
 const OTHERS = 4, OFTEN = 0.01; // starts looked at in turn; how often a place is met for it to matter
 /* An item is what the aim wants: every line of `must` (codes A0, A1...) and `least` of the `of` after them. */
 const met = (item, { must, of, least }) => { if (item.mods.some(m => m.hidden || S.pending(m)) || reached(item).includes("0")) return false; const have = new Set(item.mods.map(m => +(/^A(\d+)/.exec(classOf(m)) || [])[1])); let n = 0; for (let i = 0; i < must + of; i++) if (have.has(i)) n += i >= must; else if (i < must) return false; return n >= least; };
+/* What a place nobody opened may be worth on the way to the aim: what a finished item brings, less for each line still missing. Without it two scarce lines in a row were never found: what has the
+   first one counted as what it sells for, so no plan went there, nobody looked, and the second one's price was never seen (2027-01-01). */
+const MISSING = 0.4, toward = (x, prize) => { if (!prize || x.moves) return 0; if (x.short == null) { const have = new Set(x.item.mods.map(m => +(/^A(\d+)/.exec(classOf(m)) || [])[1])); let must = 0, of = 0; for (let i = 0; i < prize.must + prize.of; i++) if (have.has(i)) i < prize.must ? must++ : of++; x.short = must + of ? prize.must - must + Math.max(0, prize.least - of) : Infinity; } return x.short < Infinity ? prize.brings * MISSING ** x.short : 0; };
 const BOLD = 0.3; // of the way to the dearest place: how much better than those like it a place nobody opened may be
 /* The locked variants of a start where only one place is left on the side a missing line of the aim comes on: every miss there can go round again. The cheap uses
    lead to so many other places that such a loop is never closed by looking at the cheapest first, so each use there that mostly does one thing is looked at at once. */
@@ -133,19 +136,24 @@ const core = item => item.rarity[0] + used(item).join() + "|" + SIDES.map(s => S
 function dig({ sell, prize, starts, only, costs, dear, seconds = 30, most = 100, wide = 3, batch = 40 }) { lowered(prize); turn += 1; const end = clock() + seconds * 1000, best = new Map(), hope = k => { const x = places.get(k); return x.moves ? sell[k] || 0 : Math.max(sell[k] || 0, bold(best.get(x.core ||= core(x.item)) || 0)); }; let opened = 0, top_ = 0; const bold = x => x && x + BOLD * Math.max(0, top_ - x);
   for (const [k, x] of places) if (x.moves) { const c = x.core ||= core(x.item), w = worth.get(k) || 0; if (w > (best.get(c) || 0)) best.set(c, w); if (w > top_) top_ = w; }
   /* First the places where the plan as it stands ends only because nobody opened them (a miss that could go round again), until there are none, then those a hopeful plan walks through. */
-  const new_ = k => sell[k] == null ? won(k, prize) : 0, known = k => sell[k] || new_(k), say = [{ says: known, last: worth }, { says: k => Math.max(hope(k), new_(k)), last: worth }]; let idle = 0, now = 0; if (only && prize) opened = Math.min(loops(only, prize), most / 2);
+  const new_ = k => sell[k] == null ? won(k, prize) : 0, known = k => sell[k] || new_(k), say = [{ says: known, last: worth }, { says: k => Math.max(hope(k), new_(k), toward(places.get(k), prize)), last: worth }]; let idle = 0, now = 0; if (only && prize) opened = Math.min(loops(only, prize), most / 2);
   for (let n = 0; clock() < end && opened < most && idle < 2; n++) { const w = say[now], s = settle(w.says, w.last, dear), flow = new Map(), top = starts.map((k, i) => [Math.max(s.worth.get(k), ...(seeded.get(k) || []).map(x => s.worth.get(x) / 2)) - costs[i], k]).sort((a, b) => b[0] - a[0]).slice(0, wide).map(x => x[1]); w.last = s.worth;
     if (only) top.splice(0, top.length, only); else for (let i = 0; i < OTHERS; i++) { const k = starts[(OTHERS * turn + i) % starts.length]; if (!top.includes(k)) top.push(k); }   // and some others in turn, so that no start is left out for looking poor at first
     /* the locked variants of the best starts too: a loop found from there is what the starts then lead to */
     for (const k of [...top]) top.push(...seeded.get(k) || []);
-    for (const k0 of top) walk(k0, s.worth, s.choice, 200, (k, p) => { const x = places.get(k); if (!x.moves) flow.set(k, (flow.get(k) || 0) + p);
+    for (const k0 of top) walk(k0, s.worth, s.choice, (k, p) => { const x = places.get(k); if (!x.moves) flow.set(k, (flow.get(k) || 0) + p);
       /* A choice at a reveal whose good lines no opened place has: it counted as what it sells for and was never taken, so nobody looked. A 40% increased Physical Damage was passed over that way for a line worth nothing. */
       const m = x.moves?.[s.choice.get(k) ?? -1]; if (m?.sets) { const odds = new Map(); m.sets.forEach((l, i) => new Set(l).forEach(y => odds.set(y, (odds.get(y) || 0) + m.how[i]))); for (const [y, q] of odds) { const o = places.get(y); if (!o.moves && !best.has(o.core ||= core(o.item))) flow.set(y, (flow.get(y) || 0) + p * q / 2); } } });
     const next = [...flow].filter(x => x[1] >= OFTEN).sort((a, b) => b[1] - a[1]).slice(0, batch); if (next.length) idle = 0; else { idle++; now = 1 - now; continue; } if (now) now = 0;
     for (const [k] of next) { if (clock() > end || opened >= most) break; unveil(places.get(k)); opened++; } }
   return { opened, places: places.size, items: fresh() }; }
-/* Follows a plan from a place and tells `each` how often every place is met, until nothing much moves. */
-function walk(k0, worth, choice, steps, each) { let now = new Map([[k0, 1]]); for (let i = 0; i < steps && now.size; i++) { const next = new Map(); for (const [k, p] of now) { each(k, p); const c = choice.get(k) ?? -1; if (c < 0) continue; for (const [x, q] of leads(k, c, worth)) if (p * q > 1e-5) next.set(x, (next.get(x) || 0) + p * q); } now = next; } }
+/* Follows a plan from a place and tells `each` how often every place is met in a whole craft. What waits at a place goes on once it is SEEN: a loop of a hit in five hundred goes round
+   thousands of times, and its hits split into many places. Stopped after 200 uses, and with every small share dropped, whatever comes after such a line was never looked at (2027-01-01). */
+const SEEN = 1e-5, TURNS = 3e7;   // the smallest share of a craft that is followed; the sums one walk may take, about a quarter of a second
+function walk(k0, worth, choice, each) { const ids = new Map([[k0, 0]]), keys = [k0], wait = [1], met = [0], on = []; let left = TURNS;
+  const to = i => on[i] ||= (c => c < 0 ? [[], []] : (l => [l.map(([k]) => { let n = ids.get(k); if (n == null) { ids.set(k, n = keys.length); keys.push(k); wait.push(0); met.push(0); } return n; }), l.map(x => x[1])])(leads(keys[i], c, worth)))(choice.get(keys[i]) ?? -1);
+  for (let busy = true; busy && left > 0;) { busy = false; for (let i = 0; i < keys.length; i++) { const p = wait[i]; if (p < SEEN) continue; wait[i] = 0; met[i] += p; const [l, q] = to(i); if (!l.length) continue; busy = true; left -= l.length; for (let n = 0; n < l.length; n++) wait[l[n]] += p * q[n]; } }
+  for (let i = 0; i < keys.length; i++) if (met[i] + wait[i] > SEEN) each(keys[i], met[i] + wait[i]); }
 const plans = [], take = n => { if (n != null) ({ worth, choice } = plans[n]); };   // every solved plan is kept: the one that played best is used, not the last
 
 /* Plays the plan on real items with fresh dice: every line rolls its own numbers, and every place is looked up again from the item itself. */
@@ -174,17 +182,17 @@ const FAIR = 3;
 function exactly(x, m, met_) { const items = [...(met_ ? [met_] : []), x.item, ...x.more].slice(0, FAIR), to = new Map(); let n = 0;
   for (const item of items) { const marks = m.act.marks && onItem(x.item, item, m.act), act = marks ? { ...m.act, marks } : m.act; if (marks?.includes(-1)) continue; const l = S.ends(P, item, act, dice(97), Infinity); if (!l.length) continue; n++; for (const e of l) { const y = keyOf(e.item); visit(y, e.item, 0, []); to.set(y, (to.get(y) || 0) + e.p); } }
   if (n) { m.to = [...to].map(([y, p]) => [y, p / n]); m.n = 0; m.seen = null; } }
-function exact(k0) { for (let again = 0; again < 2; again++) { const on = new Set(); walk(k0, worth, choice, 300, k => on.add(k)); for (const k of on) { const x = places.get(k), m = x?.moves?.[choice.get(k) ?? -1]; if (!m?.sets || m.exact) continue;
+function exact(k0) { for (let again = 0; again < 2; again++) { const on = new Set(); walk(k0, worth, choice, k => on.add(k)); for (const k of on) { const x = places.get(k), m = x?.moves?.[choice.get(k) ?? -1]; if (!m?.sets || m.exact) continue;
       const { sets, some } = reveals(x.item, MANY), to = some.map(l => { const next = S.choose(x.item, l[0]), y = keyOf(next); visit(y, next, 0, []); return y; }); Object.assign(m, joined(sets, to)); m.exact = true; } }
-  for (let again = 0; again < 2; again++) { const on = new Map(); walk(k0, worth, choice, 300, (k, p) => on.set(k, (on.get(k) || 0) + p)); for (const [k, p] of on) { const x = places.get(k), m = x?.moves?.[choice.get(k) ?? -1]; if (!m || m.sets || m.exact || p < 0.001) continue; m.exact = true; exactly(x, m, noted.get(k)); } }
-  const v = new Map(worth), rows = [], on = new Set(); walk(k0, worth, choice, 300, k => on.add(k)); for (const k of on) { const c = choice.get(k) ?? -1; if (c >= 0) rows.push([k, places.get(k).moves[c].cost, leads(k, c)]); }
+  for (let again = 0; again < 2; again++) { const on = new Map(); walk(k0, worth, choice, (k, p) => on.set(k, (on.get(k) || 0) + p)); for (const [k, p] of on) { const x = places.get(k), m = x?.moves?.[choice.get(k) ?? -1]; if (!m || m.sets || m.exact || p < 0.001) continue; m.exact = true; exactly(x, m, noted.get(k)); } }
+  const v = new Map(worth), rows = [], on = new Set(); walk(k0, worth, choice, k => on.add(k)); for (const k of on) { const c = choice.get(k) ?? -1; if (c >= 0) rows.push([k, places.get(k).moves[c].cost, leads(k, c)]); }
   for (let n = 0; n < 50000; n++) { let far = 0; for (const [k, pay, to] of rows) { const now = to.reduce((t, [y, p]) => t + p * (v.get(y) || 0), 0) - pay; far = Math.max(far, Math.abs(now - (v.get(k) || 0))); v.set(k, now); } if (far < 1e-6) break; }
   return v; }
 
 /* What anybody sees of a place: its key without the mark of which good line has the lowest level. Two items that look the same get the same step, or nobody could follow the plan; only where
    the Omen of Whittling is used, which takes that line, do they stay apart. */
 const WHITTLE = "Omen of Whittling", stepOf = (k, c) => { if (c < 0) return "sell"; const { item, moves } = places.get(k), a = moves[c].act; return [a.use, ...a.omens, ...(a.marks || []).map(i => item.mods[i].side + classOf(item.mods[i]) + (item.mods[i].locked ? "!" : ""))].join("|"); };
-function alike(k0) { const met = new Map(), by = new Map(), whittled = new Set(); walk(k0, worth, choice, 300, (k, p) => met.set(k, (met.get(k) || 0) + p));
+function alike(k0) { const met = new Map(), by = new Map(), whittled = new Set(); walk(k0, worth, choice, (k, p) => met.set(k, (met.get(k) || 0) + p));
   for (const k of met.keys()) { const l = looks(k), c = choice.get(k) ?? -1; if (c >= 0 && places.get(k).moves[c].act.omens.includes(WHITTLE)) whittled.add(l); by.set(l, [...(by.get(l) || []), k]); } counted = met; return { met, groups: [...by].filter(([l]) => !whittled.has(l)).map(x => x[1].sort((a, b) => met.get(b) - met.get(a))) }; }
 /* A plan with one step for all items that look the same: the one that brings them most together. It is a plan of its own, to be played like the others. */
 function plain({ start, plan: n_ }) { take(n_); const k0 = keyOf(build(start)), ends = k => worth.get(k) || 0; choice = new Map(choice);
@@ -223,7 +231,7 @@ function ways(k0, v) { const best = new Map(), at = k => v.get(k) ?? worth.get(k
   return [...best.values()].sort((a, b) => b.gives - a.gives); }
 const shown = new Map();   // how a place of the last plan looks: its key, for an item that only differs in the mark nobody sees
 function plan({ start, plan: n_, least = 0.02, most = 150 }) { take(n_); const k0 = keyOf(build(start)), seen = new Map(), v = exact(k0);
-  walk(k0, worth, choice, 300, (k, p) => seen.set(k, (seen.get(k) || 0) + p));
+  walk(k0, worth, choice, (k, p) => seen.set(k, (seen.get(k) || 0) + p));
   // Items that look the same and get the same step are one place, shown by the one met most.
   const first = new Map(), same = new Map(); for (const g of alike(k0).groups) { const by = new Map(); for (const k of g.sort((a, b) => (b === k0) - (a === k0))) { const s = stepOf(k, choice.get(k) ?? -1), to = by.get(s); if (to == null) by.set(s, k); else { first.set(k, to); same.set(to, [...(same.get(to) || [to]), k]); } } }
   shown.clear(); for (const [k] of [...seen].sort((a, b) => b[1] - a[1])) if (!shown.has(looks(k))) shown.set(looks(k), k);
