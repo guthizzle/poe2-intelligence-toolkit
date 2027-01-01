@@ -85,8 +85,17 @@ def strong(p: dict) -> dict[str, int]:
 
 
 def rune(r: dict) -> str:
-    """What goes into a finished item's free sockets before it is listed: its price counts on it."""
-    return route_finder.RUNE if any(p.get(k) for p in r["places"] for k in STRONG) else ""
+    """What goes into a finished item's free sockets before it is listed: its price counts on it. Nothing where the plan's own runes fill them: a focus with Astrid's Creativity in its one socket was told
+    to take an iron rune too (2027-01-01)."""
+    return route_finder.RUNE if quality(r) and len({p["use"] for p in r["places"] if p.get("use")} & openers()) < market.sockets(r["base"]) else ""
+
+
+def quality(r: dict) -> str:
+    """What brings a finished item to the 20% quality its price counts on."""
+    if not any(p.get(k) for p in r["places"] for k in STRONG):
+        return ""
+    of = craft_sim.bases()[r["base"].lower()]["kind"]
+    return "Arcanist's Etcher" if of in craft_rules.CASTER else "Blacksmith's Whetstone" if of in craft_rules.classes("weapon") else "Armourer's Scrap"
 
 
 def weapon(r: dict) -> dict | None:
@@ -413,7 +422,8 @@ def opened(r: dict) -> str:
 
 
 def openers() -> set[str]:
-    return {n for n, in craft_rules.tables().execute("select rune from craft_opener")}
+    """Runes a plan puts in: an item without a socket needs one first."""
+    return {n for n, in craft_rules.tables().execute("select rune from craft_opener")} | set(market.CHANGES.values())
 
 
 def place(p: dict) -> dict:
@@ -425,13 +435,16 @@ def size(text: str) -> float:
     return sum(float(n) for n in re.findall(r"\d+(?:\.\d+)?", text))
 
 
-def covers(f: dict, g: dict) -> bool:
+def covers(f: dict, g: dict, over: bool = False) -> bool:
     """Whether an item at place f has all that one at place g has, each line as good or better, and as many lines on each side that count for nothing. A line with Accuracy counts as the same without.
-    As many crafted ones too: a focus with its crafted line was sent on to an alloy, which needs that place, and one without the rune for a second to where it was in (2027-01-01)."""
+    As many crafted ones too: a focus with its crafted line was sent on to an alloy, which needs that place, and one without the rune for a second to where it was in (2027-01-01).
+    `over`: a line that f has beside g's good ones may be worth something too. It takes the room of a worthless one."""
+    wanted = {market.shape(least(x).split("\n")[0].split(" / ")[0]) for x in g["lines"] if x["good"]}
     def sides(p: dict) -> dict:
         out: dict = {}
         for x in p["lines"]:
             words = least(x).split("\n")[0].split(" / ")[0] if x["good"] else ""
+            words = "" if over and p is f and market.shape(words) not in wanted else words
             out.setdefault((x["side"], bool(x["locked"]), market.shape(words)), []).append(size(words))
         return {k: sorted(v) for k, v in out.items()}
     a, b = sides(f), sides(g)
@@ -465,8 +478,12 @@ def joined(r: dict) -> None:
 
     bone = lambda p: any(x["made"] == "abyss" for x in p["lines"])   # noqa: E731
     now: dict[int, int] = {}
+    priced = bool(r.get("pool")) and not r.get("weapon") and not any(p.get("rolled") for p in r["places"])
+    shut = {shape.split(" / ")[0] for shape, _ in blocks(r)} if priced else set()
     for f in ends:
-        fit = [g for g in goes if g["worth"] > f["sells"] * 1.05 and covers(f, g) and not ((used := later(g)) & {"Reveal", "Omen of Light"} and bone(f) != bone(g))]
+        # A seldom good line too: 20% more Spell Damage ended a focus at 2.5 div where a worthless line went on to 8.5, as the finder met it in one craft of sixty.
+        over = priced and not any(market.shape(least(x).split("\n")[0].split(" / ")[0]) in shut for x in f["lines"] if x["good"])
+        fit = [g for g in goes if g["worth"] > f["sells"] * 1.05 and (covers(f, g) or over and covers(f, g, True)) and not ((used := later(g)) & {"Reveal", "Omen of Light"} and bone(f) != bone(g))]
         if fit:
             now[f["n"]] = max(fit, key=lambda g: g["worth"])["n"]
     for f in goes[1:] if goes and goes[0] is r["places"][0] else goes:   # a better roll goes the way of the weaker one: 57 Spirit was to be annulled where 47 was kept, as the finder met it in one craft of a hundred (2027-01-01)
@@ -496,6 +513,31 @@ def joined(r: dict) -> None:
         met = new
     for p in r["places"]:
         p["met"] = round(met[p["n"]], 4)
+
+
+def either_side(r: dict) -> None:
+    """A bone without an omen lands on a prefix or a suffix, and the item doesn't say which until it's revealed: two reveals of one item for whoever holds it. They become one, with one list in order of worth.
+    The page followed the prefix's way for both, and then added a suffix to three (2027-01-01)."""
+    at, seen = {p["n"]: p for p in r["places"]}, lambda p: sorted((x["text"], x["made"], x["locked"]) for x in p["lines"] if x["made"] != "abyss" or x["good"])   # noqa: E731
+    for p in r["places"]:
+        if not p.get("use") or p["use"] == "Reveal" or p.get("marks") or len(hidden := [[n, q] for n, q in p["to"] if n in at and at[n].get("use") == "Reveal" and at[n].get("order")]) < 2:
+            continue
+        kind = lambda n: [re.sub(r"[\d.]+", "#", str(x)) for x in seen(at[n])]   # noqa: E731
+        (first, _), *rest = hidden
+        for n, _ in rest:
+            one, two = at[first], at[n]
+            if n == first or kind(n) != kind(first) or any(n in [m for m, _ in x["to"]] for x in r["places"] if x.get("use") and x is not p):
+                continue
+            share = two["met"] / ((one["met"] + two["met"]) or 1)
+            to: dict = {}
+            for m, q, part in [(m, q, 1 - share) for m, q in one["to"]] + [(m, q, share) for m, q in two["to"]]:
+                to[m] = to.get(m, 0) + q * part
+            one["to"] = sorted(([m, q] for m, q in to.items()), key=lambda x: -x[1])
+            one["worth"], one["met"] = one["worth"] * (1 - share) + two["worth"] * share, round(one["met"] + two["met"], 4)
+            have = {x[0] for x in one["order"]}
+            one["order"] = sorted(one["order"] + [x for x in two["order"] if x[0] not in have], key=lambda x: -max(v for _, v in x[1]))
+            p["to"] = sorted([[m, sum(q for k, q in p["to"] if (first if k == n else k) == m)] for m in {first if k == n else k for k, _ in p["to"]}], key=lambda x: -x[1])
+            r["places"] = [x for x in r["places"] if x is not two]
 
 
 def rising(points: list[tuple[float, float, float]]) -> list[tuple[float, float]]:
@@ -612,6 +654,15 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
             if p["n"] in listed:
                 onward = {} if r.get("weapon") or hits else {craft.plain(saved[n]["worth"]): now[n]["worth"] for n, _ in p["to"] if n in saved and saved[n]["use"] and now[n].get("use")}   # only where this reveal leads
                 p["order"] = [[m[2], [[int(d), round(onward.get(v, float(v) * brought), 1)] for d, v in re.findall(r"(\d+)=([\d.e+]+)", m[3])], bool(m[1])] for x in listed[p["n"]] if (m := re.match(r"(~?)(.*): ((?:\d+=[\d.e+]+ ?)+)$", x))]
+        if not (r.get("weapon") or hits):
+            kept_out = {shape for shape, _ in blocks(r)}
+            for p in r["places"]:   # a line that adds something comes before one that adds nothing: the plan goes on past both (named apart only from a fifth more)
+                none = max((v for x in p.get("order") or () if x[2] and market.shape(x[0]) not in kept_out for _, v in x[1]), default=0)
+                p |= {"order": [x if x[2] or market.shape(x[0]) in kept_out else [x[0], [[d, max(v, round(none * 1.25, 1))] for d, v in x[1]], False] for x in p["order"]]} if p.get("order") else {}
+            either_side(r)
+            for p in r["places"]:   # a worthless line that keeps out one still to come isn't as good as any other: 11% cast speed stood level with a resistance, and no alloy goes on beside it (2027-01-01)
+                least_ = min((v for x in p.get("order") or () for _, v in x[1]), default=0)
+                p |= {"order": [[x[0], [[d, least_] for d, _ in x[1]], False] if x[2] and market.shape(x[0]) in kept_out else x for x in p["order"]]} if p.get("order") else {}
         r["basis"] = [b for b in r["basis"] if not b["what"].startswith((craft.BESIDE, craft.ROLLED, craft.ORDER))]
         r["basis"] = [b | ({"what": "sanctifying at the end, not part of the plan"} if b["what"] == "a last step" else {}) for b in r["basis"]]
         for b in r["basis"]:   # a note to whoever searches, and on the page it named a step the plan doesn't have
@@ -628,8 +679,8 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         give_up(r, kept)
         need = needs(r)
         need["money"] = sums(r, need["money"])
-        need["last"] = [craft_sim.material_prices()["div"].get(n, 0) for n in (rune(r), "Blacksmith's Whetstone")] if rune(r) else None
-        crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": left if (left := craft_buyers.spare(r)) and not left["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"length": craft.length(r), "uses": round((r["uses"] or 0) + sum(p["met"] * p["polish"]["times"] for p in r["places"] if p.get("polish"))), "third": None if r["proof"] == "sales" else round(craft.careful(r) - sum(p["met"] * p["polish"]["cost"] for p in r["places"] if p.get("polish")) / 3, 2), "together": craft.together(r), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "weapon": weapon(r), "buy": buy(r, chaos), "places": [place(p) | ({"free": quick(r)} if quick(r) else {}) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else []) + ([["who wears one", "market", w]] if (w := buyer(r, short=False)) else [])})
+        need["last"] = [craft_sim.material_prices()["div"].get(n, 0) for n in (rune(r), quality(r))] if quality(r) else None
+        crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": left if (left := craft_buyers.spare(r)) and not left["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"length": craft.length(r), "uses": round((r["uses"] or 0) + sum(p["met"] * p["polish"]["times"] for p in r["places"] if p.get("polish"))), "third": None if r["proof"] == "sales" else round(craft.careful(r) - sum(p["met"] * p["polish"]["cost"] for p in r["places"] if p.get("polish")) / 3, 2), "together": craft.together(r), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "quality": quality(r), "weapon": weapon(r), "buy": buy(r, chaos), "places": [place(p) | ({"free": quick(r)} if quick(r) else {}) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else []) + ([["who wears one", "market", w]] if (w := buyer(r, short=False)) else [])})
         if craft_weapon.can(r):
             crafts[-1] = craft_weapon.onto(crafts[-1], r, buy)
     says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}

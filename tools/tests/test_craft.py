@@ -324,6 +324,10 @@ class Market(unittest.TestCase):
         self.assertEqual(len(p._harder({"features": {"dps": 850.0}})), 1)
         self.assertAlmostEqual(p._one_short({"es": 975.0, "seldom": 47.0}), 15 * math.exp(0.7))
         self.assertEqual(p._one_short({"es": 975.0, "usual": 47.0}), math.inf, "a line most have is not taken from those without it")
+        low = lambda item: ((19.0, None) if "more" not in item["features"] else (3.0, None))   # noqa: E731
+        with mock.patch.object(p, "_priced", low):
+            self.assertEqual(p.item({"features": {"es": 90.0, "more": 20.0}})[0], 19.0, "one good line more never lowers the price")
+            self.assertEqual(p.item({"features": {"more": 20.0}})[0], 3.0, "only for armour and foci")
         p.same = p.same[:20]
         self.assertEqual((len(p._harder({"features": {"es": 850.0}})), p._one_short({"es": 975.0, "seldom": 47.0})), (1, math.inf), "a base with few listings says too little")
 
@@ -817,6 +821,32 @@ class Joined(unittest.TestCase):
         craft_page.joined(r)
         self.assertEqual(([p["n"] for p in r["places"]], r["places"][0]["to"]), ([1, 3, 4], [[3, 1.0]]))
         self.assertFalse(craft_page.covers({"lines": [line("+57 to Spirit") | {"made": "craft"}]}, {"lines": [line("+47 to Spirit")]}), "a crafted line takes the place the next step needs")
+
+    def test_a_seldom_good_line_goes_on_as_a_worthless_one_does(self):
+        """20% more Spell Damage ended a focus at 2.5 div where a worthless line went on to 8.5 (2027-01-01)."""
+        line = lambda text, good=True, side="prefix": {"text": text, "side": side, "good": text if good else "", "made": "roll", "locked": 0}  # noqa: E731
+        plus, more, dull = line("+1 to Level of all Spell Skills"), line("20% more Spell Damage"), line("+89 to maximum Mana", False)
+        f, g = {"lines": [plus, more]}, {"lines": [plus, dull]}
+        self.assertEqual((craft_page.covers(f, g), craft_page.covers(f, g, True), craft_page.covers(g, f, True)), (False, True, False))
+        self.assertFalse(craft_page.covers({"lines": [plus, line("20% increased Cast Speed", side="suffix")]}, g, True), "it takes the room of a worthless line of its own side")
+
+    def test_a_bone_on_either_side_is_one_reveal(self):
+        """The page followed the prefix's way for both, and then added a suffix to three (2027-01-01)."""
+        plus = {"text": "+1 to Level of all Spell Skills", "side": "prefix", "good": "x", "made": "roll", "locked": 0}
+        place = lambda n, met, worth, **more: {"n": n, "lines": [plus], "met": met, "worth": worth, **more}  # noqa: E731
+        r = {"places": [place(1, 1, 8, use="Preserved Rib", to=[[2, 0.5], [3, 0.5]]), place(2, 0.5, 7, use="Reveal", to=[[4, 1.0]], order=[["+9 to maximum Mana", [[0, 7]], True]]),
+                        place(3, 0.5, 9, use="Reveal", to=[[5, 0.6], [6, 0.4]], order=[["20% increased Cast Speed", [[0, 9]], False]]), place(4, 0.5, 7), place(5, 0.3, 9), place(6, 0.2, 9)]}
+        craft_page.either_side(r)
+        bone, one = r["places"][:2]
+        self.assertEqual(([p["n"] for p in r["places"]], bone["to"], one["worth"], one["met"]), ([1, 2, 4, 5, 6], [[2, 1.0]], 8, 1.0))
+        self.assertEqual(([x[0] for x in one["order"]], dict(one["to"])), (["20% increased Cast Speed", "+9 to maximum Mana"], {4: 0.5, 5: 0.3, 6: 0.2}))
+
+    def test_what_a_finished_item_is_brought_to(self):
+        """A focus with Astrid's Creativity in its one socket was told to take an iron rune too, and whetstones (2027-01-01)."""
+        with mock.patch.object(craft_page.craft_sim, "bases", lambda: {"f": {"kind": "Focus"}, "s": {"kind": "Staff"}, "b": {"kind": "Bow"}}), mock.patch.object(craft_page.market, "sockets", lambda base: 1):
+            r = lambda base, *use, **more: {"base": base, "places": [{"use": u} for u in use] + [more]}  # noqa: E731
+            self.assertEqual([craft_page.quality(r(b, es=100, dps=0)) for b in "FSB"], ["Armourer's Scrap", "Arcanist's Etcher", "Blacksmith's Whetstone"])
+            self.assertEqual((craft_page.rune(r("F", "Astrid's Creativity", es=100)), craft_page.rune(r("F", "Exalted Orb", es=100)), craft_page.quality(r("F"))), ("", craft_page.route_finder.RUNE, ""))
 
     def test_one_item_has_one_next_step(self):
         line = lambda text, side="prefix", good="", made="roll": {"text": text, "side": side, "good": good and text, "made": made, "locked": 0}  # noqa: E731

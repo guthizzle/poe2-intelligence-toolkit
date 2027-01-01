@@ -163,7 +163,15 @@ class Pricer:
 
     def item(self, item: dict) -> tuple[float, float | None]:
         """(price, what the second cheapest listing as good asks, if there is one). Better than anything listed: no more than the second dearest ask among
-        the listings it beats, and less than the model's price when it beats none, as nothing then shows that anybody pays so much."""
+        the listings it beats, and less than the model's price when it beats none, as nothing then shows that anybody pays so much. With nothing better on sale it is worth no less than without one of
+        its lines: a focus fell from 19 div to 3 by a line of more Spell Damage, as all it then beat were cheap ones (2027-01-01)."""
+        price, cap = self._priced(item)
+        f = item["features"]
+        if cap is None and not f.get("dps") and any(f.get(k) for k in MAIN):   # armour and foci: own sales of gloves came closer by it, those of caster staves and jewels didn't
+            price = max([price, *(self._priced(item | {"features": {k: v for k, v in f.items() if k != gone}})[0] for gone in f if gone not in MAIN and "to level of" not in gone and self.known.pays(self.pool, gone))])
+        return price, cap
+
+    def _priced(self, item: dict) -> tuple[float, float | None]:
         worth = min(m.estimate(i) for i in self._harder(item) for m in self.models)
         price, cap = self._asked(worth, item["features"])
         return min(price, self._as_strong(item["features"]), self._undercut(worth), self._stronger(item["features"]), self._one_short(item["features"])), cap
