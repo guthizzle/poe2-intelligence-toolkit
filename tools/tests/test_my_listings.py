@@ -173,6 +173,21 @@ class MyListings(unittest.TestCase):
             self.assertIn("asks. Changed from 7 divine: two like it went up at 4", self.run_it("now"))
             self.run_it("advise", "oak", "9 divine", "--why", "asks", "--search", "browsed", "--changed", "they went")
 
+    def test_a_dear_rune_in_an_item_has_to_be_part_of_its_price(self):
+        book = mock.Mock(rows={"runes/aldur's legacy": {"divine": 220.0}, "runes/iron rune": {"divine": 0.01}})
+        wand, real = ["R:+3 to Level of all Curse Skills", "R:Bonded: 35% increased Mana Regeneration Rate", "50% more Spell Damage"], ml.dear_runes
+        self.assertEqual([(d["name"], d["div"]) for d in real("Twisted Wand", wand, book)], [("Legacy of Cursecarver", 220.0)])
+        self.assertEqual(real("Twisted Wand", ["+3 to Level of all Curse Skills"], book), [], "its own modifier, not a rune")
+        self.assertEqual(real("Maji Talisman", ["R:18% increased Physical Damage"], book), [], "cheap")
+        ml.keep_page({"read_at": "2026-12-22T10:00Z", "items": [{"id": "live-1", "name": "Coil", "base": "Twisted Wand", "ilvl": 84, "stats": "", "mods": wand, "first": "2026-12-20T10:00Z",
+                      "price": {"text": "9 divine", "amount": 9.0, "unit": "divine"}, "prices": [{"at": "2026-12-20T10:00Z", "text": "9 divine"}]}], "advice": {}, "sold": []})
+        with mock.patch.object(ml, "dear_runes", lambda base, mods, _: real(base, mods, book)):
+            self.assertIn("HOLDS Legacy of Cursecarver, 220 div alone", self.run_it("now"))
+            with self.assertRaisesRegex(SystemExit, "holds Legacy of Cursecarver"):
+                self.run_it("advise", "coil", "8 divine", "--why", "like ones ask 8")
+            self.run_it("advise", "coil", "8 divine", "--why", "one with the Legacy of Cursecarver asks 9")
+        self.assertEqual(self.page()["advice"]["live-1"]["price"]["amount"], 8.0)
+
     def test_every_item_for_sale_stands_beside_our_estimate_and_the_like_sales(self):
         mods = ["+100 to maximum Life", "+30% to Fire Resistance", "+32% to Cold Resistance"]
         item = lambda i, base, mods: {"id": i, "name": i, "base": base, "stats": "es=300", "mods": mods, "price": {"text": "40 chaos", "amount": 40.0, "unit": "chaos"}, "first": "2026-12-20T10:00Z",   # noqa: E731
