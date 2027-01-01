@@ -124,6 +124,7 @@ class Judging(unittest.TestCase):
         self.assertEqual(gs.limits()["Rabbit Idol"], "Rabbit Idol")
         self.assertEqual(gs.limits()["Kurgal's Gaze"], gs.limits()["Tecrod's Gaze"])
         self.assertNotIn("Perfect Body Rune", gs.limits())
+        self.assertFalse([n for n in gs.rune_names({"class_name": "Bows", "item_class": "Bow"}) + gs.rune_names({"class_name": "Boots", "item_class": "Boots"}) if n.endswith(("Vision Rune", "Tempered Rune"))], "gone from the game")
 
     def test_a_rune_needs_its_level_and_an_anoint_its_recipe(self):
         boots = {"class_name": "Boots", "item_class": "Boots"}

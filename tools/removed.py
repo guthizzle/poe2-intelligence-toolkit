@@ -11,7 +11,11 @@ import pob_sync
 
 # Named one by one in the 1.0.0 notes; the client export still lists them.
 REMOVED_BASES = {"Stout Crossbow", "Legacy of Kingsguard"}
-REMOVED_BASE_PATTERN = re.compile(r"\bVision Rune$")
+REMOVED_BASE_PATTERN = re.compile(r"\b(Vision|Tempered) Rune$")     # Tempered: in no note, but no combination makes one and nobody has ever sold one on the exchange
+# A white support is a runic one, made by a runeshape combination. Lineage supports that Path of Building doesn't mark as such: each is sold under its own name.
+SOLD = {"Bhatair's Vengeance", "Lundara's Gale", "Zarokh's Revolt"}
+# Skills that no uncut gem, item, passive or runeshape combination gives (items/gem-sources). Shield Throw and Sulphite Grenade never came out.
+NO_SOURCE = {"Cast on Melee Kill", "Cast on Melee Stun", "Curse on Block", "Shield Throw", "Sulphite Grenade"}
 
 
 def gem_gone(row):
@@ -22,6 +26,10 @@ def gem_gone(row):
         return "marked legacy in PoB"
     if "marked unused" in row["data_status"]:
         return "marked unused in the client"
+    if row["kind"] == "support" and row["source"] == "other" and row["colour"] != "white" and gem_known(row) and row["name"] not in SOLD:
+        return "no longer in the game: no uncut gem or runeshape combination makes it, and no item or passive gives it. Path of Building still lists it"
+    if row["name"] in NO_SOURCE:
+        return "nothing in the game gives it. Path of Building still lists it"
     return None
 
 

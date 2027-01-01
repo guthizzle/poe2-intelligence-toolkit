@@ -349,7 +349,7 @@ def sockets() -> dict[str, int]:
 def socketables() -> list[tuple[str, str, str, int]]:
     """(name, target, limit, level) of every rune, idol, soul core and eye whose drawback PoB counts."""
     rows = []
-    for name, target, limit, level, grants in db.game().execute("select name, target, coalesce(wear_limit, ''), coalesce(level, 0), grants from socketable order by rowid"):
+    for name, target, limit, level, grants in db.game().execute("select name, target, coalesce(wear_limit, ''), coalesce(level, 0), grants from socketable where obtainable != 'no' order by rowid"):
         if "destroys the item" not in grants and "do not apply" not in grants:  # Amanamu's Gaze switches off the boots' own speed, and PoB adds the two up
             rows.append((name, target, limit, level))
     return rows

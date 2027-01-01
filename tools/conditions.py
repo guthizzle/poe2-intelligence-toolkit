@@ -12,14 +12,14 @@ UNKNOWN = 0.5       # the share of the time a state counts for when nobody settl
 
 
 def things(side: str, where: str = "", args: tuple = ()) -> list[dict]:
-    """Rows of condition_enabler or condition_payoff, each with the kind of thing it is and its name."""
+    """Rows of condition_enabler or condition_payoff, each with the kind of thing it is and its name. What nobody can get any more is left out."""
     con = db.game()
-    rows = con.execute(f"""select c.*, coalesce(u.name, t.name, g.name, c.modifier_id, c.item, c.modifier_id) as thing, u.slot, t.ascendancy, u.obtainable
+    rows = con.execute(f"""select c.*, coalesce(u.name, t.name, g.name, c.modifier_id, c.item, c.modifier_id) as thing, u.slot, t.ascendancy, coalesce(u.obtainable, g.obtainable) as obtainable
         from condition_{side} c left join unique_item u on u.id = c.unique_id left join tree_node t on t.node = c.node left join gem g on g.id = c.gem_id
         {where} order by c.condition_id, c.id""", args)
     names = [d[0] for d in rows.description]
     out = [dict(zip(names, r)) for r in rows]
-    return [{**r, "kind": next(k for c, k in THING.items() if r[c] is not None)} for r in out]
+    return [{**r, "kind": next(k for c, k in THING.items() if r[c] is not None)} for r in out if r["obtainable"] != "no"]
 
 
 def states() -> dict[str, dict]:
