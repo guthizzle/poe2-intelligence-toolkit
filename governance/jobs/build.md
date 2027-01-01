@@ -51,7 +51,9 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 `build_check.py` ends with what is left before a build is finished, in order. The rules aren't here: each tool says what it needs at its own step, and the
 check says what is wrong (`whats_left.py`, decision 0071).
 
-- The last reader (decision 0064) is one fresh agent, who gets only what `last_read.py pack` prints. Fix objections for another reader, or keep one with `answer`. It checks no sums.
+- The last reader (decision 0064) is one fresh agent, who gets only what `last_read.py pack` prints. It checks no sums.
+- **Every reviewer judges the big things first**: whoever you ask, give them `last_read.py brief build` before anything of yours. Mend the cause they name, then ask the next one: two findings with one cause, in one review or from
+  round to round, are one fault of the idea, the search or the plan. Objections are kept only with `answer`.
 - **An answer on the way** (a class, a respec, a purchase, a loadout to level with) goes to a fresh reader too, who sees every tree: `last_read.py pack interim`, then `task.py finish build <files> --interim "<what they would do>"`.
 - Nothing to finish: `task.py stop "<why>" --told nothing`; whatever the owner heard needs `--best <file>`.
 - Helper agents run in the background. A reviewer starts: `task.py reviewing "<who>"`, and `reviewed "<who>"` when they answer, or their time counts as yours.

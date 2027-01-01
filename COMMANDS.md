@@ -58,7 +58,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `find.py`: searches the library, tests, past builds and decisions
 - `ledger.py`: your verdicts, tried combinations (`tricks "Cyclone Invoker"`: those that fit a build, also from videos) and known Path of Building mistakes
 - `owner_rules.py`: the rules you gave, in your own words, with the date, what they are for and what checks them
-- `last_read.py`: one fresh reader looks at a finished build or craft the way you will see it, and says what you would object to
+- `last_read.py`: one fresh reader looks at a finished build or craft the way you will see it: the big things first, then causes, small slips last; it says when a fault keeps coming back
 - `fair_compare.py`: two builds, or one skill on two classes, side by side; it refuses the pair when one had more gear, jewels, points or searching than the other
 - `effort_review.py`: for as long as the build process is being mended, a fresh reader weighs the time a finished build took against what it gained, and says what to keep, speed up, change or drop
 - `message_check.py`: checks the words of a reply: pictures for tree advice, no act names, whole prices, no words of our own checks

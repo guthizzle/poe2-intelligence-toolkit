@@ -10,13 +10,15 @@
       makes the reader's folder: the request, the reply, everything that comes with it, what PoB shows of a .xml, a picture of each passive tree, and the owner's rules in their words.
       Prints the prompt for the reader. --loadout: only these, when the reply is about them. --asked may be a file. It refuses a reply that breaks a rule on wording
       (tools/message_check.py); --fine keeps one with a reason.
-  python tools/last_read.py save <id> --reader <name> --verdict pass|fail [--objection "<rule id, or request>: <what, where>" ...]
+  python tools/last_read.py save <id> --reader <name> --verdict pass|fail [--objection "<topic>, <rule id, request or odd>: <the cause | where | design or single | what would stop it>" ...] [--slips "..."]
   python tools/last_read.py answer <id> <objection's number> --why "..."        keeps something the reader objected to. The receipt says so to the owner
+  python tools/last_read.py brief <build|craft|page|library>     what EVERY reviewer of such a thing gets first, whoever asks them: the big things before the small ones
   python tools/last_read.py show [<id>]
 
 Do it last: after build_check.py passes and the other reviewers are done, with the reply exactly as it will be sent, without its receipt line.
 The reader is a new agent each time, never a reviewer or the maker, and gets the printed prompt and nothing else: no reasons, no findings, no earlier objections.
-A fail means: fix it, pack again, new reader. `task.py finish build|craft` wants a read that passed on these very files, and the receipt names it.
+A fail means: mend the cause, pack again, new reader. What one reader after another names has a cause that wasn't mended: pack then wants --cause "<topic>=<what you changed for the whole kind>".
+Slips alone are a pass: mend those in the reply, without another reader. `task.py finish build|craft` wants a read that passed on these very files, and the receipt names it.
 Not for the owner (a test build)? finish ... --skip last-read="<why>", and the receipt says so. PoB for .xml files: tools/pob_headless.py setup.
 """
 from __future__ import annotations
@@ -42,27 +44,38 @@ OF = {"interim": "build"}      # whose rules hold for it
 NUMBERS = {"dps": "Full DPS", "ehp": "effective life", "life": "life", "es": "Energy Shield", "armour": "armour", "evasion": "evasion", "fire_res": "fire resistance", "cold_res": "cold resistance",
            "lightning_res": "lightning resistance", "chaos_res": "chaos resistance", "rarity": "item rarity", "move": "movement speed (times normal)", "mana": "mana", "spirit": "Spirit"}
 COLOUR = re.compile(r"\^(?:x[0-9A-Fa-f]{6}|\d)")
+JOB = {"build": "Would this player want to play it? Say in a line each whether these hold up: the engine, where the damage comes from, clearing packs, speed, staying alive, the buttons, the tree as a whole, the price.",
+       "craft": "Is it worth making? Say in a line each whether these hold up: can the base and materials be bought at that price, does the finished item sell at its price and to whom, what happens on a bad run, can they follow the steps.",
+       "page": "Can the player do their task with it in EVERY case that can come up, or only in the ones shown? Play through the common case, the worst case and one nobody listed. Then go through the text on the screen: what changes nothing for the player could go.",
+       "library": "Would an agent build, craft, price or play better with it, and does its main answer follow from its sources? Only then the single claims."}
+BIG = """BIG THINGS FIRST.
+1. Does it do its job, and is the approach right? {job}
+   A no here is the finding. Say what is wrong with the approach, and leave its details alone: they go when it changes.
+2. Whatever else you find, ask why it is there before you write it down. Is it one slip, or the way the thing is made? What else does the same cause spoil? What would stop the whole kind? Ten examples of one cause are one finding.
+3. The cause that spoils most comes first. A slip is what wouldn't change anything the player chooses, buys, presses or expects: all slips go in one last line."""
+TOPICS = ("idea", "damage", "clear", "speed", "defence", "mana", "buttons", "tree", "gear", "skills", "price", "steps", "page", "reply")
 PROMPT = """You are the last reader before something goes to a Path of Exile 2 player. Everything you need is in the folder {folder}.
-Use nothing else: no other folder, no saved notes, no records of earlier reviews, no search for who made this or why. If you were given a toolkit's rules, they are not your job here.
-Put yourself in the player's place. They know the game well, asked for something in their own words, and look at the thing itself, not only at the reply.
-{interim}ROUND 1. Open {first} and every other file except {second}. Then write one line for every part before you go on: each group of passives, each skill with its links, each piece of gear, each step, each finished item.
-  <part> | what it is for | when it works, and when it doesn't | whole, or what is missing or could go in its place | odd or not, and why
-  Don't make excuses for the maker. "Acceptable", "slightly odd" or a reason you thought of yourself is odd: the player will ask why, and nothing they get answers it.
-  A group is what stands together under one condition: go through what is in it, and ask of each kind of thing there why it is under that condition. An item is all its lines together: who wears it, and what is still open on it.
-  On a page or picture, go through every piece of text on the screen: what would the player do differently without it? One that changes nothing is odd, and could go.
-{trees}ROUND 2. Only now open {second}: what they have told us before. Hold the request and each of these against everything.
-You are not checking sums. Say what this player would write back about: every "odd" of round 1 that you still can't explain, also when no rule names it or the reply admits it, then what round 2 found.
-The choices that shape the result come before the wording. "pass" is a good answer when you would expect no complaint.
-Answer with your lines of round 1, then one line "VERDICT: pass" or "VERDICT: fail", then one line for each objection, the worst first:
-<rule id, or request, or odd>: <what it is and exactly where, in one or two sentences>"""
-TREES = """  THE TREES: open every picture of a passive tree and look at it before you read its list of passives. START is where the class begins. Then answer for each, one line a question:
+Use nothing else: no other folder, no saved notes, no earlier reviews, no search for who made this or why. If you were given a toolkit's rules, they are not your job here.
+Be the player. You know the game well, asked for something in your own words, and look at the thing itself, not only at the reply.
+
+{big}
+
+{interim}ROUND 1, the whole. Open {first} and every other file except {second}. Answer question 1.
+{trees}ROUND 2, the parts: each group of passives, each skill with its links, each piece of gear, each step. What is it for, when doesn't it work, what could go in its place? Note only what you would ask about.
+  Don't make excuses for the maker: "acceptable" or a reason you thought of yourself is something the player will ask. What stands under one condition (a weapon set, a state) belongs there, or is odd.
+ROUND 3. Only now open {second}: what they have told us before. Hold the request and each of these against it.
+You check no sums. Put what you found together by its cause (question 2), also what the reply admits. "pass" is a good answer when you would expect no complaint, and slips alone are a pass.
+Answer with your lines of round 1, then "VERDICT: pass" or "VERDICT: fail", then one line for each cause, the worst first:
+<one of {topics}>, <rule id, request or odd>: <the cause> | <where it shows, two or three places> | <design or single> | <what would stop the whole kind>
+and last, if there are any, "slips: " with all of them in one line."""
+TREES = """  THE TREES: open every picture of a passive tree before you read its list of passives. START is where the class begins. One line each:
   <picture> | does this tree make sense for this class? What does it take near its own start, and what near another class's? A long way round needs something at its end that nothing nearer gives
-  <picture> | each branch from the main path to its end: how many points, what for, and is that worth so many? A jewel socket or one passive at the end of a long branch is odd until the points pay
-  <picture> | which passives do nothing here? Hold each named one against the skills and gear: a weapon that isn't held, an ailment nothing causes, a kind of damage that isn't dealt
-  Two trees of different classes that take nearly the same passives: one was copied from the other. That is a fail, whatever the numbers say.
+  <picture> | each branch to its end: how many points, what for, is that worth so many? A jewel socket or one passive at the end of a long branch is odd until the points pay
+  <picture> | which passives do nothing here: a weapon that isn't held, an ailment nothing causes, damage that isn't dealt?
+  Two trees of different classes with nearly the same passives: one was copied from the other. That is a fail, whatever the numbers say.
 """
 INTERIM = """This is an answer on the way: they will act on it in the game (choose a class, respec, buy, level) before the build is finished. Don't object that parts are still missing where the reply says so.
-Object to whatever could make them choose wrong: a side that was made with less care, a tree that nobody who plays that class would take, a number that hangs on something odd.
+Object to whatever could make them choose wrong: a side made with less care, a tree nobody who plays that class would take, a number that hangs on something odd.
 """
 FEW_TREES = 3          # up to so many loadouts get a picture each; more share one, with the last by itself beside it
 FIRST, SECOND = "1-what-they-get.md", "2-what-they-have-said.md"
@@ -164,13 +177,37 @@ def second_page(rules: list[dict], bars: list[str]) -> str:
                       *(f"- **{r['id']}**: {owner_rules.heading(r)}. They said ({r['said_at'][:10]}): \"{r['said']}\"" for r in rules), *(f"- **minimum**: {b}" for b in bars)]) + "\n"
 
 
+# --- what comes back ------------------------------------------------------------------
+def about(said: str) -> set[str]:
+    """What an objection is about: its topic, or for an older one its rules."""
+    words = re.findall(r"[a-z][a-z-]+", said.lower())
+    return {words[0]} if words and words[0] in TOPICS else {w for w in words if "-" in w}
+
+
+def came_back(now_: list[str], rounds: list[tuple[str, list[str]]]) -> dict[str, list[str]]:
+    """topic or rule -> the earlier rounds (their id, what they were about) that named it too. Any review can ask it."""
+    new = set().union(*map(about, now_)) if now_ else set()
+    return {t: ids for t in sorted(new) if (ids := [i for i, said in rounds if any(t in about(x) for x in said)])}
+
+
+def rounds(subject: str, job_id: str | None) -> list[dict]:
+    """The reads of this work that found something, oldest first."""
+    return [r for r in reads() if r.get("objections") and (r["subject"] == subject or job_id and r.get("job_id") == job_id)]
+
+
+def again(past: list[dict]) -> dict[str, list[str]]:
+    """What the newest of these reads named that an earlier one had named already."""
+    said = [(r["id"], [o["then"] for o in r["objections"]]) for r in past]
+    return came_back(said[-1][1], said[:-1]) if said else {}
+
+
 # --- commands ------------------------------------------------------------------------
 def reasoned(texts: list[str]) -> dict[str, str]:
     out = {}
     for text in texts:
         name, _, why = text.partition("=")
         if not why.strip():
-            raise SystemExit(f'--fine needs a reason: --fine {name}="<why>"')
+            raise SystemExit(f'a reason is missing: {name}="<why>"')
         out[name.strip()] = why.strip()
     return out
 
@@ -180,6 +217,15 @@ def fits(text: str) -> bool:
         return Path(text).is_file()
     except OSError:
         return False
+
+
+def brief(kind: str) -> str:
+    return BIG.format(job=JOB[kind])
+
+
+def cmd_brief(a) -> int:
+    print(brief(a.kind) + f"\nAnswer: one line for each cause, the worst first: <one of {', '.join(TOPICS)}>: <the cause> | <where it shows> | <design or single> | <what would stop the whole kind>. Then one line with all slips.")
+    return 0
 
 
 def cmd_pack(a) -> int:
@@ -204,9 +250,16 @@ def cmd_pack(a) -> int:
     fine = reasoned(a.fine)
     if bad := [x for x in message_check.judge(message, OF.get(a.kind, a.kind), [f.name for f in shown]) if x[0] not in fine]:
         raise SystemExit("Not packed. Change the reply first:\n  " + "\n  ".join(f"{name}: {what}" for name, what in bad) + '\nOr, when it is right as it is: --fine <check>="<why>"')
+    job = jobs.current() or {}
+    subject = Path(a.subject).name if a.kind == "build" else a.subject
+    mended = reasoned(a.cause)
+    if back := {t: ids for t, ids in again(rounds(subject, job.get("id"))).items() if t not in mended}:
+        raise SystemExit("Not packed: one reader after another faults the same part, so the cause is likely still there and another reader would only name it again.\n  "
+                         + "\n  ".join(f"{t}: also in {', '.join(ids)}" for t, ids in back.items())
+                         + "\nMend the cause: the idea, the search, the plan or the design, not the example. Then: " + " ".join(f'--cause {t}="<what you changed for the whole kind, why it has to stay, or why it is another fault>"' for t in back))
     import builds
-    about = {builds.find(a.build)["id"]} if a.build else {b for f in shown if (b := builds.of(f))} or owner_rules.named(f"{a.subject} {asked}")
-    rules = [r for r in owner_rules.applying(OF.get(a.kind, a.kind), about) if r["id"] not in a.without]
+    of = {builds.find(a.build)["id"]} if a.build else {b for f in shown if (b := builds.of(f))} or owner_rules.named(f"{a.subject} {asked}")
+    rules = [r for r in owner_rules.applying(OF.get(a.kind, a.kind), of) if r["id"] not in a.without]
     if not rules:
         print(shared_records.warning() or "note: none of the owner's rules are for this, so the reader has only the request", file=sys.stderr)
     number = f"LR-{datetime.now(timezone.utc):%y%m%d%H%M%S%f}"
@@ -221,13 +274,12 @@ def cmd_pack(a) -> int:
             names.append(f"{f.stem}, as Path of Building shows it.md")
             drawn += pictures(f, a.loadout, folder)
     (folder / FIRST).write_text(first_page(asked, message, names, drawn), encoding="utf-8")
-    (folder / SECOND).write_text(second_page(rules, owner_rules.bars(about) if about else []), encoding="utf-8")
-    job = jobs.current() or {}
-    records.save("last-reads", {"id": number, "at": now(), "job_id": job.get("id"), "kind": a.kind, "subject": Path(a.subject).name if a.kind == "build" else a.subject, "asked": asked, "message": message,
+    (folder / SECOND).write_text(second_page(rules, owner_rules.bars(of) if of else []), encoding="utf-8")
+    records.save("last-reads", {"id": number, "at": now(), "job_id": job.get("id"), "kind": a.kind, "subject": subject, "causes": [{"name": why, "then": t} for t, why in mended.items()], "asked": asked, "message": message,
                                 "shown": [{"name": f.name, "then": receipt.fingerprint(f)} for f in shown]})
-    prompt = PROMPT.format(folder=folder, first=FIRST, second=SECOND, trees=TREES if drawn else "", interim=INTERIM if a.kind == "interim" else "")
+    prompt = PROMPT.format(folder=folder, first=FIRST, second=SECOND, trees=TREES if drawn else "", interim=INTERIM if a.kind == "interim" else "", big=brief(OF.get(a.kind, a.kind)), topics=", ".join(TOPICS))
     print(f"{number}: {len(rules)} rules, {len(names) + len(drawn)} files. Start ONE fresh agent, in the background, with exactly this and nothing else:\n\n{prompt}\n\n"
-          f"Then: python tools/last_read.py save {number} --reader <the agent's name> --verdict pass|fail --objection \"<its line>\" ...")
+          f"Then: python tools/last_read.py save {number} --reader <the agent's name> --verdict pass|fail --objection \"<its line>\" ... --slips \"<its slips>\"")
     return 0
 
 
@@ -240,8 +292,12 @@ def cmd_save(a) -> int:
     if (a.verdict == "pass") == bool(a.objection):
         raise SystemExit("a pass has no objections, and a fail says at least one: --objection \"<rule or request>: <what>\"")
     rows = [{"name": what.strip() or rule, "then": rule.strip() if what else "request"} for rule, _, what in (o.partition(":") for o in a.objection)]
-    records.save("last-reads", {**r, "at": now(), "reader": a.reader, "verdict": a.verdict, "read_at": now(), "objections": rows})
+    records.save("last-reads", {**r, "at": now(), "reader": a.reader, "verdict": a.verdict, "read_at": now(), "objections": rows, "slips": [{"name": a.slips, "then": None}] if a.slips else []})
     print(f"{a.id}: {a.verdict}." + ("" if a.verdict == "pass" else " Fix what they object to and pack it again for a new reader. To keep one all the same: last_read.py answer " + a.id + " <n> --why \"...\""))
+    if a.slips:
+        print("Slips, mend them in the reply. No new reader for these.")
+    if back := again(rounds(r["subject"], r.get("job_id"))) if rows else {}:
+        print("CAME BACK: " + "; ".join(f"{t} (also in {', '.join(ids)})" for t, ids in back.items()) + ". The examples were mended and the cause wasn't. Find it before you ask anyone else: pack wants it said.")
     return 0
 
 
@@ -259,7 +315,8 @@ def cmd_answer(a) -> int:
 def told(r: dict) -> str:
     out = [f"{r['id']} {r['kind']} {r['subject']}: {r.get('verdict') or 'being read'}{' by ' + r['reader'] if r.get('reader') else ''}"]
     why = {x["then"]: x["name"] for x in r.get("answered") or []}
-    return "\n".join(out + [f"  {n}. {o['then']}: {o['name']}" + (f" (kept: {why[str(n)]})" if str(n) in why else "") for n, o in enumerate(r.get("objections") or [], 1)])
+    return "\n".join(out + [f"  {n}. {o['then']}: {o['name']}" + (f" (kept: {why[str(n)]})" if str(n) in why else "") for n, o in enumerate(r.get("objections") or [], 1)]
+                     + [f"  slips: {x['name']}" for x in r.get("slips") or []] + [f"  cause mended before this read, {x['then']}: {x['name']}" for x in r.get("causes") or []])
 
 
 def cmd_show(a) -> int:
@@ -317,12 +374,16 @@ def main() -> int:
     x.add_argument("--build")
     x.add_argument("--loadout", action="append", default=[])
     x.add_argument("--fine", action="append", default=[], metavar="CHECK=WHY")
+    x.add_argument("--cause", action="append", default=[], metavar="TOPIC=WHAT", help="what came back from reader to reader: what you changed for the whole kind")
     x.add_argument("--without", action="append", default=[], metavar="RULE", help="only to test the reader: leave a rule out, to see whether they find the fault without it")
     x = sub.add_parser("save")
     x.add_argument("id")
     x.add_argument("--reader", required=True)
     x.add_argument("--verdict", choices=("pass", "fail"), required=True)
     x.add_argument("--objection", action="append", default=[])
+    x.add_argument("--slips", default="")
+    x = sub.add_parser("brief")
+    x.add_argument("kind", choices=JOB)
     x = sub.add_parser("answer")
     x.add_argument("id")
     x.add_argument("n", type=int)
@@ -330,7 +391,7 @@ def main() -> int:
     x = sub.add_parser("show")
     x.add_argument("id", nargs="?")
     a = p.parse_args()
-    return {"pack": cmd_pack, "save": cmd_save, "answer": cmd_answer, "show": cmd_show}[a.cmd](a)
+    return {"pack": cmd_pack, "save": cmd_save, "answer": cmd_answer, "brief": cmd_brief, "show": cmd_show}[a.cmd](a)
 
 
 if __name__ == "__main__":
