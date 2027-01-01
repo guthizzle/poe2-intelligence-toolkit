@@ -198,6 +198,28 @@ class Remnants(unittest.TestCase):
         self.assertEqual(mf.scraps(loop, [rune], 0.1, 0.2, pools)["mana"], 0)
         self.assertEqual(mf.scraps([], [rune], 2.2, 0.2, pools)["mana"], 0)
 
+    def test_every_explosion_can_drop_a_scrap_and_found_says_how_many_you_collect(self):
+        loop = [{"gems": [{"name": "Scrap Collector", "support": False, "lines": ["Gain an Ordnance after collecting 4 Scrap Parts", "85% Surpassing Chance to spawn a Scrap Part Remnant when one of your Grenades or Traps Detonates"]},
+                          {"name": "Abundant Remnants II", "support": True, "lines": ["35% chance for Supported Skills to create an additional Remnant"]}]},
+                {"gems": [{"name": "Payload", "support": True, "lines": ["Grenades fired by Supported Skills have 50% chance to activate a second time"]}]}]
+        pools, rune = {"mana": 1000, "life": 2000}, "Recover 3% of Maximum Mana when you collect a Remnant"
+        half = mf.scraps(loop, [rune], 2.0, 0.2, pools, 19, 0.5)
+        self.assertAlmostEqual(half["a_throw"], 19 * 1.5 * 0.85 * 1.35 * 0.5 * 0.03)
+        self.assertAlmostEqual(mf.scraps(loop, [rune], 2.0, 0.2, pools, 19, 0)["mana"], 1.8 * 4 * 30)   # never fewer than the throws need, never more without `found`
+        twice = mf.scraps(loop, [rune, "Grenades have 15% chance to activate a second time"], 2.0, 0.2, pools, 19, 0.5)
+        self.assertAlmostEqual(twice["a_throw"] / half["a_throw"], 1.65 / 1.5)
+
+    def test_a_setting_can_be_assumed_for_one_command(self):
+        import os
+        from unittest import mock
+        mf.fight_rows.settings.cache_clear()
+        self.addCleanup(mf.fight_rows.settings.cache_clear)
+        with mock.patch.dict(os.environ, {"POE2_ASSUME": "scraps_found=0.25"}):
+            self.assertEqual(mf.fight_rows.setting("scraps_found"), 0.25)
+        mf.fight_rows.settings.cache_clear()
+        with mock.patch.dict(os.environ, {"POE2_ASSUME": "scrap=1"}), self.assertRaises(SystemExit):
+            mf.fight_rows.settings()
+
     def setUp(self):
         self.half = mf.fight_rows.setting("remnants_found")
 

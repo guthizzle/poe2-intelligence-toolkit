@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import json
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -28,7 +29,12 @@ def _table(name: str) -> tuple[dict, ...]:
 
 @functools.cache
 def settings() -> dict[str, float]:
-    return {r["name"]: r["value"] for r in _table("fight_setting")}
+    """Every setting. POE2_ASSUME="scraps_found=0.5,seed=2" puts other values in their place, for one command and the processes it starts."""
+    own = {r["name"]: r["value"] for r in _table("fight_setting")}
+    assumed = {k.strip(): float(v) for k, _, v in (x.partition("=") for x in os.environ.get("POE2_ASSUME", "").split(",") if x.strip())}
+    if unknown := set(assumed) - set(own):
+        raise SystemExit(f"POE2_ASSUME names no such setting: {', '.join(sorted(unknown))}. fights.py rows lists them")
+    return {**own, **assumed}
 
 
 def setting(name: str) -> float:

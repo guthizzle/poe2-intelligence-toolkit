@@ -287,6 +287,7 @@ INSERT INTO "fight_setting" VALUES
   ('curse_worth', 0.1137, 'of full damage', 'What each further curse is worth to toads, measured in PoB'),
   ('flask_fits', 0.9, 'of a flask', 'You drink when this share of the flask fits in the pool'),
   ('remnants_found', 0.5, 'of the Remnants', 'Our estimate of how many Mana and Life Remnants you walk over on a boss before they are gone; nobody measured it'),
+  ('scraps_found', 0.5, 'of the scraps', 'How many of all scraps of Scrap Collector you collect. A player who used it says they are still collected at full Ordnance; the share is our estimate for standing 2 m from the boss, nobody measured it. Never under the 4 each throw needs'),
   ('lands_end', 1, 'of the use', 'When a spell takes effect, which starts its cooldown since 1.0 [R-0343]: at the end of its cast'),
   ('lands_middle', 0.5, 'of the use', 'The same for an attack or a skill that moves you. Our estimate: a Blink was measured at less than half its cast [R-0386]'),
   ('counted_on', 0.8, 'of pool and flasks', 'What a search counts on of the pool and the flasks'),
