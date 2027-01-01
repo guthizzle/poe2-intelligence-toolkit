@@ -548,10 +548,16 @@ def rune(level: int) -> tuple[int, str]:
     return next((size, name) for need, size, name in RUNES if level >= need or need == 1)
 
 
+LEVELS = re.compile(r"to Level of all ")
+DEFENCE = re.compile(r"(?:increased|to) (?:maximum )?(?:Armour|Evasion|Energy Shield)\b(?!.*(?:Stun|Recharge))")     # a modifier that raises the item's own defences
+
+
 def worst_copy(e: dict) -> str:
     """The poorest item the link lets through: the planned base with only the required minimums, and our runes."""
     lines = [mod_line(k, v) for k, v in e["floor"].items()]
     lines += [mod_line(k, n * rune(e["cap"])[0]) for k, n in e["runes"].items()]
+    if e.get("whole"):   # the build gets Spirit from its defences: the link asks for all of them
+        return raw_text({**e["item"], "implicit": []}, [x for x in e["item"]["explicit"] if DEFENCE.search(x)] + lines)
     return raw_text({**e["item"], "implicit": [], "quality": 0}, lines)
 
 
@@ -704,7 +710,7 @@ def prove(check: Checks, rares: list[dict], planner: Planner) -> None:
     poor = lambda e, p: worst_copy(e) if id(e) in mine else text_at(e, p)  # noqa: E731
     bare = check.all(poor)
     extra: dict = {}
-    for _ in range(4):
+    for _ in range(5):
         share_out(check, rares, plan, bare, extra, planner)
         got = check.all(poor)
         short = {(n, k): min(75, plan[n][k]) - got[n][k] for n in plan for k in RES if got[n][k] < min(75, plan[n][k]) - 0.01}
@@ -719,6 +725,13 @@ def prove(check: Checks, rares: list[dict], planner: Planner) -> None:
                 short[n, "chaos_res"] = min(CHAOS, p["chaos_res"]) - m["chaos_res"]
         if not short:
             break
+        # Spirit from the body armour's own evasion and energy shield (Lead me through Grace): only an armour with all of them is enough
+        hungry = {n for n, k in short if k == "spirit"}
+        if grace := [e for e in rares if e["slot"] == "Body Armour" and not e.get("whole") and any(worn(e, n) for n in hungry) and any(DEFENCE.search(x) for x in e["item"]["explicit"])]:
+            for e in grace:
+                e["whole"] = True
+            bare = check.all(poor)
+            short = {x: v for x, v in short.items() if x[1] != "spirit"}
         for x, v in short.items():
             extra[x] = extra.get(x, 0) + v
     for i, s in enumerate(check.todo):
@@ -855,7 +868,7 @@ def rare_links(e: dict, planner: Planner) -> None:
 
     def take(count: int, share: float, defence: float, base: bool) -> dict:
         mods = [[ids, None if v is None else tl.number(round(v * share, 1 if v < 20 else 0))] for ids, v in some]
-        return search(job, planner.filters, defence=defence, must=must, some=mods, at_least=min(count, possible), base=base)
+        return search(job, planner.filters, defence=1 if e.get("whole") else defence, must=must, some=mods, at_least=min(count, possible), base=base)
     half = math.ceil(len(some) / 2)
     # a weapon's other lines are its damage: half of them, also beside two that every copy needs
     count = half if e["slot"].startswith("Weapon") and some else 1 if len(must) >= 2 else max(1, half - 1) if must else max(min(2, len(some)), half)
@@ -1154,13 +1167,14 @@ def main() -> int:
 
     def enter(s: dict, slot: str, raw: str, copies: dict[str, int], **more) -> None:
         """Add an item; one that repeats an earlier item points to it, so each gets one link. A unique with other random lines
-        (Morior Invictus) is another copy to buy; one with other rolls of the same lines isn't."""
+        (Morior Invictus) is another copy to buy; one with other rolls of the same lines isn't, save a whole skill level
+        more (Prism of Belief +3 after +2), which is the dear part."""
         item = parse(raw, planner.bases)
         entry = {"stage": s["title"], "slot": slot, "item": item, "raw": raw, "cap": s["start"], "warn": [], "floor": {}, "runes": {}, **more}
         entries.append(entry)
         fixed = (planner.fixed_shapes(item["name"]) or set()) if item["rarity"] == "UNIQUE" and tl.unique_rolls(item["name"]) else set()
         key = json.dumps([item["rarity"], slot if item["rarity"] == "RARE" else "", item["name"] if item["rarity"] == "UNIQUE" else "", item["base"],
-                          sorted(x for x in map(tl.shape, item["explicit"]) if x not in fixed) if fixed else sorted(item["explicit"])])
+                          sorted(y for x in item["explicit"] if (y := x if LEVELS.search(x) else tl.shape(x)) not in fixed) if fixed else sorted(item["explicit"])])
         copies[key] = copies.get(key, 0) + 1
         first = seen.get(key)
         if first and (first["stage"] != s["title"] or item["rarity"] != "RARE"):

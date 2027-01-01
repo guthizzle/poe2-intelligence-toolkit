@@ -90,6 +90,15 @@ class PoorestCopies(unittest.TestCase):
         self.assertFalse(todo[0]["short"] or todo[1]["short"])
         self.assertEqual(sum(e["floor"].get("cold_res", 0) for e in (ring, other)), 80)
 
+    def test_an_armour_whose_defences_give_spirit_keeps_them_in_its_poorest_copy(self):
+        item = sl.parse(rare("Falconer's Jacket", "+150 to Evasion Rating", "106% increased Evasion and Energy Shield", "+46 to maximum Energy Shield", "+40% to Fire Resistance", "20% faster start of Energy Shield Recharge"), PLANNER.bases)
+        e = {"item": item, "floor": {"fire_res": 20}, "runes": {}, "cap": 90}
+        self.assertNotIn("increased Evasion", sl.worst_copy(e))
+        whole = sl.worst_copy({**e, "whole": True})
+        for line in ("+150 to Evasion Rating", "106% increased Evasion and Energy Shield", "+46 to maximum Energy Shield", "+20% to Fire Resistance"):
+            self.assertIn(line, whole)
+        self.assertNotIn("Recharge", whole)
+
     def test_most_fire_resistance_is_no_fire_resistance(self):
         self.assertEqual(sl.gives(["+1% to Maximum Fire Resistance"])["fire_res"], 0)
         self.assertEqual(sl.gives(["+12% to Fire Resistance"])["fire_res"], 12)
