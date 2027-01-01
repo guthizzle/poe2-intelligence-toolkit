@@ -77,6 +77,13 @@ function reveals() { return [...met].filter(([n]) => n != null).map(([n, l]) => 
     const sets = S.threes(P, item, m => num.get(m)) || (() => { const draw = S.offers(P, item, dice(5)); return [...Array(3000)].map(() => [draw().map(m => num.get(m)), 1 / 3000]); })();
     for (const [set, chance] of sets) { const took = takes(set); for (const i of took) for (const j of set) if (i !== j) { const k = i * lines.length + j; pairs.set(k, (pairs.get(k) || 0) + chance / took.length); } }
     return { item: plain(item), lines: lines.map(lineOf), rank, ends: lines.map(o => plain(S.choose(item, o))), to: lines.map(o => C.placeOf(craft, p, C.item(copied(S.choose(item, o))))?.n ?? null), pairs: [...pairs].map(([k, c]) => [Math.floor(k / lines.length), k % lines.length, c]) }; }) }; }); }
+/* Items made otherwise than the page says, as happens to everybody: an orb without its omen, a bone on a full side. For each the page has to say what to do, from the lines it really has. */
+const ODD = 40, seen = []; let odds = 0;
+function odd() { const rng = dice(77), some = seen.length <= ODD ? seen : [...Array(ODD)].map((_, i) => seen[Math.floor(i * seen.length / ODD)]), name = l => l.replace(/\s+/g, " ").trim();
+  for (const { item, n } of some) for (const use of ["Greater Exalted Orb", "Preserved Jawbone", "Preserved Rib"]) { const act = { use, omens: [] }; if (S.why(P, item, act)) continue; const made = (odds++, S.use(P, item, act, rng).item), own = made.mods.map(lineOf).map(name), what = `${own.join("; ")}${made.mods.some(m => m.hidden) ? "; unrevealed" : ""}, by a ${use} without an omen`;
+    page.put({ craft, at: n, paid: craft.cost, steps: [], began: "2026-01-01T00:00:00Z", ended: null, item: copied(item) }); page.paste(copied(made)); const text = words(page.el.innerHTML), head = text.trim().split("\n")[0];
+    for (const [, t] of head.matchAll(/“([^”]*)”/g)) if (!own.includes(name(t))) fault("no instruction that fits: the page names a line the item hasn’t", n, `“${t}” on ${what}`);
+    if (/isn’t in the plan/.test(text)) fault("no instruction for an item made otherwise", n, what); if (made.mods.some(m => m.hidden) && !(/^Reveal it/.test(head) && /class="(got )?order"|data-take|take the/i.test(page.el.innerHTML))) fault("no instruction for an unrevealed line beside others than planned", n, `“${head}” on ${what}`); } }
 (async () => { await new Promise(setImmediate);   // the page has its store
 for (let n = 0; n < tries; n++) { const rng = dice(7919 * (n + 1) + 104729 * seed), first = craft.places[0]; let item = build(starts[n % starts.length]), spent = craft.cost; const steps = []; let end = "sell";
   page.put({ craft, at: first.n, paid: craft.cost, steps: [], began: "2026-01-01T00:00:00Z", ended: null }); if (way === "paste") page.paste(copied(item));
@@ -92,9 +99,10 @@ for (let n = 0; n < tries; n++) { const rng = dice(7919 * (n + 1) + 104729 * see
       const i = pick(text, l, p); step.offers = l.map(o => plain(S.choose(item, o))); step.took = i; step.to = l.map(o => C.placeOf(craft, p, C.item(copied(S.choose(item, o))))?.n ?? null); next = S.choose(item, l[i]); }
     else { if (/don’t do this step: sell it/.test(text)) { const low = S.lowest(item)[0], good = (m.lines || p.lines).filter(x => x[4] && !x[3]).map(x => x[4]); if (low && good.some(g => fits(g + " or better", lineOf(low)))) { end = "sell"; break; } }   // the page says to look first, and what to do then
       const act = { use: p.use, omens: p.omens || [], ...(p.marks ? { marks: marksOf(p, item, text, m) } : {}) }, no = S.why(P, item, act); if (no) { fault("the step can’t be done", p.n, `${step.said}: ${no} On ${item.mods.map(lineOf).join("; ")}`); end = "stuck"; break; } next = S.use(P, item, act, rng).item; }
-    spent += p.cost || 0; const all = C.possible(C.results(craft, p, m.lines || p.lines), p, m.item), sure = all.length === 1 && all[0].place;
+    if (own_ && craft.rune && item.rarity === "rare") seen.push({ item, n: p.n }); spent += p.cost || 0; const all = C.possible(C.results(craft, p, m.lines || p.lines), p, m.item), sure = all.length === 1 && all[0].place;
     if (sure) page.press(0); else if (way === "paste" || !/data-got|data-take/.test(page.el.innerHTML)) page.paste(copied(next)); else if (p.use === "Reveal" && row != null && /data-take/.test(page.el.innerHTML)) page.press(row, "take"); else { const b = button(item, next, all); if (b.i < 0) { fault("no result on the page fits what came", p.n, next.mods.filter(x => !item.mods.includes(x)).map(lineOf).join("; ")); end = "no button"; item = next; steps.push({ n: null, from: p.n, item: plain(item) }); break; }
       const uses_ = new Set(b.twins.map(r => r.place && [r.place.use, ...(r.place.omens || [])].join())); if (uses_.size > 1 && b.twins.every(r => !r.told)) fault("two results read alike and lead to different steps", p.n, b.twins.map(r => r.name).join(" | ")); page.press(b.i); }
     item = next; }
   plays.push({ spent, end, steps }); }
-process.stdout.write(JSON.stringify({ plays, faults: [...faults.values()], reveals: way === "paste" ? reveals() : [] })); })();
+if (way === "paste") odd();
+process.stdout.write(JSON.stringify({ odds, plays, faults: [...faults.values()], reveals: way === "paste" ? reveals() : [] })); })();

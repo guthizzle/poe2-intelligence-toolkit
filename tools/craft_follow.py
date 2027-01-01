@@ -87,6 +87,8 @@ def judge(c: dict, got: dict, price, scale: float) -> tuple[list[dict], dict]:
         for s in play["steps"]:
             p, now = at.get(s["n"]), price(s["item"])
             now = None if now is None else now * scale
+            if p is None and s.get("said", "").startswith(("Sell it", "Reveal it")):   # not in the plan, but the page knows what to do with it
+                continue
             if p is None:
                 fault("no instruction: the page says the result isn't in the plan", s["from"], brings, f"worth {brings:.1f} div: {words(s['item'])}")
             elif s is not end and now is not None and now > WORTH * p["worth"] + 1:
@@ -163,6 +165,7 @@ def check(made: dict, r: dict, f: route_finder.Finder, tries: int, say=print) ->
             bad = x.get("broken") or x["kind"].startswith(("no instruction", "weaker items")) or not x.get("few") and sum(y["lost"] for y in faults if y["kind"] == x["kind"] and not y.get("few")) > LITTLE * c["sure"]
             good &= not bad
             say(f"  {'FAULT' if bad else 'small'}: {x['kind']}. Place {x['where']}, {x['times']} times, {x['lost']:.2f} div a craft. {x['says']}")
+    say(f"\n{got['paste'].get('odds', 0)} items made otherwise than the page says (an orb without its omen, a bone on a full side) pasted too.")
     wrong, many = orders(c, got["paste"]["reveals"], price, scale, tries)
     if many:
         cost, by = sum(f["cost"] for f in wrong), defaultdict(list)
