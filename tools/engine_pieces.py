@@ -649,7 +649,7 @@ def decide(argv: list[str]) -> int:
     if not rows:
         print(f"nothing saved for {a.skill} in this job. First: python tools/engine_pieces.py <draft> --engine \"<the one you chose>\" -o idea.xml", file=sys.stderr)
         return 1
-    by, said, odd = {r["piece"].lower(): r for r in rows}, {}, []
+    by, said, odd = {r["piece"].lower() for r in rows}, {}, []
     for verdict, text in [*(("in", t) for x in a.ins for t in x.split(";")), *(("out", t) for x in a.outs for t in x.split(";"))]:
         names, _, why = (t.strip() for t in text.partition("="))
         found = [names] if names.lower() in by else [n.strip() for n in names.split(",")]      # a name can have a comma of its own
@@ -659,10 +659,10 @@ def decide(argv: list[str]) -> int:
             elif verdict == "out" and len(why) < 8:
                 odd.append(f"{n}: out needs a reason: \"{n} = <why>\"")
             else:
-                said[n.lower()] = {**by[n.lower()], "at": stamp(), "verdict": verdict, "why": why}
+                said |= {r["id"]: {**r, "at": stamp(), "verdict": verdict, "why": why} for r in rows if r["piece"].lower() == n.lower()}    # a second -o run saves it again
     if said:
         records.save("engine-pieces", *said.values())
-    now = [said.get(r["piece"].lower(), r) for r in rows]
+    now = [said.get(r["id"], r) for r in rows]
     left = [r for r in now if not r["verdict"]]
     print(f"{rows[0]['skill']}, {rows[0]['engine']}: {sum(r['verdict'] == 'in' for r in now)} in, {sum(r['verdict'] == 'out' for r in now)} out, {len(left)} open" + (", so a search can start" if not left else ""))
     if left:

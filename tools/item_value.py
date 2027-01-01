@@ -470,11 +470,14 @@ def factors(item: dict, others: list[dict], model: value_model.Model | None, orb
 
 def lines(item: dict, others: list[dict], model: value_model.Model | None) -> list[dict]:
     """What each line multiplies the price by, against the middle listing of this kind, biggest first."""
-    out = []
-    for k, times in (model.against_usual(item) if model else {}).items():
-        here = sum(o["pool"] == item["pool"] and k in o["features"] for o in others)
-        out.append({"line": called(item, k), "times": times, "size": item["features"].get(k), "on_this_kind": here,
-                    "on_other_kinds": sum(k in o["features"] for o in others) - here})
+    out, worth, on, here = [], model.against_usual(item) if model else {}, Counter(), Counter()
+    for o in others:    # once through them all, not once a line: a search prices hundreds of items
+        if found := worth.keys() & o["features"].keys():
+            on.update(found)
+            if o["pool"] == item["pool"]:
+                here.update(found)
+    for k, times in worth.items():
+        out.append({"line": called(item, k), "times": times, "size": item["features"].get(k), "on_this_kind": here[k], "on_other_kinds": on[k] - here[k]})
     return sorted(out, key=lambda r: -abs(math.log(r["times"])))
 
 
