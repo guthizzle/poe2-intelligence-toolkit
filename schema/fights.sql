@@ -87,7 +87,9 @@ INSERT INTO "fight_trigger" VALUES
   ('TriggeredCatalysingDischargeAttackPlayer', 'Catalysing Discharge', 'catalysing-elements', 'time', 'other', NULL, 100, 0.833, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'measured',
    '3 every 2.5 s on one Tornado that stands on elemental ground, one cooldown shared by all elements. Pick the element with counts', 'C-179848710956782802', '1.0.1'),
   ('TriggeredThunderousImpactPlayer', 'Thunderous Impact', NULL, 'use', 'other', NULL, 100, 0.1, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
-   'Thunderstep: every landing sets it off, so it stops when you wait for mana. As if only leaps are pressed. Its Aftershocks are all taken to reach the boss', 'unique/thunderstep', '1.0.1');
+   'Thunderstep: every landing sets it off, so it stops when you wait for mana. As if only leaps are pressed. Its Aftershocks are all taken to reach the boss', 'unique/thunderstep', '1.0.1'),
+  ('ShatteringPalmExplosionPlayer', 'Freezing Explosion', 'shattering-palm', 'hit', 'other', NULL, 100, 0.1, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
+   'One set of shards on the boss: each palm shatters those of the palm before it and puts new ones on, so it stops when you wait for mana. Only shards on other enemies near the boss would add more', 'gem/shattering-palm', '1.0.1');
 
 -- The lines of a build that change its Bleeding or Poison through a fight. line: the line, with {chance}, {age} or {seconds} where its number stands.
 -- does: aggravate (the Bleeding there deals double until it ends), return (a Poison that runs out comes back as Necrotic Poison, without limit) or
@@ -141,7 +143,9 @@ INSERT INTO "fight_echo" VALUES
   ('Afterimages', 'echoing-strikes', 'EchoingStrikesPlayer', NULL, 'next use', NULL, 10, 0, 1, 1, 'Frenzy', 0.5, 0, 0.5, 1, 'estimate',
    'Echoing Strikes gives one afterimage and one more for each Frenzy Charge it consumes. They strike in other places, so how many reach one boss is not measured: the first one always, and none, half or all of the rest', 'keyword/echoing-skills', '1.0.1'),
   ('Forged Mirage', NULL, NULL, 'Consuming Redblade-Forged causes a Forged Mirage to Echo the Strike', 'every use', 'RedbladeForgePlayer', 10, 0.6, 1, 0, NULL, 0.5, 1, 1, 1, 'game text',
-   'Each Strike near the molten sphere consumes one Redblade-Forged, and a new one comes every 0.6 s', 'D-ascendancies', '1.0.0');
+   'Each Strike near the molten sphere consumes one Redblade-Forged, and a new one comes every 0.6 s', 'D-ascendancies', '1.0.0'),
+  ('Ancestral spirits', 'ahuanas-aid', NULL, 'Supported Strikes are Ancestrally Boosted', 'every use', NULL, NULL, 0, 2, 0, NULL, 0.5, 2, 2, 2, 'game text',
+   'An Ancestrally Boosted Strike summons two spirits that echo it, each for 50% less damage and otherwise the same [keyword/ancestral-boost, keyword/echoing-skills]. That both reach the boss you stand at isn''t measured', 'gem/ahuanas-aid', '1.0.1');
 
 -- What an enemy does to those around it when it dies. line: the words on the gem, passive or item (# is any number). does: explode (share of its maximum Life), plague (the
 -- poison damage it took, up to that share) spread (its poisons, to `most` enemies), burn (an ignite from that share of the hit's Overkill), or splash (not on a death: a Strike hits those around its target too). needs: poison, regular poison, or hit (the hit itself kills). radius_basis: estimate where the game names none.
@@ -181,6 +185,7 @@ INSERT INTO "pack_burst" VALUES
 -- much larger all of it is; fan_deg: degrees between two lines when one use makes several) or around (centred on you while you go on walking, with the reach of the weapon). beside_m: the area around each enemy hit, which hits the others there.
 -- jumps: one use strikes enemy after enemy inside the skill's radius; per_kill and per_magic: strikes that a kill of a normal and a magic monster adds; climbs: more damage for each
 -- strike before it. ring: a blast throws small ones around itself, from half_m to length_m away; base_m is its own radius and beside_m that of a small one, before more area.
+-- shards: one use coats every enemy inside base_m, and the next damage a coated one takes blows its shards up over beside_m, which sets off those of the others there.
 -- terrain_part: the part of the skill that goes off only on a wall, so it clears nothing in the open.
 CREATE TABLE "pack_skill" (
   "pob_id" TEXT PRIMARY KEY,
@@ -190,7 +195,7 @@ CREATE TABLE "pack_skill" (
   "reach_m" REAL NOT NULL,
   "grows" REAL,
   "grows_most" REAL,
-  "shape" TEXT CHECK ("shape" IN ('line', 'around', 'jumps', 'ring')),
+  "shape" TEXT CHECK ("shape" IN ('line', 'around', 'jumps', 'ring', 'shards')),
   "length_m" REAL,
   "half_m" REAL,
   "beside_m" REAL,
@@ -208,6 +213,7 @@ CREATE TABLE "pack_skill" (
 INSERT INTO "pack_skill" VALUES
   ('VipersBitePlayer', 'Viper''s Bite', 'vipers-bite', 1, 6.8, 0.05, 0.5, NULL, NULL, NULL, NULL, NULL, NULL, 'The serpent comes only to an enemy that is already heavily Poisoned: the first stab on a fresh one poisons it, taken as enough. Dash range is the client''s 68 units', 'gem/vipers-bite', '1.0.1', NULL, NULL, NULL, NULL),
   ('ViperStrikePlayer', 'Viper Strike', 'viper-strike', 0, 6.8, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Dash range is the client''s 68 units', 'gem/viper-strike', '1.0.1', NULL, NULL, NULL, NULL),
+  ('ShatteringPalmPlayer', 'Shattering Palm', 'shattering-palm', 0, 6.5, NULL, NULL, 'shards', NULL, NULL, 1.6, 3.8, NULL, 'The palm hits one enemy, coats all within 3.8 m, and the next damage a coated one takes blows its shards up over 1.6 m, so one blast sets off the next. The palm''s own damage comes before its shards, so the first on a pack only coats it: our reading, nobody tested the order. Dash range is the client''s 65 units', 'gem/shattering-palm', '1.0.1', NULL, NULL, NULL, NULL),
   ('SunderPlayer', 'Sunder', 'sunder', 0, 4, NULL, NULL, 'line', 6.5, 1.0, 1.2, 0.9, 60, 'Five areas in a row, 0.9 m long and each 0.2 m longer than the one before: 6.5 m. Nobody published how wide they are: 1 m to each side is our estimate. Up to 7 enemies hit in each area send a shockwave over 1.2 m, taken as one more hit as strong as the wave on each enemy beside them. Used from 4 m: the client lets it start 2.4 m further away than the mace reaches. More fissures (Upheaval, Seismic Upheaval, Kaom''s Madness, passives) go out from you side by side, and an enemy under two of them is hit once: players saw that in December 2024 and April 2025 (gap log), nobody tested 1.0. How far apart nobody published: 60 degrees is our estimate, from the only angle in the client''s data for Sunder, and a screenshot of one use would settle it; 25 instead of 60 clears about 15% faster', 'gem/sunder', '1.0.1', NULL, NULL, NULL, NULL),
   ('TriggeredThunderousImpactPlayer', 'Thunderous Impact', 'thunderous-impact', 0, 6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Goes off where a leap lands, so a leap carries it to the pack. How far a leap goes nobody published: 6 m is our estimate. Every Aftershock is taken to hit what the slam hit', 'unique/thunderstep', '1.0.1', NULL, NULL, NULL, NULL),
   ('CyclonePlayer', 'Cyclone', 'cyclone', 0, 0, NULL, NULL, 'around', NULL, NULL, NULL, NULL, NULL, 'Hits around you while you walk, as far as PoB says the weapon reaches: the game names no radius, and more area is taken to add nothing. Blood waves and sand disks are left out', 'gem/cyclone', '1.0.1', NULL, NULL, NULL, NULL),

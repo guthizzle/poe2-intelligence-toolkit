@@ -31,6 +31,7 @@ from pack_play import Burst, Skill, Store, clears  # noqa: E402
 
 SERPENT = re.compile(r"([\d.]+)% chance to create an additional serpent to attack a different target at least ([\d.]+) metres")
 STORES = re.compile(r"Stores ([\d.]+)% of damage per second of Poisons, up to ([\d,]+)")
+SHARDS = "ShatteringPalmExplosionPlayer"
 FISSURES = re.compile(r"creates? (an|\d+) additional fissures?\b", re.I)
 MORE_FISSURES = re.compile(r"([\d.]+)% (?:surpassing )?chance to create an additional fissure", re.I)
 BURNS = re.compile(r"Ignites as though dealing \+?([\d.]+)% of\s+Overkill damage")
@@ -184,6 +185,12 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
         s.thrown, s.hits = each, 1.0
     if known.get("shape") == "ring":
         ring(s, known, [x for x in pob.parts([name], every=True) if x["name"] == name], k)
+    if known.get("shape") == "shards":
+        blast = max((x for x in pob.parts() if x["id"] == SHARDS), key=lambda x: x["plain"], default=None)
+        if not blast:
+            raise ValueError(f"PoB shows no Explosion beside {name}, so its shards can't be counted")
+        wide = s.radius / known["base_m"] if s.radius else 1.0
+        s.coat, s.shard_radius, s.shard_hit, s.shard_crit_hit, s.radius, s.splash = known["base_m"] * wide, known["beside_m"] * wide, blast["plain"] * k, blast["crit_hit"] * k, 0.0, 0.0
     s.before, s.before_reach, waited = needed_first(pob, info, name, types["skill_types"])
     store = store_of(pob, k)
     if store and store.name.lower() in {n.lower() for n in less}:
@@ -230,7 +237,7 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     others = [a for a in r["ailments"] if a != "poison"]
     if others:
         assumed.append(f"{', '.join(others)} isn't in it, so this is too slow if that does the killing")
-    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "lines": s.lines, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.before + s.seconds * max(1.0, got["strikes"]), "ring": s.ring, "ring_m": s.ring_radius, "ring_far": s.ring_far, "strikes": got["strikes"], **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
+    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "lines": s.lines, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.before + s.seconds * max(1.0, got["strikes"]), "coat_m": s.coat, "shard_m": s.shard_radius, "ring": s.ring, "ring_m": s.ring_radius, "ring_far": s.ring_far, "strikes": got["strikes"], **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
             "bursts": [b["name"] for b in found] + ([store.name] if store else []), "assumed": assumed}
 
 
@@ -238,6 +245,8 @@ def covers(r: dict) -> str:
     beside = f", and {r['beside_m']:.1f} m around each it hits" if r["beside_m"] else ""
     if r["strikes"]:
         return f"{r['strikes']:.0f} strikes on one enemy after another within {r['radius_m']:g} m"
+    if r["coat_m"]:
+        return f"{r['coat_m']:.1f} m around the target with shards that blow up over {r['shard_m']:.1f} m at the next damage, from {r['reach_m']:g} m away"
     if r["ring"]:
         return f"{r['radius_m']:.1f} m around the target and {r['ring']} blasts of {r['ring_m']:.1f} m up to {r['ring_far']:g} m from it, from {r['reach_m']:g} m away"
     if r["walking"]:
