@@ -495,7 +495,7 @@ def paced(r: dict) -> bool:
 def as_strong(r: dict, most: int = 4) -> dict[int, list[str]]:
     """{a place it is sold at: what the cheapest saved weapons of its slot ask that have as much damage and the same +levels, and those with up to a tenth less that nothing stronger undercuts}, counted alike: a reader who added up a listing's damage
     without its quality and runes took much weaker weapons for better ones."""
-    pool = sorted((x for x in market.saved(r["pool"]) if x["features"].get("dps") and not x["corrupted"]), key=lambda x: x["div"]) if any(p.get("dps") for p in r["places"]) else []
+    pool = sorted((x for x in market.kept(r["pool"]) if x["features"].get("dps") and not x["corrupted"]), key=lambda x: x["div"]) if any(p.get("dps") for p in r["places"]) else []
     out = {}
     for p in r["places"]:
         if not p["use"] and p.get("dps") and pool:
@@ -562,7 +562,7 @@ def steps(r: dict, least: float = 0.02) -> list[str]:
     for p in shown:
         out.append(f"{p['n']:>3}. {p['looks']}   (met {p['met']:.2f} times a try, worth {money(p['worth'])})")
         if not p["use"]:
-            about = f"about {money(p['sells'])}"
+            about = f"about {money(p['sells'])}" + (", after the cost of its catalysts" if "% quality, so that +3 counts as +4" in (p["looks"] or "") else "")
             sale = f"Sell it for {about}" if p["role"] == "sell" else f"Salvage it: sell it for {about}"
             kept = "Finished: keep it" if p["role"] == "sell" else f"Start over with a new one, and sell this for {about}"
             out.append("       " + (kept if r.get("finish") else sale) + (f". It has {p['dps']:.0f} damage per second. The cheapest saved ones on any base with its +levels ask, those a little weaker first: {', '.join(others[p['n']]) or 'none saved'}" if p["n"] in others else ""))

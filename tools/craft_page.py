@@ -19,6 +19,8 @@ import statistics
 import sys
 import time
 from collections import Counter
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -106,6 +108,63 @@ def other(r: dict) -> str:
     return "With another first step, the profit per craft in div would be: " + says.partition(": ")[2].replace("anything else (", "others (the best of them: ") if says else ""
 
 
+POLISH = re.compile(r"; then (\d+) (.+?)s to (\d+)% quality, so that \+3 counts as \+4 \(([\d.]+) div\)")
+
+
+def polishing(r: dict) -> None:
+    """The catalysts a finished item still needs, put on each place it is sold at: {"use", "times", "quality", "cost"}, and its price told before their cost. The page once left them out and
+    called an amulet with +3 finished that sells as +4 (2027-01-01)."""
+    price = {n: v + market.gold().get(n, 0) for n, v in craft_sim.material_prices()["div"].items()}
+    for p in r["places"]:
+        if not p["use"] and (m := POLISH.search(p["looks"] or "")):
+            p["polish"] = {"use": m[2], "times": int(m[1]), "quality": int(m[3]), "cost": round(price[m[2]] * int(m[1]), 4) if m[2] in price else float(m[4])}
+            p["sells"] += p["polish"]["cost"]
+
+
+def quick(r: dict) -> str:
+    """The side no step touches, where an essence on a full side is the only step: then nothing on that side matters, nor the item's level. Else ""."""
+    first, *ends = r["places"]
+    added = {x["side"] for p in ends for x in p["lines"] if x["made"] == "craft" and x["locked"]}
+    if len(added) != 1 or any(p["use"] for p in ends) or not (first["use"] or "").startswith("Essence") or first["omens"]:
+        return ""
+    side = added.pop()
+    return {"prefix": "suffix", "suffix": "prefix"}[side] if sum(x["side"] == side for x in first["lines"]) == 3 and not any(x["good"] and x["side"] == side for x in first["lines"]) else ""
+
+
+HANDFUL = 5
+SAME = 0.95   # of this base's price: less, and another base is another craft
+
+
+@lru_cache(None)
+def plain_bases(pool: str) -> tuple[str, ...]:
+    """Bases of the slot without an implicit that changes how many modifiers they hold, and with enough saved listings to price them."""
+    rows, shown = market.kept(pool), market.kept_shown()
+    odd = {r["base"] for r in rows if "Modifier allowed" in shown.get(str(r["id"]), {}).get("mods", "")}
+    return tuple(b for b, n in Counter(r["base"] for r in rows).items() if n >= market.THIN and b not in odd)
+
+
+def bases(r: dict) -> list[str]:
+    """The bases a quick craft works on alike: what comes out is worth at least as much there."""
+    if not quick(r):
+        return []
+    model = market.learned(market.kept(r["pool"]))
+    ends = [[x["text"].replace("\n", " / ") for x in p["lines"]] for p in r["places"] if not p["use"]]
+    worth = lambda b: sum(model.estimate(market.item_value.prepared(b, l, market.price_match.features(l, {"quality": 20}), False)) for l in ends)  # noqa: E731
+    own = worth(r["base"])
+    return sorted(b for b in plain_bases(r["pool"]) if b != r["base"] and worth(b) >= SAME * own)
+
+
+def on_sale(r: dict, names: list[str], most: float) -> list[float]:
+    """What the starts of a quick craft asked in the last day, cheapest first, on any of its bases. None with a fractured line: makers disagree whether the essence works on those
+    (crafting/crafting-methods), and most on sale have none."""
+    other = quick(r)
+    side = {"suffix": "P", "prefix": "S"}[other]
+    want = [x["text"] for x in r["places"][0]["lines"] if x["good"]]
+    rows = [x for x in market.kept_shown().values() if x["base"] in names and x["div"] and not x["gone"] and datetime.now(timezone.utc) - x["time"] < timedelta(days=1)]
+    fits = lambda x: all(w in x["mods"] for w in want) and len(l := [m for m in x["mods"].split(" | ") if re.search(rf"\{{{side}\d+\}}$", m)]) == 3 and not re.search(r"(^|\| )[FC]:", x["mods"])  # noqa: E731
+    return sorted(x["div"] for x in rows if fits(x) and x["div"] <= most)
+
+
 def asks(r: dict) -> dict:
     """The start as a search asks for it: {"base" (empty: any of its slot), "mods", "not", "filters", "want": its lines, "strong"}."""
     first = r["places"][0]
@@ -114,11 +173,13 @@ def asks(r: dict) -> dict:
     least_ = strong(first) if r["start_rarity"] == "rare" else {}
     if r["start_rarity"] == "rare":   # how many lines of each side it holds decides what every step can hit
         for side in ("prefix", "suffix"):
+            if side == quick(r):
+                continue
             n = sum(x["side"] == side for x in first["lines"])
             mods.append(f"# {side.title()} Modifiers :: {n}:{n}")
     free = craft.free_of(r)
-    return {"base": "" if anywhere(r) else r["base"], "mods": mods, "not": [x[1:-1] for x in free if x[0] == "“"], "want": want, "strong": least_, "filters": ["corrupted=no", f"ilvl={r['item_level']}", *(f"{k}={v}:" for k, v in least_.items()),
-            *(f"{name}=no" for word, name in (("fractured", "fractured_item"), ("desecrated", "desecrated"), ("crafted", "crafted")) if word in free)]}
+    return {"base": "" if anywhere(r) or r.get("bases") else r["base"], "mods": mods, "not": [x[1:-1] for x in free if x[0] == "“"], "want": want, "strong": least_, "filters": ["corrupted=no", *([] if quick(r) else [f"ilvl={r['item_level']}"]), *(f"{k}={v}:" for k, v in least_.items()),
+            *(f"{name}=no" for word, name in (("fractured", "fractured_item"), ("desecrated", "desecrated"), ("crafted", "crafted")) if word in free or quick(r) and word != "desecrated")]}
 
 
 def buy(r: dict, chaos: float) -> dict:
@@ -134,7 +195,7 @@ def buy(r: dict, chaos: float) -> dict:
         link = trade_link.link(trade_link.build(a)[0], a.league)
     except (trade_link.NotFound, OSError):
         link = None
-    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in ask["want"]], "rest": craft.rest_of(r), "none": craft.free_of(r), "any": anywhere(r), "link": link, "strong": [[v, STRONG[k]] for k, v in ask["strong"].items()]}
+    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in ask["want"]], "rest": craft.rest_of(r), "also": r.get("bases") or [], "free": quick(r), "none": craft.free_of(r), "any": anywhere(r), "link": link, "strong": [[v, STRONG[k]] for k, v in ask["strong"].items()]}
 
 
 def one_floor(r: dict) -> None:
@@ -203,7 +264,8 @@ def title(r: dict) -> list[str]:
         for x in {x["good"]: x for x in p["lines"] if x["good"] and not x["good"].startswith(route_finder.ALSO)}.values():
             met[x["good"]] += p["met"]
             line.setdefault(x["good"], least(x).replace("\n", " / "))
-    return sorted((line[g] for g, n in met.items() if 2 * n >= sum(p["met"] for p in ends)), key=lambda t: "to Level of" not in t)
+    out = sorted((line[g] for g, n in met.items() if 2 * n >= sum(p["met"] for p in ends)), key=lambda t: "to Level of" not in t)
+    return [t.replace("+3 to Level", "+4 to Level") for t in out if "Maximum Quality" not in t] if ends and all(p.get("polish") for p in ends) else out
 
 
 def each(p: dict) -> int:
@@ -224,6 +286,9 @@ def needs(r: dict, runs: int = 20000) -> dict:
             cost += p["cost"] or 0
             to, end = [x for x in p["to"] if x[1] > 0], p["worth"]   # a result too rare to be saved counts as what the item was worth before
             p = at.get(dice.choices([n for n, _ in to], [c for _, c in to])[0]) if to else None
+        if p and p.get("polish"):
+            used[p["polish"]["use"]] = used.get(p["polish"]["use"], 0) + p["polish"]["times"]
+            cost += p["polish"]["cost"]
         seen.append(used)
         paid.append(cost)
         brought.append(p["sells"] if p and not p["use"] else max(end, 0))
@@ -269,6 +334,8 @@ def costs(r: dict) -> dict[str, float]:
             parts = {p["use"]: now.get(p["use"], 0) * each(p), **{o: now.get(o, 0) for o in p["omens"]}}
             for n in parts:
                 out.setdefault(n, now.get(n, 0) * p["cost"] / (sum(parts.values()) or 1))
+        elif p.get("polish"):
+            out.setdefault(p["polish"]["use"], p["polish"]["cost"] / p["polish"]["times"])
     return out
 
 
@@ -350,7 +417,7 @@ def openers() -> set[str]:
 
 
 def place(p: dict) -> dict:
-    out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", "damage" if x.get("hit") else x["good"], [] if x.get("bought") else [t for t in also(x["good"]) if t != least(x)]] for x in p["lines"]], "role": p["role"], "others": p.get("others", []), "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()], "power": [[round(p[k] / 5) * 5, STRONG[k]] for k in strong(p)]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {}) | ({"rolled": p["rolled"]} if p.get("rolled") else {})
+    out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", "damage" if x.get("hit") else x["good"], [] if x.get("bought") else [t for t in also(x["good"]) if t != least(x)]] for x in p["lines"]], "role": p["role"], "others": p.get("others", []), "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()], "power": [[round(p[k] / 5) * 5, STRONG[k]] for k in strong(p)]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {}) | ({"rolled": p["rolled"]} if p.get("rolled") else {}) | ({"polish": p["polish"]} if p.get("polish") else {})
     return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"] and p["marks"].replace("\n", " / "), "cost": p["cost"], "each": each(p), "to": p["to"], "times": round(p.get("times", 1), 1), **{k: p[k] for k in ("beside", "order") if p.get(k)}} if p["use"] else {})
 
 
@@ -515,6 +582,11 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
                 p["rolled"] = [[d, round(v * fair, 2)] for d, v in hits[p["n"]]]
         top = {p["n"]: p["rolled"][-1][1] for p in r["places"] if p.get("rolled")}
         one_price(r)
+        polishing(r)
+        r["bases"] = bases(r)
+        if quick(r):   # bought without a fractured line, so the example has none either
+            for x in (x for p in r["places"] for x in p["lines"] if not x["good"]):
+                x["locked"] = 0
         listed = {int(b["what"].rsplit(" ", 1)[1]): b["says"].split(" | ") for b in r["basis"] if b["what"].startswith(craft.ORDER)}
         brought = statistics.median([top[p["n"]] / hits[p["n"]][-1][1] for p in r["places"] if p.get("rolled")] or [1.0])   # what every price of the page was brought down by
         for p in r["places"]:
@@ -525,12 +597,19 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         for b in r["basis"]:   # a note to whoever searches, and on the page it named a step the plan doesn't have
             if b["what"] == craft.STOPS and (on := re.match(r"going on \((.*?)\) would bring ([\d.]+) after its cost instead of ([\d.]+)", b["says"])):
                 b["says"] = f"a rough sum says {on[1]} on the best usual end, worth {on[3]} div, could bring {on[2]} after its cost. It wasn't tested, so the plan sells"
+        if r["bases"] and len(seen := on_sale(r, [r["base"], *r["bases"]], r["start_cost"] + SAFE * max(min(r["sure"], r["typical"]), 0))) > r["start_listed"]:
+            dearer = seen[min(HANDFUL, len(seen)) - 1] - r["start_cost"]   # what a handful of them costs, not the one cheapest
+            r |= {k: r[k] + dearer for k in ("start_cost", "spent", "spent_bad", "spent_worst")} | {k: r[k] - dearer for k in ("sure", "typical", "lost_bad", "profit", "promised")}
+            r |= {"start_listed": len(seen), "sure_day": r["sure"] * min(r["sells_day"], len(seen))}
+            for b in r["basis"]:
+                if b["what"] == "start price":
+                    b["says"] = f"what the {min(HANDFUL, len(seen))} cheapest of {len(seen)} such amulets seen in the last day ask at most, on any of the bases named".replace("amulets", r["pool"])
         kept = blocks(r)
         give_up(r, kept)
         need = needs(r)
         need["money"] = sums(r, need["money"])
         need["last"] = [craft_sim.material_prices()["div"].get(n, 0) for n in (rune(r), "Blacksmith's Whetstone")] if rune(r) else None
-        crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": left if (left := craft_buyers.spare(r)) and not left["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"length": craft.length(r), "uses": round(r["uses"] or 0), "third": None if r["proof"] == "sales" else round(craft.careful(r), 2), "together": craft.together(r), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "weapon": weapon(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else []) + ([["who wears one", "market", w]] if (w := buyer(r, short=False)) else [])})
+        crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": left if (left := craft_buyers.spare(r)) and not left["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"length": craft.length(r), "uses": round((r["uses"] or 0) + sum(p["met"] * p["polish"]["times"] for p in r["places"] if p.get("polish"))), "third": None if r["proof"] == "sales" else round(craft.careful(r) - sum(p["met"] * p["polish"]["cost"] for p in r["places"] if p.get("polish")) / 3, 2), "together": craft.together(r), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "weapon": weapon(r), "buy": buy(r, chaos), "places": [place(p) | ({"free": quick(r)} if quick(r) else {}) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else []) + ([["who wears one", "market", w]] if (w := buyer(r, short=False)) else [])})
         if craft_weapon.can(r):
             crafts[-1] = craft_weapon.onto(crafts[-1], r, buy)
     says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}

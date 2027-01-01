@@ -57,7 +57,7 @@ def asks(r: dict) -> list[list]:
 
 @lru_cache(None)
 def on_sale(pool: str) -> list[dict]:
-    return market.saved(pool)   # seven seconds each time it is asked
+    return market.kept(pool)
 
 
 @lru_cache(None)

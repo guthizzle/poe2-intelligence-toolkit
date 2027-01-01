@@ -47,6 +47,9 @@ ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something
 THIN = 25      # listings of a base below which being better than all of them says nothing: such own sales were 3.3 times off with that cap, 1.5 without
 LONELY = 0.6   # of the model's price for an item no listing is like: 7 such own sales brought 0.53 of it in the middle, 2026-12-29
+WORN = {"amulets", "rings", "belts", "gloves", "boots", "helmets", "body"}   # slots where an item better than every listing it can be held beside is never priced under LONELY of the model: that listing can be
+# far worse, such as the start itself (a 30 div amulet was priced at 10). Own gloves that brought 38 were priced at 0, now 52, and no other own sale of worn items moves
+# by a tenth. Staves the model rates too high for it (2027-01-01)
 GOLD = 2.0     # divines for a million gold (owner, 2026-12-29)
 WHITE = 0.5    # divines for a white base of a much crafted kind: ten Sekhema Sandals of item level 82 asked 0.43 to 0.51 in December 2026
 NEAR = 8       # kinds of half-finished start for each number of good lines, the cheapest
@@ -135,6 +138,7 @@ class Pricer:
         dear = dearer(self.slot)
         self.fair = {b: min(1.0, dear.get(base, 1.0) / dear[b]) for b in dear}   # what an ask on another base comes to on this one; never more than it asks
         self.known, self.pool = item_value.line_worth(), listings.bases().get(base, "")   # as it was at the start: new listings land while a search runs, and each process learned them anew
+        self.worn = value_model.slot(self.pool) in WORN
         self.told: list[float] = []   # what the model says of each of them, asked for once
 
     def warm(self) -> None:
@@ -188,7 +192,10 @@ class Pricer:
         if better := self._second(self.same, lambda o: price_match.as_good(known, pool, features, o)):
             return min(estimate, better), better
         worse = self._second(self.same[::-1], lambda o: price_match.as_good(known, pool, o, features))
-        return min(estimate, worse) if worse and len(self.same) >= THIN else LONELY * estimate, None
+        alone = LONELY * estimate
+        if not worse or len(self.same) < THIN:
+            return alone, None
+        return min(estimate, max(worse, alone) if self.worn else worse), None
 
     @staticmethod
     def _second(rows: list[dict], fits) -> float | None:
@@ -263,10 +270,27 @@ def plain(base: str) -> list[dict]:
 
 def saved(pool: str) -> list[dict]:
     """Every saved listing of the slot, a weapon without a rune at what it has with iron runes in its sockets."""
+    return _of_slot(pool, item_value.saved(None), _shown)
+
+
+def _shown() -> dict[str, dict]:
+    return {str(i["id"]): i for i in listings.saved(None)}
+
+
+_once_rows, kept_shown = lru_cache(None)(lambda: item_value.saved(None)), lru_cache(None)(_shown)
+
+
+def _of_slot(pool: str, every: list[dict], shown_now) -> list[dict]:
     slot = value_model.slot(pool)
-    rows = [r for r in item_value.saved(None) if value_model.slot(r["pool"]) == slot]
-    shown = {str(i["id"]): i for i in listings.saved(None)} if any("dps" in r["features"] for r in rows) else {}
+    rows = [r for r in every if value_model.slot(r["pool"]) == slot]
+    shown = shown_now() if any("dps" in r["features"] for r in rows) else {}
     return [with_runes(r, listings.stats_of(shown[str(r["id"])])) if str(r["id"]) in shown else r for r in rows]
+
+
+@lru_cache(None)
+def kept(pool: str) -> list[dict]:
+    """saved(), read once: for what looks at many finished crafts, as each reading takes seven seconds. Don't change the rows."""
+    return _of_slot(pool, _once_rows(), kept_shown)
 
 
 @lru_cache(None)

@@ -188,7 +188,7 @@ class Market(unittest.TestCase):
         plain, last = market.polished(amulet("+3 to Level of all Spell Skills"), {"Sibilant Catalyst": 0.2})
         self.assertIsNone(last)
         raised, last = market.polished(amulet("+3 to Level of all Spell Skills", "+20% to Maximum Quality"), {"Sibilant Catalyst": 0.2})
-        self.assertEqual((raised["lines"][0][0], last["times"], round(last["cost"], 2)), ("+4 to Level of all Spell Skills", 7, 1.4))
+        self.assertEqual((raised["lines"][0][0], last["times"], round(last["cost"], 2)), ("+4 to Level of all Spell Skills", 34, 6.8))
         self.assertIsNone(market.polished(amulet("+3 to Level of all Projectile Skills", "+20% to Maximum Quality"), {"Sibilant Catalyst": 0.2})[1])
 
     def starts(self, base: str, rows: list[tuple[str, float]], **how) -> list[dict]:
@@ -383,11 +383,12 @@ class OwnUse(unittest.TestCase):
 class Prices(unittest.TestCase):
     """The model's price is capped by what a buyer could take instead."""
 
-    def pricer(self, model: float, listed: list[tuple[float, float]]) -> market.Pricer:
+    def pricer(self, model: float, listed: list[tuple[float, float]], worn: bool = False) -> market.Pricer:
         p = object.__new__(market.Pricer)
         p.base, p.models = "Gold Amulet", [mock.Mock(estimate=lambda item: model)]
         p.same = [{"div": div, "features": {"es": good}} for div, good in sorted(listed)]
         p.told, p.known, p.pool = [0.0] * len(listed), None, "amulets"
+        p.worn = worn
         return p
 
     def price(self, *a):
@@ -402,7 +403,10 @@ class Prices(unittest.TestCase):
         self.assertEqual(self.price(40, [(1, 0)] * market.THIN + [(10, 3), (30, 4), (60, 2)]), (30, None))
         self.assertEqual(self.price(40, [(10, 3), (30, 4), (60, 2)]), (24, None), "three listings say nothing about what a better one brings")
         self.assertEqual(self.price(40, []), (24, None))
-
+        beaten = [(1, 0)] * market.THIN + [(10, 3), (10, 4)]
+        with mock.patch.object(market.Pricer, "_as_strong", lambda *_: 99):   # an amulet has no defence of its own
+            self.assertEqual(self.price(40, beaten, True), (24, None), "what a worn item beats can be its own start: that ask says little")
+            self.assertEqual(self.price(40, beaten), (10, None))
 
     def test_a_weak_item_never_costs_what_only_strong_ones_ask(self):
         """All saved listings came from a search for strong ones: nothing shows that anybody pays for a weak one."""
@@ -502,7 +506,7 @@ class Buyers(unittest.TestCase):
         ends = [{"n": n, "use": None, "role": "sell", "met": 0.5, "sells": 9.0, "dps": 700.0} for n in (1, 2)]
         run = {"pool": "sticks", "base": "Oak Stick", "finish": None, "places": ends, "lines": whole(1) + whole(2) + [line(2, "suffix", "+20 to Dexterity")]}
         saved = [{"base": "Oak Stick", "corrupted": False, "div": 5.0 + i % 7, "features": {"dps": 600.0 + 10 * i}, "mods": "+4 to Level of all Melee Skills", "rarity": {"# to dexterity": {"side": "suffix"} if i % 2 else None}} for i in range(60)]
-        with mock.patch.object(craft_buyers.market, "saved", return_value=saved):
+        with mock.patch.object(craft_buyers.market, "kept", return_value=saved):
             left = craft_buyers.spare(run)
         self.assertEqual((left["side"], left["same"], left["more"]), ("suffix", ["# to dexterity"], []))
 
@@ -790,6 +794,23 @@ class Joined(unittest.TestCase):
         self.assertEqual(sells, sorted(sells), "more damage is never worth less")
         self.assertLess(sells[3], 25, "735 damage isn't worth three times what 750 is")
         self.assertAlmostEqual(r["places"][0]["worth"], was["places"][0]["worth"], places=3, msg="what it all brings stays")
+
+    def test_a_finished_amulet_still_gets_its_catalysts(self):
+        """Left out, the page sold an amulet with +3 at the price of one with +4."""
+        line = lambda text, side, made="roll", locked=0, good="": {"text": text, "side": side, "made": made, "locked": locked, "good": good}  # noqa: E731
+        fillers, more = [line(f"+{n} to maximum Mana", "prefix") for n in (30, 40, 50)], line("+20% to Maximum Quality", "prefix", "craft", 1, "+20% to Maximum Quality")
+        level = line("+3 to Level of all Test Skills", "suffix", good="+3 to Level of all Test Skills")
+        r = {"places": [{"n": 1, "use": "Essence of Test", "omens": [], "looks": "", "lines": [*fillers, level]},
+                        {"n": 2, "use": None, "role": "sell", "met": 1.0, "sells": 8.0, "looks": "x; then 7 Test Catalysts to 34% quality, so that +3 counts as +4 (2.1 div)", "lines": [*fillers[:2], level, more]}]}
+        with mock.patch.object(craft_page.craft_sim, "material_prices", lambda: {"div": {"Test Catalyst": 0.3}}), mock.patch.object(craft_page.market, "gold", lambda: {}):
+            craft_page.polishing(r)
+        self.assertEqual(r["places"][1]["polish"], {"use": "Test Catalyst", "times": 7, "quality": 34, "cost": 2.1})
+        self.assertAlmostEqual(r["places"][1]["sells"], 10.1)
+        self.assertEqual(craft_page.title(r), ["+4 to Level of all Test Skills"])
+        self.assertEqual(craft_page.quick(r), "suffix", "all prefixes are taken: nothing among the suffixes matters")
+        r["places"][0]["lines"] = [*fillers[:2], level]
+        self.assertEqual(craft_page.quick(r), "", "with a prefix missing the essence can take the +levels")
+
 
 
 if __name__ == "__main__":

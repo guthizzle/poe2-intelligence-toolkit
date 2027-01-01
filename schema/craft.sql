@@ -408,7 +408,9 @@ INSERT INTO "craft_recipe" VALUES
   ('Origin Core', 'Origin Cradle', 1);
 
 -- Catalyst quality that lifts a "+levels" line of a finished amulet by one: 3 x 1.34 counts as 4, 20% quality isn't enough (S-0592), so the amulet needs the line `needs`.
--- uses: catalysts of 5% each to reach `quality`.
+-- uses: catalysts to reach `quality`, an estimate: about 1% each on an amulet of item level 75 or more, as the higher the item level the less one adds (raiddex.com and timesaver.gg, read 2027-01-01; nobody gives the
+-- number). Of 289 saved rare amulets with +20% maximum quality and 34 to 39%, 201 stand at exactly 34 and 79 at 35, which steps of 5% can't give, and the market agrees: spell, melee and minion ones with +4 ask as
+-- much more than the same with +3 as 30 to 40 catalysts cost. It said 7 until then, and a craft lived off that. To settle it: one catalyst on such an amulet, and read its quality.
 CREATE TABLE "craft_quality" (
   "catalyst" TEXT PRIMARY KEY REFERENCES item_name(name),
   "line" TEXT NOT NULL,
@@ -419,9 +421,9 @@ CREATE TABLE "craft_quality" (
 );
 
 INSERT INTO "craft_quality" VALUES
-  ('Sibilant Catalyst', '+3 to Level of all Spell Skills', '+4 to Level of all Spell Skills', '+20% to Maximum Quality', 34, 7),
-  ('Reaver Catalyst', '+3 to Level of all Melee Skills', '+4 to Level of all Melee Skills', '+20% to Maximum Quality', 34, 7),
-  ('Necrotic Catalyst', '+3 to Level of all Minion Skills', '+4 to Level of all Minion Skills', '+20% to Maximum Quality', 34, 7);
+  ('Sibilant Catalyst', '+3 to Level of all Spell Skills', '+4 to Level of all Spell Skills', '+20% to Maximum Quality', 34, 34),
+  ('Reaver Catalyst', '+3 to Level of all Melee Skills', '+4 to Level of all Melee Skills', '+20% to Maximum Quality', 34, 34),
+  ('Necrotic Catalyst', '+3 to Level of all Minion Skills', '+4 to Level of all Minion Skills', '+20% to Maximum Quality', 34, 34);
 
 -- How likely each modifier is in each pool, one row per modifier and where its weight comes from. The game's files hold no weights (every line there is 0 or 1):
 -- "community" is the Prohibited Library's estimate from recombinators and trade listings (poe2db.tw, craftofexile.com), "assumed" takes an ordinary weight of the

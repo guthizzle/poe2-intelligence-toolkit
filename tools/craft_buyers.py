@@ -126,7 +126,7 @@ def spare(r: dict) -> dict | None:
         return None
     levels = lambda t: next(iter(re.findall(r"\+(\d) to Level of all (?:Melee|Projectile|Attack)", t)), "0")  # noqa: E731
     have = max((levels(x["text"]) for p in ends for x in of[p["n"]]), default="0")
-    rows = [x for x in market.saved(r["pool"]) if x["features"].get("dps") and not x["corrupted"] and x["div"] >= 1 and abs(int(levels(x["mods"])) - int(have)) <= 1]
+    rows = [x for x in market.kept(r["pool"]) if x["features"].get("dps") and not x["corrupted"] and x["div"] >= 1 and abs(int(levels(x["mods"])) - int(have)) <= 1]
     rows = mine if len(mine := [x for x in rows if x["base"] == r["base"]]) >= 40 else rows   # the damage has the base in it, so other bases of the slot say the same where this one has few
     if len(rows) < 40:
         return None
