@@ -43,7 +43,7 @@ function offers(c, x = null) { x ||= begun(c); const ends = t => [...new Set([W.
   return { points, once: g.echo ?? null }; }
 
 /* A base before any step: { most: the most to pay for it, 0 when it isn't worth making, brings: what it makes before its own price, why }. */
-function pay(c, x = null) { x ||= begun(c); const f = first(c, x), it = f ? f.it : x.it, o = c.plan ? P.odds(c, it, 400) : W.odds(c, it), cost = f ? f.cost : 0, mid = o.middle - cost, brings = o.mean - cost, own = .5 * (mid + Math.min(c.cost || mid, mid)), most = brings - own < 3 && brings - own < .5 * own ? 0 : Math.floor(10 * own) / 10;
+function pay(c, x = null) { x ||= begun(c); const f = first(c, x), it = f ? f.it : x.it, o = c.plan ? P.odds(c, it, 400) : W.odds(c, it), cost = f ? f.cost : 0, mid = o.middle - cost, brings = o.mean - cost, own = .5 * (mid + Math.min(c.cost || mid, mid)), el = !c.plan && it.p?.length === 1 && it.p[0].l.el, row = el && c.buy?.table?.find(([a]) => el >= a), most = row ? row[1] : brings - own < 3 && brings - own < .5 * own ? 0 : Math.floor(10 * own) / 10;   // the table on the page first: beside it, a sum of its own said 5.5 where the table said 3.5
   return { most: Math.max(0, most), brings, why: most > 0 ? "" : brings < 1 ? "Going on would bring next to nothing." : "At any price that pays on average, a craft with ordinary luck makes too little." }; }
 /* An item to be sold: { prices: [what to list it at, then lower ones, the last what the profit counts on], needs: what to do to it first }. */
 function ask(c, x) { const t = x.text || "", holes = (t.match(/^Sockets: (.*)$/m)?.[1].match(/S/g) || []).length, q = +(t.match(/^Quality[^\n]*?\+(\d+)%/m)?.[1] || 0), needs = [], fixed = x.over;

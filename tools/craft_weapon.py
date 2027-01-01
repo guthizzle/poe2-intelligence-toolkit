@@ -191,17 +191,18 @@ def worth_paying(r: dict, sums: dict, weaker: list[list[float]], main: float, li
     what an ordinary one brings, as the page's own does."""
     main = math.floor(main)
     loses = lambda nets, most: round(sum(x < most for x in nets) / len(nets), 2)  # noqa: E731
-    rows = [[main, round(limit, 1), round(sums["sure"] + r["start_cost"] - limit, 1), loses(sums["nets"], limit), round(sums["bad"] - r["start_cost"] + limit, 1)]]
+    top, rows = 0.0, [[main, round(limit, 1), round(sums["sure"] + r["start_cost"] - limit, 1), loses(sums["nets"], limit), round(sums["bad"] - r["start_cost"] + limit, 1)]]
     for a, mean, middle, nets, paid in weaker:
         most = math.floor(10 * min(limit, 0.5 * (middle + min(r["start_cost"], middle)))) / 10
         if most < max(0.3, 0.15 * limit) or mean - most < PAYS:
             break
         if main - a < 5:
             continue
-        if most >= 0.8 * rows[-1][1]:   # as good as the row above: one row, at the lower of the two
-            most = min(most, rows[-1][1])
-            if len(rows) > 1:
-                rows.pop()
+        most = min(most, rows[-1][1])
+        if len(rows) > 1 and most >= 0.8 * top:   # as good as the row's best: one row, at the lower of the two. Held beside the row before it alone, they crept together, and one of 129 was told 3.5 where the check said 5.5 (2027-01-01)
+            rows.pop()
+        else:
+            top = most
         rows.append([a, most, round(min(mean - most, rows[-1][2]), 1), loses(nets, most), round(most + paid, 1)])
     return rows
 
