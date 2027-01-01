@@ -154,6 +154,11 @@ class NoButton(unittest.TestCase):
         self.assertAlmostEqual(mf.runs_itself({"Flask 2": self.LAVIANGA}, "", halved=True)["mana"], r["mana"] / 2)
         self.assertIsNone(mf.flask_of({"Flask 2": self.LAVIANGA}, self.LAVIANGA))
 
+    def test_increased_flask_recovery_is_put_on_top(self):
+        alone = mf.runs_itself({"Flask 2": self.LAVIANGA}, self.LAVIANGA)
+        self.assertAlmostEqual(mf.flask_times(alone, {"mana_flask": 1.7, "life_flask": 1})["mana"], alone["mana"] * 1.7)
+        self.assertEqual(mf.flask_times(alone, {}), alone)
+
     def test_a_flask_with_modifiers_has_pobs_numbers(self):
         flask = {"Flask 2": "Rarity: MAGIC\nUltimate Mana Flask\nUltimate Mana Flask\nQuality: 20\n50% increased Amount Recovered"}
         known = {"Flask 2": {"mana": 558.0, "seconds": 3.0, "per_use": 10, "charges": 75, "instant": 0.9}}

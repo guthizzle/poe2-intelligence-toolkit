@@ -544,6 +544,31 @@ local function impale_part(row, o, by, hand, mean, ms, env)
 	end
 end
 
+-- How many Grenades one use throws, and how much longer it takes. A Crossbow skill fires additional Projectiles one after another, each can hit
+-- the same target, each after the first takes a share of the attack time the gem names, and each spends a Cooldown use; the use is paid once
+-- (keyword/crossbows, the gem's own stats). PoB shows the count of them and leaves damage and time as they are for Grenades.
+local thrown = setmetatable({}, { __mode = "k" })
+local function throw_in_turn(skill)
+	local effect, mods, cfg = skill.activeEffect and skill.activeEffect.grantedEffect, skill.skillModList, skill.skillCfg
+	if not (effect and mods and skill.skillTypes and skill.skillTypes[SkillType.Grenade]) then return end
+	local share, in_turn = 0, false
+	local first = effect.statSets and effect.statSets[1] or {}
+	for _, stat in ipairs(first.stats or {}) do in_turn = in_turn or stat == "projectiles_crossbow_barrage" end
+	for _, stat in ipairs(first.constantStats or {}) do if stat[1] == "crossbow_barrage_attack_time_ratio_%" then share = stat[2] end end
+	if not in_turn then return end
+	local own = 0   -- what this part of the skill throws by itself: the small Grenades of a Cluster Grenade
+	local set = skill.activeEffect.statSet and skill.activeEffect.statSet.statSet or {}
+	for _, stat in ipairs(set.constantStats or {}) do if stat[1] == "base_number_of_projectiles" then own = stat[2] - 1 end end
+	local n = (mods:Sum("BASE", cfg, "ProjectileCount") - own + 2 * mods:Sum("BASE", cfg, "TwoAdditionalProjectilesChance") / 100 + mods:Sum("BASE", cfg, "SurpassingProjectileChance") / 100)
+		* mods:More(cfg, "ProjectileCount")
+	if n <= 1 or mods:Flag(cfg, "NoAdditionalProjectiles") and not (skill.skillData and skill.skillData.fixedProjectileCount) then n = 1 end
+	thrown[skill] = n
+	if n == 1 then return end
+	mods:ReplaceMod("DPS", "MORE", (n - 1) * 100, "Grenades thrown in turn")
+	mods:ReplaceMod("SkillAttackTime", "MORE", (n - 1) * share, "Grenades thrown in turn")
+	mods:ReplaceMod("CooldownRecovery", "MORE", (1 / n - 1) * 100, "Grenades thrown in turn")
+end
+
 -- A skill taken apart for tools/fights.py: what one plain and one critical hit deal on this enemy, how often, and what each leaves behind.
 -- PoB's own hit DPS is always plain and critical hit by crit chance, times hits_ps.
 local function fight_part(o, ms, env)
@@ -562,7 +587,7 @@ local function fight_part(o, ms, env)
 	local plain = average / (1 + c * (multi - 1))
 	local row = { name = effect.name:gsub(" %(<<.*>>%)", ""), id = effect.id, set = set.index or 1, part = set.statSet and set.statSet.label or "", skill_part = ms.skillPartName, plain = plain, crit_hit = plain * multi, crit = c * 100,
 		lo = mean > 0 and lo / mean or 1, hi = mean > 0 and hi / mean or 1, speed = num(by.Speed), hits_ps = num(by.HitSpeed or by.Speed) * num(by.DpsMultiplier or 1),
-		dot_dps = math.max(0, num(by.TotalDotDPS) - num(by.BleedDPS) - num(by.PoisonDPS) - num(by.IgniteDPS)), cooldown = num(by.Cooldown), stored = num(ms.skillData.storedUses), duration = num(by.Duration), projectiles = num(by.ProjectileCount), shotgun = shotgun,
+		dot_dps = math.max(0, num(by.TotalDotDPS) - num(by.BleedDPS) - num(by.PoisonDPS) - num(by.IgniteDPS)), cooldown = num(by.Cooldown), stored = num(ms.skillData.storedUses), duration = num(by.Duration), projectiles = num(by.ProjectileCount), in_turn = thrown[ms] or 1, shotgun = shotgun,
 		triggered = (ms.skillTypes[SkillType.Triggered] or ms.triggeredBy ~= nil) and true or false, triggers_ps = num(by.SkillTriggerRate), minion = ms.minion and true or false,
 		held = ms.skillTypes[SkillType.Channel] and true or false, ailments = {},
 		mult = num(by.DpsMultiplier or 1), detonation = num(o.DetonationTime), limit = num(o.ActiveEarthquakeLimit) }
@@ -692,10 +717,20 @@ local function keep_hidden_numbers()
 	local offence = calcs.offence
 	calcs.keeps_hidden_numbers = true
 	calcs.offence = function(env, actor, skill)
+		throw_in_turn(skill)
 		local r = offence(env, actor, skill)
 		local mods, cfg = skill.skillModList, skill.skillCfg
 		if actor.output and mods then
 			actor.output.PoisonRate = calcLib.mod(mods, cfg, "PoisonFaster") / calcLib.mod(mods, cfg, "PoisonSlower")
+		end
+		if actor == env.player and actor.output then   -- increased recovery from flasks, for flasks that run by themselves: PoB leaves those out
+			for _, res in ipairs({ "Mana", "Life" }) do actor.output[res .. "FlaskMod"] = calcLib.mod(actor.modDB, nil, "Flask" .. res .. "Recovery") end
+			for _, node in pairs(env.allocNodes or {}) do   -- Celestial Concoction: increased Mana Regeneration Rate counts for mana flasks too; PoB doesn't read it
+				if node.sd and table.concat(node.sd, " "):find("Mana Regeneration Rate also%s+apply to amount of Mana Recovered by Flasks") then
+					actor.output.ManaFlaskMod = actor.output.ManaFlaskMod + actor.modDB:Sum("INC", nil, "ManaRegen") / 100
+					break
+				end
+			end
 		end
 		local typed = actor.modDB:Sum("INC", { source = "Custom" }, "LootRarity")
 		if actor == env.player and actor.output and typed == 0 then
@@ -776,7 +811,7 @@ local function metrics(o, override)
 		poison_chance = num(o.PoisonChancePerHit),
 		ignite_dps = num(o.IgniteDPS),   -- before PoB's cap on all damage over time together
 		mana_cost_ps = num(o.ManaPerSecondCost) * held, mana_cost = num(o.ManaCost), duration = num(o.Duration), mana_regen = num(o.ManaRegenRecovery),
-		mana_leech = gain_rate(o, "Mana"), mana_on_hit = num(o.ManaOnHitRate), mana_unreserved = num(o.ManaUnreserved),
+		mana_leech = gain_rate(o, "Mana"), mana_flask = num(o.ManaFlaskMod or 1), life_flask = num(o.LifeFlaskMod or 1), mana_on_hit = num(o.ManaOnHitRate), mana_unreserved = num(o.ManaUnreserved),
 		life_cost_ps = select(2, life_cost(o, held)), life_regen = num(o.LifeRegenRecovery),
 		life_leech = gain_rate(o, "Life"), life_on_hit = num(o.LifeOnHitRate), spirit_unreserved = num(o.SpiritUnreserved),
 		str = num(o.Str), dex = num(o.Dex), int = num(o.Int),

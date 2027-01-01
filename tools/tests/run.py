@@ -119,6 +119,7 @@ SUITES = [
     ("passive tree points", "quick", "unittest", "tools/tests/test_tree_path.py"),
     ("review checks", "quick", "unittest", "tools/tests/test_review_checks.py"),
     ("small passives", "quick", "unittest", "tools/tests/test_small_passives.py"),
+    ("build places", "quick", "unittest", "tools/tests/test_build_place.py"),
     ("levelling trees", "quick", "unittest", "tools/tests/test_levelling_tree.py"),
     ("campaign stash", "quick", "unittest", "tools/tests/test_campaign_kit.py"),
     ("loot filter", "quick", "unittest", "tools/tests/test_loot_filter.py"),

@@ -109,6 +109,9 @@ resistance. The next point goes to the smallest one that truly applies.
   add, with at most one full respec, and take a mechanic once the build can use it.
 
 <!-- step: finish -->
+**Files have one place each.** Ask `build_place.py where "<build>"` before you save or copy one, here or to the player's computer. One
+dev file a build: levels, budgets and versions are loadouts in it, never files beside it. A newer copy replaces the older one, no backups. The player's own files are never moved, renamed or changed.
+
 ## What kills most builds
 
 Mana after the + level item. Spirit or attributes that don't add up, or only on one weapon set. A skill on the wrong set. A
