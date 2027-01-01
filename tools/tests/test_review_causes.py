@@ -61,14 +61,14 @@ class Causes(unittest.TestCase):
         said = self.failed("LR-2", "x | source | same: no-cost-told", kind="answer", subject="b")
         self.assertIn("MENDED ELSEWHERE ONLY, no-cost-told", said)
         self.assertIn("Nothing holds it up", self.call("ready", "build", "a"))
-        self.assertIn("no-cost-told", self.call("ready", "answer", "b"))
+        self.assertIn("no-cost-told", self.call("list", "answer"))
         ran = lambda proof, review, folder: "cost: none told" if proof.startswith("check") else "pack would take it as it was."  # noqa: E731
         args = ("mend", "no-cost-told", "--kind", "answer", "--what", "the check now asks each answer for its cost", "--proof", "check.py {}", "--caught", "cost:")
         with mock.patch.object(rc, "run_on", ran):
             self.assertIn("nobody runs it before", self.stops(*args))
         with self.prints({"LR-2": "cost: none told"}):
             self.assertIn("is mended", self.call(*args))
-        self.assertIn("Nothing holds it up", self.call("ready", "answer", "b"))
+        self.assertIn("No cause holds up", self.call("list", "answer"))
 
     def test_a_page_drawn_anew_from_one_saved_craft_is_another_version(self):
         """One saved craft failed 13 page reviews with changes to the page between them."""

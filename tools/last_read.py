@@ -238,7 +238,7 @@ def in_words(kind: str, asked: str, message: str, names: list[str], notes: str) 
     if silent := message_check.unanswered(asked, message, notes):
         out.append(("unanswered", f"the request names {', '.join(silent)}, and neither the reply nor the notes say a word about it. Say for each whether it is in, what it would replace, and what it changes in damage and effective life"))
     if kind == "interim":
-        out += message_check.answer(asked, message, notes)
+        out += message_check.answer(asked, message, notes, names)
     if kind == "build":
         out += [("left-out", x) for x in message_check.left_out(message, notes)] + [("best-case", message_check.BEST_CASE)] * message_check.best_case(message)
     return out
@@ -286,9 +286,11 @@ def cmd_pack(a) -> int:
         raise SystemExit("Not packed. Every reader asks for this, so change the reply first:\n  " + "\n  ".join(f"{name}: {what}" for name, what in bad) + '\nOr, when it is right as it is: --fine <check>="<why>"')
     if a.kind == "build" and (beside := [f.name for f in ingame_build.rivals(shown[0].parent, ingame_build.base_name(shown[0])) if f.name not in {x.name for x in shown}]):
         raise SystemExit(f"Not packed: they also get {', '.join(beside)}. --show it, or the reader judges half of what they get")
+    if a.kind == "interim" and (same := next((r["id"] for r in reversed(reads()) if r["kind"] == "interim" and r.get("verdict") == "fail" and r["message"].strip() == message.strip()), None)):
+        raise SystemExit(f"Not packed: {same} failed with this very reply. Correct it first: python tools/last_read.py show {same}")
     job = jobs.current() or {}
     subject = Path(a.subject).name if a.kind == "build" else a.subject
-    if held := review_causes.gate(CAUSES[a.kind], subject, job.get("id"), a.kind in ("interim", "concept")):     # they act on an answer now, and an idea has no stages yet: only its own causes hold these up
+    if held := review_causes.gate(CAUSES[a.kind], subject, job.get("id"), a.kind in ("interim", "concept"), asked):     # they act on an answer now, and an idea has no stages yet: only its own causes hold these up
         raise SystemExit("Not packed. " + held)
     if a.kind == "build":
         if open_ := in_file(shown[0]):
