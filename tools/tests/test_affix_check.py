@@ -49,6 +49,13 @@ class RealItems(unittest.TestCase):
                              (head + "\n77% increased Physical Damage\n+188 to Accuracy Rating", {"LocalPhysicalDamagePercent", "PhysicalDamage", "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"})):
             self.assertEqual(set().union(*(m["groups"] for m in gear_search.worn_mods(text)[2])), groups)
 
+    def test_a_modifier_from_a_runes_own_pool_has_its_own_side(self):
+        """Boots with Uhtred's Sidereus roll Dodge Roll distance as a prefix; it was taken for the desecrated suffix of half the size."""
+        boots = ("Rarity: RARE\nMade Up\nNoble Sabatons\nItem Level: 82\nSockets: S\nRune: Uhtred's Sidereus\nImplicits: 1\n{enchant}{rune}Can roll Chronomancy modifiers\n"
+                 "35% increased Movement Speed\n+0.5 metres to Dodge Roll distance\n+120 to maximum Life\n+43% to Fire Resistance\n+43% to Lightning Resistance\n+33 to Dexterity")
+        self.assertEqual(fails(boots), [])
+        self.assertTrue(fails(boots + "\n+43% to Cold Resistance"))
+
     def test_fourth_prefix_still_fails(self):
         robe = ITEMS["Onslaught Veil"].replace(
             "Corrupted", "{prefix}+(80-89) to maximum Life\nCorrupted")
