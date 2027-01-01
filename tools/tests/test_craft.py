@@ -223,6 +223,25 @@ class Market(unittest.TestCase):
             market.starts(look, rows, "Oak Stick", 50, pool=pool)
         self.assertEqual({x["text"]: x["made"] for x in seen[0]}, {"+20% to Maximum Quality": "craft", "+4 to Level of all Melee Skills": "roll"})
 
+    def test_no_reader_gets_a_craft_whose_prices_nobody_looked_up(self):
+        now = datetime.now(timezone.utc)
+        rare = lambda div, roll: {"corrupted": False, "time": now, "words": {"+# to strength": f"+{roll} to Strength"}, "div": div}  # noqa: E731
+        place = {"use": None, "role": "sell", "met": 1, "sells": 30.0, "lines": [{"text": "+30 to Strength", "good": 1}, {"text": "+9 to Dexterity", "good": 0}]}
+        r = {"pool": "rings", "places": [place], "start_seen": f"{now:%Y-%m-%dT%H:%M:%SZ}", "start_listed": 2, "start_rarity": "magic", "uses": 20, "profit": 15, "promised": 15, "proof": "market", "brings": 20}
+        made = {"sure": 15, "middle": 12}
+        why = lambda sale, r=r, made=made: [x.split(":")[0] for x in self.unready(sale, r, made)]  # noqa: E731
+        good = [rare(29, 30), rare(30, 31), rare(33, 28), rare(1, 12)]   # the last rolls far lower: no near copy
+        self.assertEqual(why(good), [])
+        self.assertIn("only 2 near copies", why(good[:2])[0])
+        self.assertIn("ask 9 and 10 div", why([rare(9, 30), rare(10, 30)] + good)[0])
+        self.assertIn("looked today", why(good, r | {"start_seen": "2026-12-20T10:00:00Z"})[0])
+        self.assertIn("ordinary luck", why(good, made={"sure": 15, "middle": 2})[0])
+        self.assertIn("a third less", why(good, r | {"brings": 60})[0])
+
+    def unready(self, sale, r, made):
+        with mock.patch.object(craft.market, "kept", lambda pool: sale):
+            return craft.unready(r, made)
+
     def test_what_one_place_sells_for_goes_by_the_damage_it_rolled(self):
         sold = [(600 + n * 10, 50 + n * 5) for n in range(20)]
         got = route_finder.by_damage(sold)

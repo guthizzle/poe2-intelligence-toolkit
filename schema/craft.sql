@@ -289,7 +289,10 @@ CREATE TABLE "craft_goal" (
 
 INSERT INTO "craft_goal" VALUES
   ('use', 0.02, 'assumed: what one more use of a material has to bring besides its price, or a plan clicks hundreds of times to save nothing'),
-  ('craft', 10, 'the owner, 2027-01-01: 10 divines is fine at the lower end of a medium craft; a search aims at finished items that can bring as much. Nothing is left out for less');
+  ('craft', 10, 'the owner, 2027-01-01: 10 divines is fine at the lower end of a medium craft; a search aims at finished items that can bring as much. Nothing is left out for less'),
+  ('short', 1.0, 'the owner, 2026-12-30: a small profit is fine when the craft is really quick. The number is ours'),
+  ('medium', 10.0, 'the owner, 2027-01-01: 10 divines is fine at the lower end of a medium craft'),
+  ('long', 20.0, 'the owner, 2026-12-30 and 2027-01-01: about 20 divines is the normal aim, and a long craft has to bring clearly more than a medium one');
 
 -- Runes that let an extra list of modifiers roll, by the list's name on the pool pages.
 CREATE TABLE "craft_opener" (

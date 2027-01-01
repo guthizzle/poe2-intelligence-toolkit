@@ -1007,6 +1007,45 @@ Does every step do what the plan says by the game's rules, and does every result
 Of two items that differ in one roll the better one is never worth less, and one item gets one answer by every road. Can the base be bought from the page alone, and do its costs, chances and prices agree with the plan and with each other?"""}
 
 
+NEAR_COPY, TODAY, RIVALS = 0.9, 1.0, 3   # of each roll; days; so many near copies on sale say what it sells for
+
+
+def rivals(r: dict) -> tuple[list[float], dict]:
+    """What near copies of the item the craft brings most with ask, cheapest first, on every base of its kind, and that place. A near copy has each of its good lines at nine tenths of the roll at least."""
+    sold = [p for p in r["places"] if not p["use"] and p["role"] == "sell"]
+    top = max(sold, key=lambda p: p["met"] * p["sells"])
+    want = [(market.shape(x["text"]).lstrip("+"), size(x["text"])) for x in top["lines"] if x["good"]]
+    now = datetime.now(timezone.utc)
+    has = lambda x: {k.lstrip("+"): size(v) for k, v in x["words"].items()}  # noqa: E731
+    near = [x for x in market.kept(r["pool"]) if not x["corrupted"] and (now - x["time"]).total_seconds() < FRESH * 86400]
+    return sorted(x["div"] for x in near if (own := has(x)) is not None and all(own.get(k, 0) >= NEAR_COPY * v for k, v in want)), top
+
+
+def size(text: str) -> float:
+    n = [float(v) for v in re.findall(r"\d+(?:\.\d+)?", text.split("\n")[0].split(" / ")[0])]
+    return sum(n) / len(n) if n else 1.0
+
+
+def unready(r: dict, made: dict) -> list[str]:
+    """Why no reader gets this craft yet. Eight of the first 17 failed on prices nobody had looked up, or paid only on average (2027-01-01). made: it as the app's page has it, whose figures count."""
+    out, kind, now = [], length(r), datetime.now(timezone.utc)
+    least = craft_rules.goal(kind)
+    old = (now - records_time(r["start_seen"])).total_seconds() / 86400 if r["start_seen"] else math.inf
+    if old > TODAY or not r["start_listed"]:
+        out.append("nobody has looked today what the start costs: " + (f"last seen {old:.0f} days ago" if r["start_listed"] else "none was ever seen on sale") + ". Ask for a search of it (craft_starts.py)")
+    if not made.get("calc"):   # a weapon's page is made from today's asks as it is
+        asks, top = rivals(r)
+        if len(asks) < RIVALS:
+            out.append(f"only {len(asks)} near copies of the finished item are saved from the last {FRESH} days, on any base: ask for a search of them")
+        elif asks[1] < 0.8 * top["sells"]:
+            out.append(f"near copies of the finished item ask {asks[0]:g} and {asks[1]:g} div, and the plan sells it at {top['sells']:.1f}")
+    if min(made["sure"], made["middle"]) < least:
+        out.append(f"a {kind} craft has to make {least:g} div on average and with ordinary luck: this one makes {made['sure']:.1f} and {made['middle']:.1f}")
+    if (made.get("third") or 0) < 0 or made.get("third") is None and careful(r) < 0:
+        out.append(f"it loses money if the finished items sell for a third less: {made.get('third') if made.get('third') is not None else careful(r):.1f} div")
+    return out
+
+
 def cmd_review(a) -> int:
     """Save what one reader said, or print what a reader gets: what to ask of it, and the craft without the finder's reasons."""
     import review_causes
@@ -1017,6 +1056,10 @@ def cmd_review(a) -> int:
         if a.part in ("page", "use") and not ready:
             raise SystemExit(f"Not yet: whether the craft is worth making comes first. {by.count('pass')} of {PASSED['craft']} readers of the craft passed it")
         a.part = a.part or ("page" if ready else "craft")
+        import craft_page   # imports this file
+        import prices
+        if not a.anyway and (why := unready(r, craft_page.page([r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": 0.0}], [], prices.Book().rate("c"))["crafts"][0])):
+            raise SystemExit("NOT READY FOR READERS:\n- " + "\n- ".join(why) + "\nFind another craft, or say why this one is read all the same: --anyway \"<why>\"")
         if held := review_causes.gate(CAUSES_OF[a.part], r["craft"]):
             raise SystemExit(held)
         if a.part == "use":
@@ -1240,6 +1283,7 @@ def main() -> int:
     w.add_argument("--why", required=True)
     y = sub.add_parser("review", help="without --verdict: what a separate reader gets. With it: save what that reader said")
     y.add_argument("craft")
+    y.add_argument("--anyway", metavar="WHY", help="give it to readers though its prices or its profit don't pass: say why")
     y.add_argument("--part", choices=list(PASSED), help="craft: would you spend your own money on it. page: is what the app shows clear and true. use: can a person do it with this page")
     y.add_argument("--reviewer", help="a name for this reader; the same name again replaces what it said before")
     y.add_argument("--verdict", choices=("pass", "fail"))

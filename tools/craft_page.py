@@ -619,7 +619,7 @@ def one_price(r: dict) -> None:
 
 
 def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
-    crafts = []
+    crafts, left = [], []
     for r in rows:
         r = craft.route(r["id"]) | {k: r[k] for k in ("sure", "sure_day")}
         often = craft.rounds(r["places"])
@@ -682,11 +682,16 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         need = needs(r)
         need["money"] = sums(r, need["money"])
         need["last"] = [craft_sim.material_prices()["div"].get(n, 0) for n in (rune(r), quality(r))] if quality(r) else None
-        crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": left if (left := craft_buyers.spare(r)) and not left["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"length": craft.length(r), "uses": round((r["uses"] or 0) + sum(p["met"] * p["polish"]["times"] for p in r["places"] if p.get("polish"))), "third": None if r["proof"] == "sales" else round(craft.careful(r) - sum(p["met"] * p["polish"]["cost"] for p in r["places"] if p.get("polish")) / 3, 2), "together": craft.together(r), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "quality": quality(r), "weapon": weapon(r), "buy": buy(r, chaos), "places": [place(p) | ({"free": quick(r)} if quick(r) else {}) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else []) + ([["who wears one", "market", w]] if (w := buyer(r, short=False)) else [])})
+        crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": room if (room := craft_buyers.spare(r)) and not room["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"length": craft.length(r), "uses": round((r["uses"] or 0) + sum(p["met"] * p["polish"]["times"] for p in r["places"] if p.get("polish"))), "third": None if r["proof"] == "sales" else round(craft.careful(r) - sum(p["met"] * p["polish"]["cost"] for p in r["places"] if p.get("polish")) / 3, 2), "together": craft.together(r), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "quality": quality(r), "weapon": weapon(r), "buy": buy(r, chaos), "places": [place(p) | ({"free": quick(r)} if quick(r) else {}) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else []) + ([["who wears one", "market", w]] if (w := buyer(r, short=False)) else [])})
         if craft_plan.has(r["id"]):
             crafts[-1] = craft_plan.onto(crafts[-1], r, buy)
         elif craft_weapon.can(r):
             crafts[-1] = craft_weapon.onto(crafts[-1], r, buy)
+        else:   # saved before plans were kept: the page can't look an item up in it
+            crafts.pop()
+            left.append(r["craft"])
+    if left:
+        print(f"left out, saved without the whole plan (python tools/craft.py find makes it anew): {', '.join(left)}", file=sys.stderr)
     says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}
     return {"openers": sorted(openers()), "tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": sorted(crafts, key=lambda c: (c["proof"] == "guess", -c["sure"])), "tries": tries}
 
