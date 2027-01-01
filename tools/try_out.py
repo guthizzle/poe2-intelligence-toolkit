@@ -777,6 +777,8 @@ def main() -> int:
             print(e, file=sys.stderr)
             return 1
         return 0
+    if not all(v.strip() for v in a.variants):
+        ap.error("a variant is empty text: the build as it is stands in the first line anyway, so leave it out")
     if len(a.loadout or ()) > 1:
         ap.error("variants are compared on one loadout; several go with --apply")
     a.loadout = a.loadout[0] if a.loadout else None
