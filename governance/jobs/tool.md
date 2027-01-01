@@ -35,7 +35,7 @@
 - Every changed behaviour gets a test that fails without the change.
 - Before the push: newest main merged, `check.py` and all quick tests passed (`CLAUDE.md`, "Changing this repository").
 - A large change to a page or the app is shown to the owner as a wireframe first.
-- A page is reviewed from pictures of its screens, at desktop and phone size: the reviewer names every piece of text that nobody would act on or miss, and it goes before the page is published.
+- A page is reviewed from pictures of its screens, at desktop and phone size: the reviewer gets `last_read.py brief page` first. Can the owner do their task with it in every case? The same fault twice means the design is wrong: redraw it, don't patch the case.
 
 ## Keeping the repository in order
 

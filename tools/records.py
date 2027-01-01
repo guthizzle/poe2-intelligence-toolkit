@@ -486,7 +486,7 @@ KINDS: dict[str, Kind] = {
     "owner-rules": Kind("owner_rule", ("owner-records/rules/*.jsonl",), same("id", "at", "place", "rule", "said", "said_at", "source", "build", "phase", "how", "instead_of", "why_dropped",
                                                                              dropped="dropped_at"), ("id", "at"), lambda row, save: {}, _lines("owner_rule_line", jobs="job", checks="check")),
     "last-reads": Kind("last_read", ("owner-records/last-reads/*.jsonl",), same("id", "at", "job_id", "kind", "subject", "asked", "message", "reader", "verdict", "read_at"), ("id", "at"),
-                       lambda row, save: {}, _lines("last_read_line", shown="shown", objections="objection", answered="answered")),
+                       lambda row, save: {}, _lines("last_read_line", shown="shown", objections="objection", answered="answered", slips="slip", causes="cause")),
     "effort-reviews": Kind("effort_review", ("build-records/effort-reviews/*.jsonl",), same("id", "at", "build", "minutes", "reader"), ("id", "at"), parts=_weighed),
     "owner-tests": Kind("owner_test", ("owner-records/tests/*.jsonl",), same("id", "at", "place", "title", "build", "picked", "minutes", "why", "until", "pass", "fail",
                                                                              "why_dropped", record="film", added="added_at", dropped="dropped_at"), ("id", "at"), _outcome,
