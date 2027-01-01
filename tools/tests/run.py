@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -226,8 +227,10 @@ def run(suite: tuple[str, str, str, str]) -> tuple[int, str, str, float]:
     _, _, kind, path = suite
     cmd = [sys.executable, *(["-m", "pytest", "-q"] if kind == "pytest" else []), path]
     start = time.monotonic()
-    done = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                          encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8", "POE2_LOG": "0", "POE2_VERSION_CHECK": "0", "POE2_TURN": "off", "POE2_POB_SETUP": "0"})
+    with tempfile.TemporaryDirectory() as empty:        # no open job: a blind one hides pages that tests look for
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "POE2_LOG": "0", "POE2_VERSION_CHECK": "0", "POE2_TURN": "off", "POE2_POB_SETUP": "0",
+               "POE2_JOB_FILE": str(Path(empty) / "job.json")}
+        done = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
     return *judge(kind, done.returncode, done.stdout), done.stdout, time.monotonic() - start
 
 
