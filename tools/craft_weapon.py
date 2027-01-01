@@ -186,12 +186,12 @@ def work_out(made: dict, r: dict, tries: int = 4000, **more) -> dict:
 
 
 def worth_paying(r: dict, sums: dict, weaker: list[list[float]], main: float, limit: float) -> list[list[float]]:
-    """[[average damage the start's line adds, the most to pay, average profit at that price, how many lose money at it]], best first. Most starts on sale have a weaker line than the example's, and pay too, for less: the limit leaves half of
+    """[[average damage the start's line adds, the most to pay, average profit at that price, how many lose money at it, what it costs in all 9 times out of 10]], best first. Most starts on sale have a weaker line than the example's, and pay too, for less: the limit leaves half of
     what an ordinary one brings, as the page's own does."""
     main = math.floor(main)
     loses = lambda nets, most: round(sum(x < most for x in nets) / len(nets), 2)  # noqa: E731
-    rows = [[main, round(limit, 1), round(sums["sure"] + r["start_cost"] - limit, 1), loses(sums["nets"], limit)]]
-    for a, mean, middle, nets in weaker:
+    rows = [[main, round(limit, 1), round(sums["sure"] + r["start_cost"] - limit, 1), loses(sums["nets"], limit), round(sums["bad"] - r["start_cost"] + limit, 1)]]
+    for a, mean, middle, nets, paid in weaker:
         most = math.floor(10 * min(limit, 0.5 * (middle + min(r["start_cost"], middle)))) / 10
         if most < max(0.3, 0.15 * limit) or mean - most < PAYS:
             break
@@ -201,8 +201,18 @@ def worth_paying(r: dict, sums: dict, weaker: list[list[float]], main: float, li
             most = min(most, rows[-1][1])
             if len(rows) > 1:
                 rows.pop()
-        rows.append([a, most, round(min(mean - most, rows[-1][2]), 1), loses(nets, most)])
+        rows.append([a, most, round(min(mean - most, rows[-1][2]), 1), loses(nets, most), round(most + paid, 1)])
     return rows
+
+
+def started(r: dict, text: str) -> dict:
+    """r with this line for the damage line of its start."""
+    first = r["places"][0]
+    return r | {"places": [first | {"lines": [x | {"text": text} if average([x]) else x for x in first["lines"]]}, *r["places"][1:]]}
+
+
+def bought(made: dict, text: str) -> dict:
+    return made | {"buy": made["buy"] | {"want": [text if average([{"text": w}]) else w for w in made["buy"]["want"]]}}
 
 
 def starts(r: dict) -> list[tuple[float, float, str, str]]:
@@ -247,9 +257,10 @@ def onto(made: dict, r: dict) -> dict:
         if some:   # every figure is for one that can be bought: the middle one of them by what it brings, not the finder's example, which may be better than any on sale
             brings = sorted([[a, m] for a, m, *_ in out["weaker"]] + [[average([{"text": x} for x in limit["want"]]), s["sure"] + made["cost"]]])
             mid = sorted(some, key=lambda x: line(brings, x[0]) - x[1])[len(some) // 2]
-            own = r | {"places": [first_ | {"lines": [x | {"text": mid[3]} if average([x]) else x for x in first_["lines"]]} for first_ in r["places"][:1]] + r["places"][1:], "start_cost": mid[1]}
+            own, out_best = started(r, mid[3]) | {"start_cost": mid[1]}, out
             made = made | {"cost": round(mid[1], 4), "example": [round(mid[0]), round(mid[1], 2)]}
-            out = work_out(made | {"buy": made["buy"] | {"want": [w if not average([{"text": w}]) else mid[3] for w in made["buy"]["want"]]}}, own)
+            out = work_out(bought(made, mid[3]), own)
+            out["needs"] += [[n, 0.0, 0, 0] for n, *_ in out_best["needs"] if n not in {x[0] for x in out["needs"]}]   # what only a better start asks for is named too
             s = out["sums"]
         limit["link"] = search(r, rows[-1][0], limit["most"]) or limit["link"]
     many = asked(r["base"], r["pool"], levels(r["places"][0]["lines"]))[1]
@@ -329,13 +340,14 @@ def told(r: dict) -> str:
     import craft_page
     import prices
     c = craft_page.page([r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": r["sells_day"] * min(r["profit"], r["promised"] or 0)}], [], prices.Book().rate("c"))["crafts"][0]
-    got, n = work_out(json.loads(json.dumps(c)), r, 0, plan=True), lambda x: f"{x:.0f}" if abs(x) >= 10 else f"{x:.1f}"
+    now = next((t for t, *_ in c["calc"]["start"] if average([{"text": t}])), None) if c.get("example") else None
+    got, n = work_out(json.loads(json.dumps(bought(c, now) if now else c)), started(r, now) if now else r, 0, plan=True), lambda x: f"{x:.0f}" if abs(x) >= 10 else f"{x:.1f}"
     shown, out = c["calc"]["asks"], [c["name"], f"    {c['id']}"]
     out.append(f"    {c['length'].capitalize()}, {c['uses']} materials used on average. {n(c['sure'])} div profit a craft on average, {n(c['middle'])} in the middle. {c['loses']:.0%} lose money{f"; 1 in 10 loses {n(-c['lost'])} or more" if c['lost'] < 0 else ''}. It costs {n(c['spent'])} on average with the base, {n(c['bad'])} or less 9 times out of 10, and sells for {n(c['brings'])} on average.")
     if c["third"] is not None:
         out.append(f"    Unproven: the prices come from listings. If all of them sell for a third less, each craft makes {n(c['third'])} div.")
     out += [f"    {c['buyer']}", "", f"Buy: {c['rarity']} {c['base']}, item level {c['level']} or higher, not corrupted, with " + (", ".join(w for w in c["buy"]["want"] if "Level of" in w) + f" and added Fire, Cold or Lightning Damage. Every figure here is for one that averages {c['example'][0]} at {n(c['example'][1])} div, the middle one of the {c['listed']} on sale that pay, last seen {c['seen']}." if c.get("example") else "; ".join(w if "Level of" in w else w + " or better" for w in c["buy"]["want"]) + f". About {n(c['cost'])} div, never more than {c['buy']['most']['amount']} {c['buy']['most']['unit']}. {c['listed']} like it listed, last seen {c['seen']}."),
-            *(["     What to pay, by what the added damage averages: " + "; ".join(f"{x:.0f} or more, at most {most:g} div, then {left:+g} div on average and {lose:.0%} lose money" for x, most, left, lose in c["buy"]["table"]) + "."] if c["buy"].get("table") else []),
+            *(["     What to pay, by what the added damage averages: " + "; ".join(f"{x:.0f} or more, at most {most:g} div, then {left:+g} div on average and {lose:.0%} lose money, all costs {all_:g} div or less 9 times out of 10" for x, most, left, lose, all_ in c["buy"]["table"]) + "."] if c["buy"].get("table") else []),
             "", "Have ready: " + "; ".join(f"{max(b, 1)} {name} ({each:.3g} div each)" for name, a, b, each, _ in c["needs"]["list"] if each is not None) + ". That is enough 9 times out of 10.",
             "", "What it ends as:"]
     marks = [0, 1, 5, 10, 20, 50, 100, 200, 500, 1e9]
