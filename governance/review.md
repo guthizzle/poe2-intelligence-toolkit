@@ -17,6 +17,8 @@ many other files in the repository rely on them.
 
 ## Doing one
 
+`python tools/last_read.py brief library` first: whether the page is worth having and its main answer holds comes before single claims.
+
 1. `python tools/review_page.py show <page>` prints every claim beside the closest
    sentence in its sources and today's game text, and flags numbers no source has.
 2. Read each claim against that. A flag isn't an error (a sum gets one), and a claim

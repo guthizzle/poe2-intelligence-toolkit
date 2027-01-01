@@ -68,12 +68,17 @@ def base(path: str) -> str:
     return re.sub(r" - dev$", "", PurePosixPath(path).stem)
 
 
-def called(path: str, states: dict[str, dict]) -> str:
-    """The player's name for this build, from their import in its folder. '' without one, and when another build has that very name."""
+def called(path: str) -> str:
+    """The player's name for this build, from their import in its folder. '' without one."""
     home = folder_of(path)
     live = builds.live_of(PurePosixPath(path).parents[len(PurePosixPath(path).parts) - 4]) if home else None
-    name = live.name.removesuffix(builds.LIVE) if live else ""
-    return "" if any(base(p).lower() == name.lower() and (folder_of(p) or ("", ""))[0] == home[0] and folder_of(p) != home for p in states) else name
+    return live.name.removesuffix(builds.LIVE) if live else ""
+
+
+def outnamed(path: str, states: dict[str, dict]) -> str:
+    """The build that their import gave this one's name: two can't have it, and theirs goes first. ''."""
+    home = folder_of(path)
+    return next((x["id"] for p, x in states.items() if home and (folder_of(p) or ("", ""))[0] == home[0] and folder_of(p) != home and called(p).lower() == base(path).lower()), "")
 
 
 def nearest(file: Path) -> list[tuple[float, str, str]]:
@@ -115,11 +120,12 @@ def where(what: str) -> str:
     else:
         cls, name = "<Class>", mine["name"]
     status = (states.get(path) or {}).get("status", "waiting") if path else "waiting"
-    pob, game = on_pc(name, cls, status, called(path, states) if path else "")
+    other = outnamed(path, states) if path else ""
+    status = f"{status}, but their import gave its name to {other}" if other else status
+    pob, game = on_pc(name, cls, GONE[0] if other else status, called(path) if path else "")
+    game = on_pc(name, cls, status.partition(",")[0])[1]
     live = builds.live_of(PurePosixPath(path).parent) if path else None
     theirs = f"\n  their own import: Builds/{VERSION}/{cls}/{live.name}, never moved or changed. Hold yours against our copy of it: {live}" if live else ""
-    if live and live.name.removesuffix(builds.LIVE) != base(pob):
-        theirs += f"\n  Another build has the name {live.name.removesuffix(builds.LIVE)!r}, so ours keeps its own: tell the owner which of the two their import belongs to."
     return (f"{name} ({status}):\n  private folder: {f'{PurePosixPath(path).parent}/' if path else f'builds/{cls}/{name}/'}\n  Path of Building: {pob}\n  in the game: {game}{theirs}\n"
             "One file of each kind: a part of the build (some levels, a cheaper set) is a loadout in it, not a file beside it. A copy that the player changed is never overwritten: compare md5 first.")
 
@@ -138,10 +144,10 @@ def ours() -> tuple[dict[str, str], dict[str, dict]]:
         beside = states.get(str(path)) or states.get(str(path.with_name(f"{path.stem} - dev.xml")))
         near = next((str(d) for d in path.parents if str(d) in homes), "")
         alone = homes.get(near, set())     # two builds in one folder: the status of one says nothing about a file of the other
-        status = beside["status"] if beside else next(iter(alone)) if len(alone) == 1 else None
+        status = GONE[0] if beside and f.suffix == ".xml" and outnamed(str(path), states) else beside["status"] if beside else next(iter(alone)) if len(alone) == 1 else None
         sums[hashlib.md5(f.read_bytes()).hexdigest()] = str(path)
         main = next((p for p in states if str(PurePosixPath(p).parent) == near), "")
-        live, own = called(main, states) if main and status and status not in GONE else "", base(main) if main else ""
+        live, own = called(main) if main and status and status not in GONE else "", base(main) if main else ""
         to = live + f.name[len(own):] if live and f.suffix == ".xml" and f.name.startswith(own) else f.name
         for n in {f.name, to}:
             names.setdefault(n, {"path": str(path), "status": status, "name": to, "live": live})

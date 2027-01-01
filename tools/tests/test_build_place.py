@@ -91,7 +91,7 @@ class Place(unittest.TestCase):
             sum_of = {n: bp.hashlib.md5((home / n).read_bytes()).hexdigest() for n in (dev, part, live, "Big Toad.build")}
             at = [f"{PILE}/Witch/Toads - Live.xml", f"{PILE}/Witch/{dev}", f"Game/{bp.PLANNER}/Big Toad.build"]
             lines = [f"{sum_of[PurePosixPath(a).name]}  {a}" for a in at]
-            states = {f"builds/Witch/Big Toad/{dev}": {"status": "waiting"}}
+            states = {f"builds/Witch/Big Toad/{dev}": {"id": "big-toad", "status": "waiting"}}
             with mock.patch.object(bp.builds, "standing", lambda: states):
                 moves, leave = self.moved(lines, *bp.ours())
                 self.assertEqual((moves, leave), ([(at[1], f"{PILE}/Witch/Toads - dev.xml")], []))     # also while it waits for a verdict
@@ -101,8 +101,9 @@ class Place(unittest.TestCase):
                 self.assertEqual(moves, [])
                 self.assertIn("newer than our copy", leave[0])
                 self.assertIn("joined to no build", leave[1])
-            states["builds/Witch/Toads/Toads - dev.xml"] = {"status": "playing"}      # another build has that name
-            self.assertEqual(bp.called(f"builds/Witch/Big Toad/{dev}", states), "")
+            states["builds/Witch/Toads/Toads - dev.xml"] = {"id": "toads", "status": "playing"}      # another build has that name: theirs goes first
+            self.assertEqual(bp.outnamed("builds/Witch/Toads/Toads - dev.xml", states), "big-toad")
+            self.assertEqual(bp.outnamed(f"builds/Witch/Big Toad/{dev}", states), "")
 
 
 if __name__ == "__main__":

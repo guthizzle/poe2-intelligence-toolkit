@@ -142,8 +142,28 @@ class Reader(Case):
         with self.assertRaises(SystemExit):
             self.pack("--show", receipt.reasons_file(self.file))
 
-    def test_the_reader_questions_every_piece_of_text_on_a_page(self):
-        self.assertIn("every piece of text on the screen", self.call(lr, "pack", "build", self.file, "--asked", "a calm mudball please", "--message", self.note))
+    def test_every_review_starts_with_the_big_things(self):
+        said = self.call(lr, "pack", "build", self.file, "--asked", "a calm mudball please", "--message", self.note)
+        self.assertIn(lr.brief("build"), said)
+        self.assertLess(said.index("want to play it"), said.index("the parts:"))
+        for kind, words in (("page", "EVERY case"), ("craft", "worth making"), ("library", "price or play")):
+            self.assertIn(words, self.call(lr, "brief", kind))
+
+    def test_what_comes_back_needs_its_cause_mended(self):
+        self.save(self.pack(), "a", "fail", "tree, detours-must-pay: a long arm | the top | design | measure arms", "reply, odd: too long")
+        second = self.pack()       # once is a fault, not yet a pattern
+        self.assertIn("CAME BACK: tree (also in LR-", self.save(second, "b", "fail", "tree, odd: another long arm", "gear, odd: a made-up ring"))
+        self.assertIn('--cause tree=', self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
+        third = self.pack("--cause", "tree=every arm is now measured against the nearest other one")
+        self.assertNotIn("CAME BACK", self.save(third, "c", "fail", "price, request: no total"))
+        self.assertIn("every arm is now measured", self.call(lr, "show", third))
+        self.assertTrue(self.pack())       # the newest read named something new
+
+    def test_slips_alone_are_a_pass(self):
+        number = self.pack()
+        self.assertIn("No new reader", self.call(lr, "save", number, "--reader", "a", "--verdict", "pass", "--slips", "a comma is missing"))
+        self.assertIsNotNone(self.standing()[0])
+        self.assertIn("a comma is missing", self.call(lr, "show", number))
 
     def test_only_a_pass_on_these_very_bytes_counts(self):
         self.assertIn("nobody read it", self.standing()[1])
