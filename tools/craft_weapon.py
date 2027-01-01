@@ -35,6 +35,7 @@ MANY = 12         # listings with the same +levels, for a price by asks alone
 WIDE = 2          # node runs at a time
 NEAR = 1.8        # asks within this factor of each other are about as dear
 CHEAP = (10, 20)  # below and above these asks an own sale says something of its own kind only
+LATELY = 6        # hours: a start seen longer before the newest one is taken for sold
 PAYS = 3          # a weaker start is named only where it brings this much on average at the most to pay
 UNKNOWN = 0.57    # of the cheapest ask as strong, for a slot without own sales: the worse of the two slots there are sales of (one-handers, 2027-01-01)
 MELEE = "to Level of"
@@ -204,16 +205,16 @@ def worth_paying(r: dict, sums: dict, weaker: list[list[float]], main: float, li
     return rows
 
 
-def starts(r: dict) -> list[tuple[float, float, str]]:
-    """Magic ones of the base with its +levels and one line of an element, on sale in the day before the newest was seen: (average damage, div, when seen)."""
+def starts(r: dict) -> list[tuple[float, float, str, str]]:
+    """Magic ones of the base with its +levels and one line of an element, on sale in the hours before the newest was seen: (average damage, div, when seen, its line). One seen the day before and not since has most often been bought."""
     want, out = levels(r["places"][0]["lines"]), []
     for x in on_sale(r["pool"]):
         if x["base"] == r["base"] and not x.get("gone") and int(x["ilvl"]) >= r["item_level"] and not x["corrupted"]:
             lines = own_lines(x, r["pool"])
             if len(lines) == 2 and levels(lines) == want and (a := average(lines)):
-                out.append((a, x["div"], x["time"].strftime("%Y-%m-%dT%H:%MZ")))
+                out.append((a, x["div"], x["time"].strftime("%Y-%m-%dT%H:%MZ"), next(y["text"] for y in lines if average([y]))))
     newest = max((prices.when(x[2]) for x in out), default=None)
-    return [x for x in out if (newest - prices.when(x[2])).total_seconds() < 86400]
+    return [x for x in out if (newest - prices.when(x[2])).total_seconds() < LATELY * 3600]
 
 
 def average(lines: list[dict]) -> float:
@@ -236,22 +237,29 @@ def onto(made: dict, r: dict) -> dict:
     """The page's craft with every figure from here. Its places go: the page works out the item in hand."""
     out, cost = work_out(made, r), craft_sim.material_prices()["div"]
     s, first = out["sums"], made["places"][0]
-    many = asked(r["base"], r["pool"], levels(r["places"][0]["lines"]))[1]
-    mine = [["sale price", "market", f"what the cheapest ones about as strong with the same +levels ask, from {many} of them seen on sale in the last {DAYS} days. {counted(r['base'], r['pool'], levels(r['places'][0]['lines']))[1]}"],
-            *([["a lord’s omen", "assumed", "all three lines it offers are that lord’s: the omen’s text promises one of them"]] if out["calc"]["lords"] else []),
-            ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
-    keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
-    day = s["sure"] * min(made["sells"], 10)
     import craft_page   # it asks for this file in turn
     limit = craft_page.buy(r | {"sure": s["sure"], "typical": s["middle"]}, cost["Chaos Orb"])
     listed = {}
     if out["weaker"]:
         limit["table"] = rows = worth_paying(r, s, out["weaker"], average([{"text": x} for x in limit["want"]]), limit["most"]["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(limit["most"]["unit"], cost["Exalted Orb"]))
         some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
-        listed = {"listed": len(some), "seen": max(x[2] for x in some)} if some else {}
+        listed = {"listed": len(some), "seen": max(x[2] for x in some)} if some else {"listed": 0}
+        if some:   # every figure is for one that can be bought: the middle one of them by what it brings, not the finder's example, which may be better than any on sale
+            brings = sorted([[a, m] for a, m, *_ in out["weaker"]] + [[average([{"text": x} for x in limit["want"]]), s["sure"] + made["cost"]]])
+            mid = sorted(some, key=lambda x: line(brings, x[0]) - x[1])[len(some) // 2]
+            own = r | {"places": [first_ | {"lines": [x | {"text": mid[3]} if average([x]) else x for x in first_["lines"]]} for first_ in r["places"][:1]] + r["places"][1:], "start_cost": mid[1]}
+            made = made | {"cost": round(mid[1], 4), "example": [round(mid[0]), round(mid[1], 2)]}
+            out = work_out(made | {"buy": made["buy"] | {"want": [w if not average([{"text": w}]) else mid[3] for w in made["buy"]["want"]]}}, own)
+            s = out["sums"]
         limit["link"] = search(r, rows[-1][0], limit["most"]) or limit["link"]
+    many = asked(r["base"], r["pool"], levels(r["places"][0]["lines"]))[1]
+    mine = [["sale price", "market", f"what the cheapest ones about as strong with the same +levels ask, from {many} of them seen on sale in the last {DAYS} days. {counted(r['base'], r['pool'], levels(r['places'][0]['lines']))[1]}"],
+            *([["a lord’s omen", "assumed", "all three lines it offers are that lord’s: the omen’s text promises one of them"]] if out["calc"]["lords"] else []),
+            ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
+    keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
+    day = s["sure"] * min(made["sells"], 10)
     return made | {k: round(s[k], 4) for k in ("sure", "middle", "loses", "lost", "spent", "bad", "worst", "brings")} | {"profit": round(s["sure"], 4), "day": round(day if not made["day"] else s["sure"] * made["day"] / max(made["sure"], 0.01), 4), "uses": round(s["uses"]), "third": None if made["third"] is None else round(s["third"], 2),
-                   "backed": round(1 - s["beyond"], 4), "needs": made["needs"] | {"list": [[n, a, b, cost.get(n), c] for n, a, b, c in out["needs"] if a >= 0.05], "rare": [[n, cost.get(n)] for n, a, _, _ in out["needs"] if a < 0.05], "rounds": None},
+                   "backed": round(1 - s["beyond"], 4), "needs": made["needs"] | {"orb": cost.get("Artificer's Orb"), "list": [[n, a, b, cost.get(n), c] for n, a, b, c in out["needs"] if a >= 0.05], "rare": [[n, cost.get(n)] for n, a, _, _ in out["needs"] if a < 0.05], "rounds": None},
                    "rests": mine + keep, **listed, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
 
 
