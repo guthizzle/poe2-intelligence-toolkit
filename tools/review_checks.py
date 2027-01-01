@@ -35,6 +35,7 @@
   crit-unpaid     passives that pay only on a Critical Hit, on a build that seldom crits and has no passive for the chance
   half-used       passives of which a line waits for something this build doesn't do, such as Combo, a Mark or a charm
   res-runes       resistance runes on a min-maxed stage, and the smallest change to the gear that frees each (tools/res_runes.py)
+  dear-rune       a rune of 20 div or more where one of a tenth of its price gives the same numbers in Path of Building
   late-gear       gear that can first be worn near the end of the stage it is planned for
   detour          its price in points, which a reason for keeping it has to state
 
@@ -45,11 +46,13 @@ from __future__ import annotations
 import json
 import math
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import affix_check
 import build_stages
 import builds
+import db
 import characters
 import ingame_build
 import make_build
@@ -58,6 +61,7 @@ import message_check
 import obtainable
 import owned_better
 import pob_facts
+import prices
 import fight_rows
 import res_runes
 import respec_order
@@ -278,7 +282,7 @@ BETTER_ANOINT = math.log(1.10)                            # as much as 10% more 
 
 STANDING = {     # what holds for every build, so the maker settles it at every stage before anybody reads it: mended, or a reason in the reasons file (last_read.py pack)
     "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint", "unique-jewels",
-    "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear", "slack-branches", "clear", "res-runes"}
+    "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear", "slack-branches", "clear", "res-runes", "dear-rune"}
 MOST_SKILLS = 9          # skill gems that fit in the skill panel
 AURA = 30                # the least Spirit that buys another skill: most persistent buffs ask 30
 SHIELD = 0.5             # mana under this share of life takes too little of a hit to be a shield: our choice
@@ -572,6 +576,47 @@ def runes_for_caps(pob: Pob, name: str, items: dict[str, str], base: dict, level
                 "Make the change, or say for each what it would cost and why it stays", "PoB result with each change", "gear")
     if stuck := [res_runes.told(f) for f in found if not f.instead]:
         out.add("res-runes", "info", name, f"{'; '.join(stuck)}. Say so with the result", "PoB result with every suffix tried", "needed")
+
+
+DEAR_RUNE = 20.0     # divines from which a rune has to show what it does
+SAME_WORTH = 0.005   # of damage and effective life
+
+
+def grants_of(rune: str) -> str:
+    return next(iter(db.game().execute("select grants from socketable where name = ?", (rune,))), ("",))[0] or ""
+
+
+def dear_runes(pob: Pob, name: str, items: dict[str, str], base: dict, level: int, out) -> None:
+    """A dear rune where a cheap one does as much: a delivered plan had one of 221 divines where an idol of 0.7 gave the same damage (2027-01-01)."""
+    import gear_search   # it loads much that only this needs
+    book, found = prices.Book(), []
+    unread = {(u["where"].partition(":")[0], u["line"]) for u in pob.unread() if u["kind"] == "item"}
+    cost = lru_cache(None)(lambda rune: (obtainable.rune_price(book, rune) or (None,))[0])
+    worn = {slot: affix_check.sockets_of(raw) for slot, raw in items.items()}
+    for slot, runes in sorted(worn.items()):
+        dear = {r: p for r in runes if r != "None" and (p := cost(r)) and p >= DEAR_RUNE}
+        row = gear_search.Rares(82).bases.get(upgrades.base_of(items[slot])) if dear else None
+        for rune, paid in dear.items() if row else ():
+            if any(where == slot and line in grants_of(rune) for where, line in unread):
+                continue     # Path of Building has no number for what it does
+            i = runes.index(rune)
+            taken = {r for s, rs in worn.items() for j, r in enumerate(rs) if (s, j) != (slot, i)}
+            tries = []
+            for new in gear_search.rune_names(row, level):
+                if (p := cost(new)) is None or p > paid / 10 or new in gear_search.limits() and new in taken:
+                    continue
+                try:
+                    tries.append((new, p, pob.socket_item(items[slot], [*runes[:i], new, *runes[i + 1:]])["raw"]))
+                except PobError:
+                    continue
+            got = pob.swap_all([{"items": [{"slot": slot, "raw": raw}]} for _, _, raw in tries])
+            good = [(m, new, p) for m, (new, p, _) in zip(got, tries) if not isinstance(m, PobError) and res_runes.keeps(m, base)
+                    and all(m[k] >= base[k] * (1 - SAME_WORTH) for k in ("dps", "ehp", "move"))]
+            if good:
+                m, new, p = max(good, key=lambda x: (res_runes.worth(x[0]), -x[2]))
+                found.append(f"{slot}: {rune} (about {paid:,.0f} div) > {new} ({p:.2g} div), damage {m['dps'] / max(base['dps'], 1) - 1:+.1%}, effective life {m['ehp'] / max(base['ehp'], 1) - 1:+.1%}")
+    if found:
+        out.add("dear-rune", "warn", name, f"cheap runes give the same numbers or better: {'; '.join(found)}. Take the cheap one, or say what the dear one does that Path of Building has no number for", "PoB result and saved prices", "gear")
 
 
 def first_hit(name: str, base: dict, out) -> None:
