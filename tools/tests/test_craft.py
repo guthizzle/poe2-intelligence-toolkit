@@ -816,6 +816,7 @@ class Joined(unittest.TestCase):
         r = {"places": [place(1, [], 20, use="Reveal", to=[(2, 0.5), (3, 0.5)]), place(2, [line("+57 to Spirit")], 18, use="Orb of Annulment", to=[(4, 1.0)]), place(3, [line("+47 to Spirit")], 25, use="Exalted Orb", to=[(4, 1.0)]), place(4, [], 26, use=None, to=[])]}
         craft_page.joined(r)
         self.assertEqual(([p["n"] for p in r["places"]], r["places"][0]["to"]), ([1, 3, 4], [[3, 1.0]]))
+        self.assertFalse(craft_page.covers({"lines": [line("+57 to Spirit") | {"made": "craft"}]}, {"lines": [line("+47 to Spirit")]}), "a crafted line takes the place the next step needs")
 
     def test_one_item_has_one_next_step(self):
         line = lambda text, side="prefix", good="", made="roll": {"text": text, "side": side, "good": good and text, "made": made, "locked": 0}  # noqa: E731
