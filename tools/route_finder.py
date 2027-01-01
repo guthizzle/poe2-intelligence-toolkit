@@ -90,6 +90,14 @@ def odd_key(text: str) -> str:
     return "~" + re.sub(r"\s+", " ", re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)|\d+(?:\.\d+)?", "#", text.lower().replace("\n", " / "))).strip()
 
 
+def by_hits(effect: dict, more: dict) -> dict:
+    """What lines of damage are worth, by what they add to it: one power of the damage for all of them. Judged each by its few listings, Cold of 77 to 115 counted one day and the
+    next day it was told to be replaced as worthless, while Lightning that adds as much was kept (2027-01-01)."""
+    total = sum(x * x for x in more.values())
+    power = sum(x * math.log(effect[k]) for k, x in more.items() if k in effect) / total if total else 0
+    return {k: math.exp(power * x) for k, x in more.items()} if power > 0 else {}
+
+
 def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict], pool: list[dict], level: int, pairs: list[dict], room: dict[str, int], odd: tuple[str, ...] = ()) -> dict:
     """Which of the pool's modifiers matter: {"classes": {modifier: class}, "names": {class: words}}. Each one is put on up to six good listings in place of
     their worst line on that side, or of the line of the same kind."""
@@ -123,13 +131,19 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
             for text in (None, *found):
                 asked.append({"rarity": "rare", "lines": rest + ([{"text": market.middle(text), "side": side}] if text else [])})
                 tags.append((n, side, family, text))
-    prices = [price(s) for s in engine.look(asked)]
+    seen = engine.look(asked)
+    prices = [price(s) for s in seen]
     bare = {t[:3]: p for t, p in zip(tags, prices) if t[3] is None}
-    effect = defaultdict(list)
+    effect, hits = defaultdict(list), defaultdict(list)
     for t, p in zip(tags, prices):
         if t[3] is not None and bare[t[:3]]:
             effect[t[1], t[3]].append(math.log(p / bare[t[:3]]))
     effect = {k: math.exp(statistics.median(v)) for k, v in effect.items()}
+    weak = {t[:3]: (s.get("dps") or (0, 0))[1] for t, s in zip(tags, seen) if t[3] is None}
+    for t, s in zip(tags, seen):
+        if t[3] is not None and weak[t[:3]] and s["dps"][1] > weak[t[:3]] and market.HITS.search(t[3]):
+            hits[t[1], t[3]].append(math.log(s["dps"][1] / weak[t[:3]]))
+    effect |= by_hits(effect, {k: statistics.median(v) for k, v in hits.items()})
     best = {k: max(effect.get((k[0], t), 1) for t in found) for k, found in kinds.items()}
     named = {}
     for side in ("prefix", "suffix"):
@@ -468,6 +482,8 @@ class Finder:
             return [best[i] if i in best else next(rest) for i in range(len(shown))]
         ready = [market.polished(s, self.cost) for s in shown] if self.kind == "Amulet" else [(s, None) for s in shown]
         found = [p * self.share - (last["cost"] if last else 0) for (p, _), (_, last) in zip(pool([s for s, _ in ready]), ready)]
+        if any(last for _, last in ready):   # a cheap one is sold as it is: made up first it came to less than nothing, and every amulet's search stopped there (2027-01-01)
+            found = [max(f, p * self.share) for f, (p, _) in zip(found, pool(shown))]
         if self.aim:   # a miss brings no more than the second cheapest saved listing with at least the lines it has of the aim: what else is on it is luck, and a plan would live off the prices the model gets wrong
             for i, s in enumerate(shown):
                 if not self.aim.met(s):
@@ -724,7 +740,7 @@ class Finder:
                 p["item"] = min(got, key=lambda x: abs(x[0] - usual))[1]
                 p["rolled"] = by_damage([(market.strength(o).get("dps"), b) for b, o in got])
             p["sells"], p["looks"] = self.sell.get(p["key"], 0.0), words(p["item"], self.places)
-            if not p["do"] and (last := market.polished(p["item"], self.cost)[1]):
+            if not p["do"] and (last := market.polished(p["item"], self.cost)[1]) and p["sells"] > 2 * last["cost"]:
                 p["looks"] += f"; then {last['times']} {last['use']}s to {last['quality']}% quality, so that +3 counts as +4 ({last['cost']:.1f} div)"
             p.setdefault("worth", p["sells"])   # met only after the plan was made
             p["role"] = "sell" if self.aim and self.aim.own and not p["do"] and self.aim.met(p["item"]) else "salvage" if self.aim and self.aim.own and not p["do"] else "go on" if p["do"] else "sell" if p["sells"] >= paid else "salvage"

@@ -231,6 +231,12 @@ class Market(unittest.TestCase):
         self.assertEqual(self.starts("Oak Stick", [("Ash Stick", 2), ("Ash Stick", 5)], most={"prefix": 2, "suffix": 2}), [], "a base with fewer places is a market of its own")
 
 
+    def test_lines_that_add_as_much_damage_are_worth_as_much(self):
+        k = [("prefix", t) for t in ("Cold", "Lightning", "Fire")]
+        got = route_finder.by_hits({k[0]: 1.2, k[1]: 1.6, k[2]: 4.0}, {k[0]: 0.1, k[1]: 0.1, k[2]: 0.3})
+        self.assertAlmostEqual(got[k[0]], got[k[1]])
+        self.assertGreater(got[k[2]], got[k[0]])
+
     def test_a_double_line_counts_as_the_single_one_it_holds(self):
         """A craft threw a line of physical damage and accuracy away as junk, and as a kind of its own it pushed cold damage out."""
         roll = lambda n, text, family: {"id": f"m{n}", "src": "Oak", "side": "prefix", "text": text, "family": family, "level": n}  # noqa: E731
