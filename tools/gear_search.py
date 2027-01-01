@@ -29,7 +29,8 @@ CAMPAIGN: --campaign searches what a character finds or a vendor sells: at most 
 no anoint, no goal for rarity or chaos resistance, and uniques and runes under a twentieth of a divine. --slot-ilvl "Boots=35, Belt=20" caps a slot, in any search.
 
 CHOSEN LINES: no two copies of Heart of the Well, Prism of Belief, Megalomaniac or Pale Sovereign's Demand are alike. The search says what each would do
-with its best line, its best two and so on; --pick-lines 1 wears them with one named line, the copy a trade search can find.
+with its best line, its best two and so on; --pick-lines 1 wears them with one named line, the copy a trade search can find. It also tries them in a jewel socket a few passives away, paid for with the
+weakest branches. --chosen-only says just that about the gear as it is worn, in a minute.
 
 CORRUPTION: --corruptions worn tries the other enchantments on corrupted items, uniques too; --corruptions all also a first corruption on the rest.
 --legacies tries every Legacy on a Mageblood. Both show the item to look for: neither can be chosen in game, and neither has a price.
@@ -73,6 +74,7 @@ import pob_facts  # noqa: E402
 import prices  # noqa: E402
 import records  # noqa: E402
 import skill_test  # noqa: E402
+import small_passives  # noqa: E402
 import tree_path  # noqa: E402
 import unique_copies  # noqa: E402
 from formula import BadFormula  # noqa: E402
@@ -92,6 +94,8 @@ KALANDRA, ENDGAME = "Kalandra's Touch", 90
 PLENTY = 1.3          # times the goal: effective life past this hardly counts
 RECOVERY = 0.75       # of the life the build got back a second: effective life says nothing of a build that bleeds itself dry
 FELT = 0.03           # of the score: what a jewel with chosen lines must add to be named
+FURTHER = 6           # points away at most, a jewel socket such a jewel is tried in
+PAY_WITH = 8          # single branches tried as the price of that socket, the weakest first
 WORTH = 0.003         # a smaller gain in score isn't worth a change
 UNIQUES_DEEP = 6      # uniques that get the rest of the gear fitted around them
 MARTIAL = {"Bow", "Crossbow", "Spear", "Warstaff", "Talisman", "One Hand Mace", "Two Hand Mace", "One Hand Sword", "Two Hand Sword", "One Hand Axe",
@@ -781,6 +785,10 @@ class Search:
             if not found:
                 continue
             slot, rows = found
+            if not self.a.pick_lines and name not in self.text(self.worn[slot]):
+                for n, at in ((1, "its best line"), (len(rows), f"all {len(rows)} lines"))[:1 + (len(rows) > 1)]:
+                    if (new := self.further(name, rows[n - 1][1])) and score(new[0], self.need) > max(self.best + FELT, score(rows[n - 1][2], self.need) + WORTH):
+                        self.offers.append(f"{name} with {at}: {new[0]['dps'] / max(self.now['dps'], 1) - 1:+.0%} damage, {new[0]['ehp'] / max(self.now['ehp'], 1) - 1:+.0%} effective life, {new[1]}")
             most = self.a.pick_lines
             if most and score(rows[:most][-1][2], self.need) > self.best + WORTH:
                 self.take({slot: Worn(rows[:most][-1][1])})
@@ -789,6 +797,32 @@ class Search:
                 def says(line: str, _: str, m: dict) -> str:
                     return f"{mana_fix.middle(untagged(line.replace(chr(10), ' / ')))}: {m['dps'] / max(self.now['dps'], 1) - 1:+.0%} damage, {m['ehp'] / max(self.now['ehp'], 1) - 1:+.0%} effective life"
                 self.offers.append(f"{name} in {slot}, its lines one by one: " + "; ".join(says(*r) for r in rows))
+
+    def further(self, name: str, raw: str) -> tuple[dict, str] | None:
+        """(PoB's numbers, in words how) with this jewel in the best socket the tree doesn't have yet, at most FURTHER points away, paid for with the branches that give a point least."""
+        nodes, view = tree_path.load_tree(), self.pob.view()
+        on = small_passives.OnBuild(self.pob, nodes, self.w.info["context"]["class"], {n["id"] for n in view["nodes"] if not n.get("granted")})
+        paths = {v: p for v, p in small_passives.ways(on.graph, on.tree | {on.start}, FURTHER, on.barred).items() if tree_path.kind(nodes[v]) == "jewel socket" and nodes[v].get("name") == "Jewel Socket"}
+        taken = {s: self.worn[f"Jewel {s}"] for s in on.tree if f"Jewel {s}" in self.worn}
+        ends = {i for i in on.tree if tree_path.kind(nodes[i]) in tree_path.WHOLE}
+        branches = [b for _, b, _ in small_passives.weakest(on.scores, on.graph, on.start, on.tree, ends, [])[0]
+                    if not any(f"Jewel {i}" not in self.open or self.stay.get(f"Jewel {i}") or self.base_stays(f"Jewel {i}") for i in b if i in taken) and not any(self.aims.names_passive(i, "\n".join(tree_path.stats(nodes[i]))) for i in b)]
+        jobs = []
+        for v, path in paths.items():
+            piles, pile = [b for b in branches if len(b) >= len(path)][:PAY_WITH], set()
+            for b in branches:       # several small ones together
+                pile = pile | b
+                if len(pile) >= len(path):
+                    piles.append(pile)
+                    break
+            jobs += [(v, path, gone) for gone in piles if set(path) <= tree_path.connected(on.graph, on.start, on.tree - gone | set(path) | {on.start})]
+        got = self.w.map([{"add": p, "remove": sorted(gone), "items": [{"slot": f"Jewel {v}", "raw": raw}]} for v, p, gone in jobs])
+        best = max((x for x in zip(got, jobs) if x[0]), key=lambda x: score(x[0], self.need), default=None)
+        if not best:
+            return None
+        m, (v, path, gone) = best
+        return m, (f"in a new jewel socket {len(path)} point{'s' * (len(path) > 1)} away ({v}), for which {on.big(gone)} ({len(gone)}) goes. "
+                   f"See it: try_out.py \"passive: +{v}; item: Jewel {v} = {name}\" --pay dps, then its lines")
 
     def once_more(self) -> None:
         """Each rare from nothing again, now that the others are good: the first time round it was judged beside a weak set."""
@@ -1128,7 +1162,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build", type=Path)
     ap.add_argument("--loadout", required=True)
-    ap.add_argument("-o", "--out", type=Path, required=True)
+    ap.add_argument("-o", "--out", type=Path, help="the file to write; needed unless --chosen-only")
+    ap.add_argument("--chosen-only", action="store_true", help="change nothing: only say what Megalomaniac and the other jewels with chosen lines would do, also in a socket a few passives away")
     aims.option(ap)
     ap.add_argument("--ilvl", type=int, default=82)
     ap.add_argument("--slot-ilvl", default="", metavar='"BOOTS=35, .."', help="the highest item level of single slots")
@@ -1159,7 +1194,9 @@ def main() -> int:
     job_guide.say("build", "make")
     if a.average:
         return fight_average.again(main, a)
-    if a.out.exists():
+    if not a.out and not a.chosen_only:
+        ap.error("name the file to write with -o")
+    if a.out and a.out.exists():
         print(f"{a.out} exists already. Give another name: this never writes over a build.", file=sys.stderr)
         return 2
     import toolkit
@@ -1177,6 +1214,10 @@ def main() -> int:
     if away := s.aims.others("item", "base", "modifier", "rune", "anoint", "passive"):
         print(f"Not for a gear search, so it had no part in it: {'; '.join(away)}")
     try:
+        if a.chosen_only:
+            s.picked_jewels()
+            print("\n".join(s.offers) or "None of the jewels with chosen lines adds enough to name here")
+            return 0
         s.run()
         copies, plain = s.lucky()
         made = write(a.build, a.loadout, s, a.out)

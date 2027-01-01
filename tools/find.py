@@ -140,7 +140,7 @@ def page_records(path: Path, kind: str, gem_version: str = "unknown"):
     ref = fm.get("id") or rel.removesuffix(".md")
     if kind == "gem":
         status = re.search(r"\*\*Data status:\*\* (.*)", body)
-        fm = {"status": "NO LONGER IN THE GAME" if path.stem in gone_gems() else status[1] if status else "", "game_version": gem_version}
+        fm = {"status": "removed from the game" if path.stem in gone_gems() else status[1] if status else "", "game_version": gem_version}
         yield (kind, f"gem/{path.stem}", title, "", body.strip(), rel, 1, meta(kind, fm))
         return
     if kind == "raw":  # verification only: findable by what it is about, read in place

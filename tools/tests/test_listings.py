@@ -104,6 +104,16 @@ class Finding(Case):
         self.assertIn("pdps=390", self.run_tool("find", "greatsword", "--sanctified", "yes"))
 
 
+class InTheBook(unittest.TestCase):
+    def test_a_unique_nobody_saved_still_has_its_price(self):
+        when = prices.datetime(2027, 1, 1, tzinfo=prices.timezone.utc)
+        row = {"key": "unique-jewels/Megalomaniac", "time": when, "status": "poe.ninja", "listed": "28473"}
+        book = mock.Mock(rows={"unique-jewels/megalomaniac": row, "currency/megalomaniac orb": row}, price=lambda k: 0.5596)
+        with mock.patch.object(prices, "Book", return_value=book):
+            self.assertEqual(listings.in_the_book("Megalomaniac"), ["The price book has Megalomaniac: 0.56 div, the cheapest copy at any roll, 28,473 for sale (poe.ninja, 2027-01-01)"])
+            self.assertEqual(listings.in_the_book("Zorg"), [])
+
+
 class Saving(Case):
     def test_everything_about_a_listing_is_kept(self):
         self.add(row(1, mods="F:+100 to maximum Life {P1} | R:+10% to Fire Resistance"))
