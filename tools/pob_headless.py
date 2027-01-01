@@ -293,6 +293,20 @@ class Pob:
 
     def eval_all(self, changes: list[dict]) -> list[dict]:
         """eval() for each of these, spread over copies of this PoB when there are many."""
+        return self._spread(changes, Pob.eval)
+
+    def swap_all(self, changes: list[dict]) -> list[dict | PobError]:
+        """swap() for each of these in the same way; the error in the place of one PoB can't do."""
+        def one(pob: Pob, **c) -> dict | PobError:
+            try:
+                return pob.swap(**c)
+            except PobError as e:
+                if pob.p.poll() is not None:
+                    raise
+                return e
+        return self._spread(changes, one)
+
+    def _spread(self, changes: list[dict], ask) -> list:
         others: list[Pob] = []
         try:
             with contextlib.suppress(PobError):     # not on this system: one PoB does them all
@@ -300,7 +314,7 @@ class Pob:
                     others.append(self.twin())
             all_ = [self, *others]
             with ThreadPoolExecutor(len(all_)) as pool:
-                parts = list(pool.map(lambda k: [all_[k].eval(**c) for c in changes[k::len(all_)]], range(len(all_))))
+                parts = list(pool.map(lambda k: [ask(all_[k], **c) for c in changes[k::len(all_)]], range(len(all_))))
             return [parts[i % len(all_)][i // len(all_)] for i in range(len(changes))]
         finally:
             for p in others:

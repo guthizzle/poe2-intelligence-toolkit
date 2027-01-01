@@ -79,6 +79,18 @@ class OnABuild(unittest.TestCase):
         for p in few:
             self.assertIn(re.sub(r" \(.*", "", p.name), text)                        # no piece goes without a word
 
+    def test_a_support_that_has_to_be_fed_is_no_gain_by_itself(self):
+        """Zerphi's Infamy takes 50 Glory a use, which most builds never have: PoB counts its damage as always there."""
+        fits = mock.patch.object(ep, "pieces", lambda b, c: [ep.Piece("supports", "Vorana's Siege", ["35% increased Area of Effect"], "reaches more", ep.places("supports", "Vorana's Siege", b.skill))])
+        with fits, mock.patch.object(ep.obtainable, "fed_by", lambda name: "50 Glory before each use"):
+            r = ep.of_own(self.b, "repeats", "passive: +Blinding Strike", lambda x: None)
+        self.b.stat = MANA
+        p, = r.pieces
+        self.assertTrue(p.fed)
+        self.assertIn("50 Glory", p.held[0])
+        self.assertEqual((r.pile, r.pairs), ([], []))
+        self.assertIn("Helps on it (0)", "\n".join(ep.said(self.b, r, 10)))
+
     def test_a_support_that_sets_something_off_has_no_gem_to_ask_for(self):
         self.assertEqual(ep.helpers("Coursing Current"), [])
         self.assertIn("Pure Brutality", ep.helpers("Eternal Screams"))

@@ -371,6 +371,23 @@ class OnPob(unittest.TestCase):
         self.assertTrue(part)
         self.assertLessEqual(part, whole)
 
+    def test_a_stage_gives_up_what_nothing_speaks_for_when_its_points_are_few(self):
+        """A stage of 23 points came out at 37 to 58: empty jewel sockets and passives PoB can't judge stayed, whatever they cost."""
+        plain = self.search()
+        near = plain.reach_from(set(), len(plain.graph))
+        socket = min((i for i in plain.graph if tp.kind(plain.nodes[i]) == "jewel socket" and i in near), key=lambda i: (len(near[i]), i))
+        road = plain._joined({socket})
+        with mock.patch.object(ts.Search, "_jewels", lambda s: {}), mock.patch.object(ts.Search, "split_sockets", lambda s, free: vars(s).update(sockets={socket}, loose=set(), locked={}, jewels=0)):
+            tight, wide = (self.search(points=n, inside=road) for n in (len(road) - 1, len(road)))
+        self.assertEqual((tight.given_up, tight.sockets), ({socket}, set()))
+        self.assertEqual((wide.given_up, wide.sockets), (set(), {socket}))
+
+    def test_lines_that_only_count_close_by(self):
+        for line in ("40% increased Melee Damage with Hits on targets within 2 metres", "Projectiles deal 15% increased Damage with Hits against Enemies within 2m", "3% increased Attack Speed per Enemy within 2 metres"):
+            self.assertTrue(ts.WITHIN.search(line), line)
+        for line in ("40% increased Projectile Damage while there are no Enemies within 3m", "30% increased Stun Buildup against enemies within 2 metres", "Enemies within 2 metres of your Shades are Haunted"):
+            self.assertFalse(ts.WITHIN.search(line), line)
+
     def test_lost_resistance_life_and_mana_cost_score(self):
         s = self.search()
         s.draft = False                       # judged against the tree it was, not as a new one

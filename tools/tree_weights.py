@@ -1028,6 +1028,8 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
                 print(f"{name}: turned on in PoB for both numbers, as the build always meets it or you asked: {line}")
             for line in [*search.aims.told(search.base, m), *search.told_alone(got)]:
                 print(f"{name}: {line}")
+            if search.given_up:
+                print(f"{name}: left out for its few points, {len(search.given_up)} passives of the later tree that no number speaks for: jewel sockets, and what PoB can't judge. --keep \"passive: <name>\" holds one")
             if said := within(search, w.info["context"]["level"], w.view["points"], False):
                 print(f"{name}: {said}")
             print(f"{name}: " + ("; ".join(search.compare(m)) or "no other number moved"))

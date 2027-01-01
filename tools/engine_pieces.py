@@ -16,7 +16,7 @@ the one missed least, a base under the same rare, and passives over the level's 
 
 Damage counts in full, effective life, the stat and area for less (WEIGHTS). A piece that triggers counts its skill's hit as often as its text lets it, while the state holds: how
 long it does on a boss is ailments.py's to say. "If it holds" switches a setting on that the build may not keep up. It builds no finished gear or tree: the numbers compare pieces and engines, and say
-nothing of the end. Modifiers on rares aren't tried here: every gear search tries those.
+nothing of the end. With -o every unique jewel is tried on the written version too (unique_jewels.py), and has to be decided like the other pieces. Modifiers on rares aren't tried here: every gear search tries those.
 """
 from __future__ import annotations
 
@@ -50,6 +50,7 @@ import support_check  # noqa: E402
 import tree_path  # noqa: E402
 import try_out  # noqa: E402
 from formula import Formula  # noqa: E402
+from pob_headless import Pob  # noqa: E402
 
 WEIGHTS = {"damage": 1.0, "life": 0.3, "stat": 0.3, "area": 0.2}     # of the logarithm of each: damage first; area because Path of Building counts one enemy. Our estimate
 FELT = 0.01          # a change of less than this is no change
@@ -72,6 +73,7 @@ class Piece:
     name: str
     lines: list[str]
     does: str                       # what it is for, in the engine's words
+    fed: bool = field(default=False, kw_only=True)     # a support that takes Glory, Combo, Rage or flask charges for every use
     ways: list[str] = field(default_factory=list)      # the same piece in each place it fits, as try_out.py writes it
     who: str = ""
     way: str = ""
@@ -445,7 +447,10 @@ def worked(b: Bench, name: str, ways: list[list[str]], found: list[Piece], say) 
     b.test(plan, now, todo)
     conditioned(b, plan, now, todo)
     typed_in(b, plan, now, todo)
-    ranked = sorted((p for p in todo if p.m), key=lambda p: -p.gain)
+    for p in todo:
+        if p.m and p.source == "supports" and (takes := obtainable.fed_by(p.name)):       # PoB counts it as always there: no gain until something pays for it
+            p.fed, p.held = True, (f"something gives it {takes}", b.damage(p.m) / b.damage(now) - 1)
+    ranked = sorted((p for p in todo if p.m and not p.fed), key=lambda p: -p.gain)
     pairs = []
     both = [(p, q) for p, q in itertools.combinations(ranked[:PAIRS], 2) if not slot_of(p.way) or slot_of(p.way) != slot_of(q.way)]
     for (p, q), (_, m) in zip(both, b.each(plan, [f"{p.way}; {q.way}" for p, q in both])):
@@ -525,10 +530,10 @@ def said(b: Bench, r: Result, most: int) -> list[str]:
     place = lambda p: f" in place of {m[1]}" if (m := re.match(r"gem: (?!\+)(.+?) > ", p.way)) else ""  # noqa: E731
     line = lambda p: f"  {p}{place(p)}: {b.told(p.m, now)}" + (f". PoB leaves out: {'; '.join(p.unread)[:160]}" if p.unread else "") + (f". {p.held[1]:+.0%} damage if {p.held[0].removeprefix('condition')} holds" if p.held and abs(p.held[1]) >= FELT else "")  # noqa: E731
     same = lambda x, y: re.sub(r"[\d.()\u2013\u2014-]+", "#", x).lower() in re.sub(r"[\d.()\u2013\u2014-]+", "#", y).lower()  # noqa: E731
-    good = sorted((p for p in r.pieces if moved(p) and p.gain > 0), key=lambda p: -p.gain)
+    good = sorted((p for p in r.pieces if moved(p) and p.gain > 0 and not p.fed), key=lambda p: -p.gain)
     held = sorted((p for p in r.pieces if p.held and p.held[1] >= FELT and p not in good[:most]), key=lambda p: -p.held[1])
     more = lambda p: [(what, x) for what, x in (("effective life", p.m["ehp"] / now["ehp"] - 1), (str(b.stat).removeprefix("maximum "), b.pool(p.m) / b.pool(now) - 1 if b.pool(now) else 0), ("area", p.m["area"] / now["area"] - 1)) if x >= (.08 if what in ("effective life", "area") else .03)]  # noqa: E731
-    trade = sorted((p for p in r.pieces if p.m and p not in good[:most] and p not in held[:most] and more(p)), key=lambda p: -max(x for _, x in more(p)))
+    trade = sorted((p for p in r.pieces if p.m and not p.fed and p not in good[:most] and p not in held[:most] and more(p)), key=lambda p: -max(x for _, x in more(p)))
     taken = [p for p in r.pieces if not p.m and "only a rare" in p.why]       # a unique sits in the slot: that says nothing of the base
     for p in taken:
         p.does += ", not tried because a unique is worn in its slot here: judge it against that unique"
@@ -594,6 +599,34 @@ def untried(skill: str) -> str:
         return ""
     return (f"NOT TRIED YET: the pieces of {skill}'s engines, which this search doesn't look for. First: python tools/engine_pieces.py <draft>. It measures each on a build made for it, names what Path of Building "
             "can't count, and says which engines are too close to turn one down.")
+
+
+def jewels(b: Bench, name: str, build: Path) -> list[dict]:
+    """The unique jewels on the version that was written, saved to be decided like the other pieces. No unique list of pieces holds them, as no two copies are alike."""
+    import unique_jewels   # it loads much that only this needs
+    job, rows, was = (jobs.current() or {}).get("id") or "no job", [], None
+    before = {x["id"]: x for x in of_job(b.skill, job)}
+    with Pob() as pob:
+        info = pob.load(build)
+        was = info["base"]
+        found, missed = unique_jewels.find(pob, info, pob.view())
+    owed = unique_jewels.worth_saying(found, was)
+
+    def row(jewel: str, standing: str, said: str, damage: float | None = None, life: float | None = None) -> None:
+        key = hashlib.sha256("|".join((job, b.skill, b.who, "jewels", jewel)).encode()).hexdigest()[:12]
+        old = before.get(key, {})
+        rows.append({"id": key, "at": stamp(), "job_id": job, "skill": b.skill, "ascendancy": b.who, "engine": name, "source": "jewels", "piece": jewel, "standing": standing, "damage": damage, "life": life, "said": said[:600],
+                     "verdict": old.get("verdict") or "", "why": old.get("why") or "", "game_version": db.version("uniques")})
+    for jewel, copies in owed.items():
+        gain = copies[0].gain(was)
+        row(jewel, "helps" if gain["damage"] > 0 else "trades", unique_jewels.line(copies[0], was), gain["damage"], gain["life"])
+    for jewel, why in missed.items():
+        row(jewel, "unmeasured", why)
+    print("\n## Unique jewels on it, each with the lines that do most\n" + ("\n".join(f"  {n}: {unique_jewels.line(c, was)}" for n, cs in owed.items() for c in cs[:3]) or "  none gives clearly more than what is there")
+          + (f"\n  not measured: {', '.join(missed)}" if missed else ""))
+    if rows:
+        records.save("engine-pieces", *rows)
+    return [x for x in rows if not x["verdict"]]
 
 
 def keep(b: Bench, name: str, r: Result) -> list[dict]:
@@ -725,7 +758,7 @@ def main() -> int:
                 best["loadouts"][0]["custom"] = unpushed(best["loadouts"][0]["custom"], results[0][2].line)
                 make_build.make({k: v for k, v in best.items() if k not in try_out.OWN}, a.out)
                 print(f"Wrote {a.out}: {results[0][0]} with its pile")
-                left = keep(b, results[0][0], results[0][2])
+                left = keep(b, results[0][0], results[0][2]) + jewels(b, results[0][0], a.out)
                 print(f"{len(left)} of its pieces are open. Say in or out of each, out with a reason about this build; the concept is settled when none is open, and a search doesn't start before: python tools/engine_pieces.py decide \"{b.skill}\" --in \"...\" --out \"<piece>, <piece> = <why>; ...\"")
         finally:
             b.crew.close()
