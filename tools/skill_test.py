@@ -58,6 +58,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CORES = min(os.cpu_count() or 2, 6)
 ENDGAME = 90
 NEAR = 6         # levels a loadout may be away from --at
+ROUGH = 12       # saved builds that lend their gear in a rough ranking
 PARTS = 3        # a skill's parts tried, such as a projectile and its explosion
 SHOWN = 5        # rows of a list
 LINKS = 5        # support slots
@@ -714,6 +715,53 @@ def ready(crew: Crew, a: argparse.Namespace, lend: list[tuple[Path, str]], folde
     return {**plans, **{d: wear(plans[d], change) for d in rest}}, {d: what for d in rest}
 
 
+def rough(a: argparse.Namespace, skills: list[str]) -> str:
+    """Many skills beside each other in borrowed gear alone, one saved build for each ascendancy and kind of weapon, no supports of their own: the order to look at them in."""
+    rows, out, crew, unlike = [], [], Crew(), {}
+    for d in {f: (f, t) for f, t in donors(a.at)}.values():     # builds of one ascendancy with one kind of weapon are much alike: one of them stands for all
+        try:
+            plan = make_build.plan_of(*d)
+        except (make_build.BadPlan, KeyError, ValueError, AttributeError):
+            continue
+        unlike[(plan["ascendancy"] or plan["class"], weapon_kind(plan["loadouts"][0]["items"].get("Weapon 1")))] = d
+    try:
+        for a.skill in dict.fromkeys(skills):
+            if obtainable.check_gem(a.skill) or alone(a.skill, a.inside):
+                out.append(a.skill)
+                continue
+            with tempfile.TemporaryDirectory() as tmp:
+                lend = list(unlike.values())
+                plans, armed = ready(crew, a, lend, Path(tmp))
+                lend = [d for d in lend if d in plans and (d in armed or can_hold(plans[d], weapons_for(a.skill)))]
+                caster = {"Wand", "Staff", "Sceptre", "Focus"}   # the builds that suit it best come first, one of each ascendancy before a second
+                seen: dict = {}
+                order = {d: seen.update({(c := plans[d]["ascendancy"]): seen.get(c, -1) + 1}) or seen[c] for d in sorted(lend, key=lambda d: d in armed)}
+                arms = lambda d: weapon_kind(plans[d]["loadouts"][0]["items"].get("Weapon 1"))  # noqa: E731
+                lend = sorted(lend, key=lambda d: (d in armed, not weapons_for(a.skill) and arms(d) not in caster, order[d]))[:ROUGH]
+                lend.reverse()
+                a.one_part = False
+                tried = lambda some: crew.each(lambda p, d: Draft(d, a, p, Path(tmp), plans.get(d), armed.get(d, "")), some)  # noqa: E731
+                drafts = tried(lend[-1:])
+                a.one_part = any(d.one_part for d in drafts)
+                drafts = sorted((d for d in drafts + tried(lend[:-1]) if d.base["dps"]), key=lambda d: -d.base["dps"])
+                notes = crew.each(lambda p, d: (setattr(d, "linked", d.base), setattr(d, "best", d.open(p)), careful(d, a.skill))[2], drafts[:1])
+            if not drafts:
+                out.append(a.skill)
+                continue
+            rows.append((a.skill, drafts, " ".join(x for n in notes for x in n)))
+            print(f"{a.skill}: {drafts[0].base['dps']:,.0f}", flush=True)
+    finally:
+        crew.close()
+    rows.sort(key=lambda r: -r[1][0].base["dps"])
+    lines = ["| Skill | Best | Second | Third | Gear from | Read first |", "|---|---|---|---|---|---|"]
+    for skill, drafts, note in rows:
+        best = [f"{d.base['dps']:,.0f}" for d in drafts[:3]] + ["", ""]
+        lines.append(f"| {skill} | {' | '.join(best[:3])} | {drafts[0].name}{', ' + drafts[0].hands.split(',')[0] if drafts[0].hands else ''} | {note} |")
+    return "\n".join([*lines, "", f"No damage or couldn't be tried: {', '.join(out)}" if out else "",
+                      "Borrowed gear, no supports of its own, every condition PoB takes for granted: an order to look in, no number to quote. A limit, a cooldown or a",
+                      "placement PoB doesn't count makes a skill read high: read its text before the next step, skill_test.py on the best few."])
+
+
 def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
     """(the drafts that got the full search, best first; all of them)."""
     crew = Crew()
@@ -818,10 +866,15 @@ def main() -> int:
     ap.add_argument("--lineage", action="store_true", help="try lineage supports too; they can be very dear")
     ap.add_argument("--long", action="store_true", help="search the supports of every starting build on its own")
     ap.add_argument("--keep", type=Path, metavar="FILE", help="write the best one as a build file")
+    ap.add_argument("--rough", action="store_true", help="only the borrowed gear, about 10 seconds a skill: puts fifty or a hundred skills in order before you pick one")
     a = ap.parse_args()
     job_guide.say("build", "make")
     told = a.level
     a.quality = a.quality if a.quality is not None else 0 if 0 < a.at < 65 else 20
+    if a.rough:
+        a.level = told or 20
+        print(rough(a, a.skills))
+        return 0
     if len(a.skills) == 1:
         a.skill = a.skills[0]
         a.level = told or (gem_level_at(a.skill, a.at) if a.at else 20)

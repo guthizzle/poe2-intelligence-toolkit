@@ -154,6 +154,57 @@ local function least_use_time(actor, skill)
 		return added + math.max(0, least * (actor.output.ActionSpeedMod or 1) - time)
 	end
 end
+-- Rain of Arrows: PoB hits one target as often as the game allows (every 0.12 s). Its arrows land at random places in the rain, so only some
+-- find a boss: with the boss 1 m wide from its middle (our estimate), the share is (arrow's reach + 1 m)^2 / (rain's radius)^2, and arrows that
+-- land within 0.12 s of a hit do nothing. A Frenzy Charge makes more arrows and lands them as much more often (1.0 patch notes: gem/rain-of-arrows);
+-- it counts where the build has one to spend. It is used again when its rain ends, since there is one at a time: o.RainTime, which the cost follows.
+local rain_boss = 10
+local function rain_hits(actor, skill)
+	local set, list, cfg, got = skill.activeEffect.statSet, skill.skillModList, skill.skillCfg, {}
+	for _, stat in ipairs(set and set.statSet and set.statSet.constantStats or {}) do got[stat[1]] = stat[2] end
+	local every = got["rain_of_arrows_delay_per_arrow"]
+	if not (every and list and got["active_skill_base_secondary_area_of_effect_radius"]) then return end
+	local more = (actor.modDB.multipliers.RemovableFrenzyCharge or actor.output.RemovableFrenzyCharges or 0) >= 1 and not list:Flag(cfg, "Condition:CannotConsumeCharges")
+		and 1 + (got["rain_of_arrows_projectile_count_multiplier_per_frenzy_charge"] or 0) / 100 or 1
+	local faster = math.max(0.1, calcLib.mod(list, cfg, "ProjectileSpeed"))
+	local wide = math.sqrt(math.max(0.1, calcLib.mod(list, cfg, "AreaOfEffect")))
+	local share = math.min(1, ((got["active_skill_base_secondary_area_of_effect_radius"] * wide + rain_boss) / (got["active_skill_base_area_of_effect_radius"] * wide)) ^ 2)
+	local arrows = share * more * faster / (every / 1000)
+	skill.skillData.hitTimeOverride = 1 / arrows + (got["rain_hit_delay_ms"] or 0) / 1000
+	return every / 1000 / more / faster
+end
+-- Ice Shards: 16 shards lie at once and a new one takes the oldest one's place, so a shard must live until it arms and is set off: 1.5 s, or 3 s
+-- with Controlled Hazard, or its whole duration with Delayed Reaction. A boss stands on them, so each goes off as soon as it can. The damage grows
+-- with the time armed, "up to 400% more damage 2 seconds after arming" (gem/ice-shards), read as growing evenly. PoB counts one shard for every bolt it
+-- can fire, none of the growth, and a rearmed shard as free; a rearmed one keeps its place and starts again at nothing, so none is counted here.
+-- Firing faster than this only pushes out shards that haven't gone off: cost and bolts follow the shards.
+local function shards_due(actor, skill)
+	local effect, list, cfg, hand, got = skill.activeEffect.grantedEffect, skill.skillModList, skill.skillCfg, actor.weaponData1, {}
+	for _, set in ipairs(effect.statSets or {}) do for _, stat in ipairs(set.constantStats or {}) do got[stat[1]] = stat[2] end end
+	local most = got["permafrost_shard_limit"]
+	if not (most and list and hand and hand.AttackRate) then return end
+	local arm, lives = got["permafrost_shard_arming_time_ms"] / 1000, 0
+	for _, linked in ipairs(skill.effectList or {}) do
+		if linked.grantedEffect.id == "SupportHourglassPlayer" then return end   -- a cooldown longer than all of this: PoB has that right
+		if linked.grantedEffect.id == "SupportControlledHazardPlayer" then lives = 3 end
+		if linked.grantedEffect.id == "SupportDelayedReactionPlayer" then lives = got["base_skill_effect_duration"] / 1000 * calcLib.mod(list, cfg, "Duration", "PrimaryDuration") end
+	end
+	lives = math.max(arm, lives)
+	if cfg and not skill.skillData.shardsGrow and list:Flag(cfg, "CanCreateHazards") then
+		skill.skillData.shardsGrow = true
+		list:NewMod("Damage", "MORE", got["permafrost_shard_damage_+%_final_after_1_second"] * math.min(1, (lives - arm) / (got["permafrost_shard_bonus_damage_delay_ms"] / 1000)), "Shard armed for a while")
+		list:NewMod("HazardRearmChance", "BASE", -list:Sum("BASE", cfg, "HazardRearmChance"), "A rearmed shard keeps its place")
+	end
+	local each = math.max(1, list:Sum("BASE", cfg, "ProjectileCount") * list:More(cfg, "ProjectileCount"))
+	local bolts = math.max(1, skill.skillData.boltCount or 16)
+	local fired = bolts / (bolts / (hand.AttackRate * 4.5 * calcLib.mod(list, cfg, "Speed")) + (hand.ReloadTime or 0.8) / calcLib.mod(list, cfg, "ReloadSpeed", "Speed"))
+	local shards = math.min(fired * each, most / lives)
+	skill.skillData.hitTimeOverride, skill.skillData.shardLives, skill.skillData.shardMost = 1 / shards, lives, most
+	for seconds, name in pairs({ [4] = "Four", [8] = "Eight" }) do   -- a clip is loaded again only when its bolts are due
+		list:ReplaceMod("Multiplier:BoltsReloadedPast" .. name .. "Seconds", "OVERRIDE", shards / each * seconds, "Config")
+	end
+	return shards / each
+end
 -- Thunderous Impact goes off once for every landing of a skill that leaps (unique/thunderstep). PoB hits with it once in its own cast time.
 local function once_a_landing(calcs)
 	for i = 1, 60 do
@@ -170,7 +221,21 @@ corrected["Modules/Calcs"] = function(calcs)
 	local inner = calcs.offence
 	local offence = function(env, actor, activeSkill)
 		least_use_time(actor, activeSkill)
-		return inner(env, actor, activeSkill)
+		local apart, bolts = rain_hits(actor, activeSkill), shards_due(actor, activeSkill)
+		local done = inner(env, actor, activeSkill)
+		local o = actor.output
+		if apart and (o.ProjectileCount or 0) > 0 then o.RainTime = apart * o.ProjectileCount end
+		local uses = bolts or apart and o.RainTime and 1 / o.RainTime
+		if uses and (o.Speed or 0) > uses then
+			for _, pool in ipairs({ "Mana", "Life", "ES", "Rage" }) do
+				local cost = o[pool .. "PerSecondCost"]
+				if cost and cost ~= o["Slowed" .. pool] then   -- PoB can come by here several times
+					o["Slowed" .. pool] = cost * uses / o.Speed
+					o[pool .. "PerSecondCost"] = o["Slowed" .. pool]
+				end
+			end
+		end
+		return done
 	end
 	calcs.offence = function(env, actor, activeSkill)
 		local time, hand = activeSkill.skillData.attackTime, actor.weaponData1
@@ -199,6 +264,7 @@ corrected["Modules/ConfigOptions"] = function(options)
 end
 dofile("HeadlessWrapper.lua")
 setmetatable(_G, nil)
+data.skills.RainOfArrowsPlayer.statSets[1].statMap["rain_of_arrows_delay_per_arrow"] = {}   -- rain_hits has the rate
 
 -- Giant's Blood from an item (Treefingers) holds a second two-handed weapon as the passive does. PoB adds an item's keystone only after it has
 -- emptied the hand, so the hand is judged with the worn items' keystones as well. The caller goes on with the same table.
@@ -602,6 +668,14 @@ local function fight_part(o, ms, env)
 	row.strikes = strikes(o, ms)
 	local cast = num(o.CastRate or (o.MainHand or {}).CastRate)
 	row.cast = cast > 0 and 1 / cast or 0
+	if o.RainTime and row.cast > 0 and o.RainTime > row.cast and row.name == "Rain of Arrows" then   -- the next one starts when this one ends
+		row.cast, row.speed = o.RainTime, 1 / o.RainTime
+	end
+	if ms.skillData.shardLives and row.hits_ps > 0 then   -- bolts as fast as the shards allow, each shard going off when it has lived
+		row.speed = row.hits_ps / math.max(1, row.projectiles)
+		row.burst, row.burst_uses = row.cast, math.floor(ms.skillData.shardMost / math.max(1, row.projectiles))
+		row.cast, row.detonation = 1 / row.speed, ms.skillData.shardLives
+	end
 	row.lands = lands_with(ms)
 	row.crossbow, row.strike, row.sustained, row.supports = ms.skillTypes[SkillType.CrossbowSkill] and true or false, ms.skillTypes[SkillType.Strike] and true or false, ms.skillTypes[SkillType.Sustained] and true or false, {}
 	for _, linked in ipairs(ms.effectList or {}) do

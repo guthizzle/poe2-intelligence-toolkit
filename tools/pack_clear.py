@@ -173,7 +173,7 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
               poison_chance=poison.get("on_hit", 0) / 100, poison_crit_chance=poison.get("on_crit", 0) / 100, poison_s=poison.get("seconds", 0), poison_most=int(poison.get("most") or 0),
               necrotic="Poison inflicted is Necrotic" in mine, first=known.get("first") or 0, extra=float(extra[1]) / 100 if extra else 0.0, extra_gap=float(extra[2]) if extra else 2.0,
               grows=known.get("grows") or 0.0, grows_most=known.get("grows_most") or 0.0,
-              fuse=(r.get("detonation") or 0.0) if "Grenade" in types["skill_types"] else 0.0)
+              fuse=(r.get("detonation") or 0.0) if {"Grenade", "Hazard"} & set(types["skill_types"]) else 0.0)
     strikes, waited = r.get("strikes") or 1, ""
     if known.get("shape") == "jumps":
         s.jumps, s.per_kill, s.per_magic, s.climbs = strikes, known["per_kill"], known["per_magic"], known["climbs"]
@@ -208,7 +208,14 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
         s.lines = fissures(lines)
     bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0, b.get("wild", 0.0)) for b in found if b is not splash]
     speed = 3.7 * info["base"]["move"]
-    got = clears(s, bursts, n=n or int(fight_rows.setting("pack_screens")), seed=int(fight_rows.setting("seed")), speed=speed, store=store, **{a: b for a, b in field.items() if a != "area_level"})
+    play = lambda: clears(s, bursts, n=n or int(fight_rows.setting("pack_screens")), seed=int(fight_rows.setting("seed")), speed=speed, store=store, **{a: b for a, b in field.items() if a != "area_level"})  # noqa: E731
+    slow = s.seconds
+    if r.get("burst"):                      # a limit on what lies there at once slows only those uses that come after it is reached
+        s.seconds = r["burst"]
+    got = play()
+    if r.get("burst") and got["uses"] > r["burst_uses"]:
+        s.seconds = slow
+        got = play()
     assumed = [f"{b['name']}: {b['why']} [{b['source']}]" + ("; its radius is our estimate" if b["radius_basis"] == "estimate" else "") for b in found]
     if store:
         assumed.append(f"{store.name}: PoB's store of {store.most:,.0f}, filled by {store.share:.0%} of the poison damage a second, what is left goes on to the next screen, let go once full over {store.radius:g} m around you [skills/plague-bearer]")

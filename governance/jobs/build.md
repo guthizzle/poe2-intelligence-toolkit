@@ -11,7 +11,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `engine.py "<skill>"`, `--class`, `--stat` | **Before any search: the concept.** What one use makes, the stat to push for each class, what refills it, what it pays | Words, not worth: build the best two or three |
 | `engine_pieces.py <draft>`, `--engine "<stat or piece>"`, `-o` | **Then: which pieces.** Each tried on a build made on the engine, alone and piled up; `decide` says in or out before a search | A draft: no finished numbers |
 | `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one plan, the `.build` file; a changed copy | Chooses nothing |
-| `skill_test.py "<skill>"` | First look, its best enabler included; `--at 45`: levelling. `skill_brief.py`: its facts, and the states its tags lead to | A start, no verdict |
+| `skill_test.py "<skill>"` | First look, enabler; `--at 45`: levelling; `--rough` ranks. `skill_brief.py`: its facts, and the states its tags lead to | A start, no verdict |
 | `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings`; `--pick-lines 1` | Rough rare prices |
 | `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions all`, `--legacies` | Same rolls |
 | **Every search** (`aims.py`): `--keep "tree: Levels 20-40"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest ||
