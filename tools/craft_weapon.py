@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import random
 import re
 import subprocess
 import sys
@@ -36,6 +37,9 @@ WIDE = 2          # node runs at a time
 NEAR = 1.8        # asks within this factor of each other are about as dear
 CHEAP = (10, 20)  # below and above these asks an own sale says something of its own kind only
 LATELY = 6        # hours: a start seen longer before the newest one is taken for sold
+SELLS_IN = 2      # days a batch may take to sell at the owner's own pace: more at once of one kind would stand against each other
+SHARE = 250       # div: the most one batch may cost, a quarter of the 1,000 he crafts with, as four to six crafts run beside each other
+SHARES_ = 4000    # batches played
 PAYS = 3          # a weaker start is named only where it brings this much on average at the most to pay
 UNKNOWN = 0.57    # of the cheapest ask as strong, for a slot without own sales: a careful guess
 MELEE = "to Level of"
@@ -245,13 +249,14 @@ def onto(made: dict, r: dict, buy) -> dict:
     out, cost = work_out(made, r), craft_sim.material_prices()["div"]
     s, first = out["sums"], made["places"][0]
     limit = buy(r | {"sure": s["sure"], "typical": s["middle"]}, cost["Chaos Orb"])
-    listed = {}
+    listed, batch = {}, None
     if out["weaker"]:
         limit["table"] = rows = worth_paying(r, s, out["weaker"], average([{"text": x} for x in limit["want"]]), limit["most"]["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(limit["most"]["unit"], cost["Exalted Orb"]))
         some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
         listed = {"listed": len(some), "seen": max(x[2] for x in some)} if some else {"listed": 0}
         if some:   # every figure is for one that can be bought: the middle one of them by what it brings, not the finder's example, which may be better than any on sale
             brings = sorted([[a, m] for a, m, *_ in out["weaker"]] + [[average([{"text": x} for x in limit["want"]]), s["sure"] + made["cost"]]])
+            batch = together(r, made, brings, made["sells"])
             mid = sorted(some, key=lambda x: line(brings, x[0]) - x[1])[len(some) // 2]
             own, out_best = started(r, mid[3]) | {"start_cost": mid[1]}, out
             made = made | {"cost": round(mid[1], 4), "example": [round(mid[0]), round(mid[1], 2)]}
@@ -267,12 +272,44 @@ def onto(made: dict, r: dict, buy) -> dict:
     day = s["sure"] * min(made["sells"], 10, listed.get("listed") or 10)
     return made | {k: round(s[k], 4) for k in ("sure", "middle", "loses", "lost", "spent", "bad", "worst", "brings")} | {"profit": round(s["sure"], 4), "day": round(min(day, s["sure"] * made["day"] / max(made["sure"], 0.01) if made["day"] else day), 4), "uses": round(s["uses"]), "third": None if made["third"] is None else round(s["third"], 2),
                    "backed": round(1 - s["beyond"], 4), "needs": made["needs"] | {"orb": cost.get("Artificer's Orb"), "list": [[n, a, b, cost.get(n), c] for n, a, b, c in out["needs"] if a >= 0.05], "rare": [[n, cost.get(n)] for n, a, _, _ in out["needs"] if a < 0.05], "rounds": None},
-                   "rests": mine + keep, **listed, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
+                   "rests": mine + keep, **listed, "batch": batch, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
 
 
 @lru_cache(None)
 def doubles(pool: str) -> list[dict]:
     return market.doubles(craft_sim.pool(pool)["mods"])
+
+
+def together(r: dict, made: dict, brings: list[list[float]], day: float) -> dict | None:
+    """Several made at the same time, as the owner makes them: {"n", "cost", "start": the dearest base's price, which counts for every one, "total", "each": the usual batch's profit, for all and for each, "mean": the average for each, "bad": the total that 1 batch in 10
+    stays under, "loses": how often a single one loses, "third": the average for each if all sell for a third less, "lines": [the bases' damage]}. As many as are on sale, as sell in SELLS_IN days and as SHARE pays for. None where that isn't two."""
+    some, most = starts(r), int(day * SELLS_IN)
+    found: list[tuple[float, float, list]] = []
+    for price in sorted({x[1] for x in some}):
+        best = sorted((x for x in some if x[1] <= price and line(brings, x[0]) - price > 0), key=lambda x: -line(brings, x[0]))[:most]
+        if len(best) > 1:
+            found.append((sum(line(brings, x[0]) - price for x in best), price, best))
+    if not found:
+        return None
+    _, price, best = max(found, key=lambda x: x[0])
+    with ThreadPoolExecutor(WIDE) as pool:
+        near = {round(x[0] / 5): x[3] for x in best}   # lines within a few points of each other bring about the same: one of them is played for all
+        sums = dict(pool.map(lambda k: (k, work_out(bought(made, near[k]), started(r, near[k]) | {"start_cost": price}, 1000)["sums"]), near))
+    while len(best) > 1 and sum(sums[round(x[0] / 5)]["spent"] - made["cost"] + price for x in best) > SHARE:
+        best.pop()
+    if len(best) < 2:
+        return None
+    dice, n = random.Random(1), len(best)
+    all_ = sorted(sum(dice.choice(sums[round(x[0] / 5)]["nets"]) for x in best) - n * price for _ in range(SHARES_))
+    mean = lambda k: sum(sums[round(x[0] / 5)][k] for x in best) / n  # noqa: E731
+    return {"n": n, "start": round(price, 2), "cost": round(n * (mean("spent") - made["cost"] + price), 1), "total": round(all_[SHARES_ // 2], 1), "each": round(all_[SHARES_ // 2] / n, 1), "mean": round(mean("sure") + made["cost"] - price, 1),
+            "bad": round(all_[SHARES_ // 10], 1), "loses": round(sum(sum(v < price for v in sums[round(x[0] / 5)]["nets"]) / len(sums[round(x[0] / 5)]["nets"]) for x in best) / n, 2), "third": round(mean("third") + made["cost"] - price, 1), "lines": sorted((round(x[0]) for x in best), reverse=True)}
+
+
+def batch_words(r: dict, b: dict) -> str:
+    """A batch in the order the owner needs it: how many, what it all costs, what it usually makes, the bad case, and that a single one isn't safe."""
+    return (f"{r['name']}: make {b['n']} together.\n    All {b['n']} cost about {b['cost']:.0f} div, bases included, each base counted at {b['start']:g}, the dearest of them.\n    The usual batch makes {b['total']:.0f} div, {b['each']:.1f} for each. "
+            f"1 batch in 10 makes less than {b['bad']:.0f}.\n    A single one loses money {b['loses']:.0%} of the time. If all sell for a third less, each makes {b['third']:.1f} on average.\n    The bases' lines average {', '.join(map(str, b['lines']))} damage.")
 
 
 def own_lines(x: dict, pool: str) -> list[dict]:

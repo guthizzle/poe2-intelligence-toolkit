@@ -8,7 +8,7 @@
   python tools/craft.py find "<base>" --want ... --own      a piece you keep: what it costs until one is finished, failures sold and begun again
   python tools/craft.py best [--bank 50] [--slot staff]  the newest saved routes that this money can carry through bad luck, most profit a craft first, with how long each is
   python tools/craft.py show <craft id>                  one route: what to buy, each step, what to do after every miss, what it rests on
-  python tools/craft.py batch <craft id>:3 <craft id>:2   one shopping list for several made together, with the total cost and how far the profit spreads
+  python tools/craft.py batch <craft id>              how many of it to make at once, from what is on sale and how fast it sells, and what the usual batch makes; <id>:3 <id>:2 one shopping list for so many
   python tools/craft.py next <item.txt> [--paid 12]      an item copied in game (or - for stdin): go on, change course or sell it now
   python tools/craft.py fracture <item.txt> [--want ...]  can this item get a locked line, with what odds, and is it worth the money?
   python tools/craft.py vaal <item.txt> [--sacrifice]    what a Vaal Orb makes of it, result by result, and an Orb of Sacrifice after that
@@ -1039,8 +1039,13 @@ def unready(r: dict, made: dict) -> list[str]:
             out.append(f"only {len(asks)} near copies of the finished item are saved from the last {FRESH} days, on any base: ask for a search of them")
         elif asks[1] < 0.8 * top["sells"]:
             out.append(f"near copies of the finished item ask {asks[0]:g} and {asks[1]:g} div, and the plan sells it at {top['sells']:.1f}")
+    b = made.get("batch")   # several made at once, as the owner makes them: then the usual batch counts, not the usual one (he wants to make several at a time; decided 2027-01-01)
+    if b and min(b["each"], b["mean"]) >= least:
+        if b["third"] < 0:
+            out.append(f"{b['n']} made together lose money if all sell for a third less: {b['third']:.1f} div each")
+        return out
     if min(made["sure"], made["middle"]) < least:
-        out.append(f"a {kind} craft has to make {least:g} div on average and with ordinary luck: this one makes {made['sure']:.1f} and {made['middle']:.1f}")
+        out.append(f"a {kind} craft has to make {least:g} div on average and with ordinary luck: this one makes {made['sure']:.1f} and {made['middle']:.1f}" + (f", and {b['n']} made together usually {b['each']:.1f} each" if b else ""))
     if (made.get("third") or 0) < 0 or made.get("third") is None and careful(r) < 0:
         out.append(f"it loses money if the finished items sell for a third less: {made.get('third') if made.get('third') is not None else careful(r):.1f} div")
     return out
@@ -1102,7 +1107,16 @@ def cmd_withdraw(a) -> int:
 
 def cmd_batch(a) -> int:
     """One shopping list for several crafts made together, and how far the profit of the whole batch spreads."""
-    asks = [(x.rpartition(":")[0], int(x.rpartition(":")[2])) if re.search(r":\d+$", x) else (x, 1) for x in a.crafts]
+    import craft_page
+    import craft_weapon
+    import prices
+    for craft in [x for x in a.crafts if not re.search(r":\d+$", x)]:   # no number given: as many as are on sale and sell
+        r = route(craft)
+        b = craft_page.page([r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": 0.0}], [], prices.Book().rate("c"))["crafts"][0].get("batch") if craft_weapon.can(r) else None
+        print(craft_weapon.batch_words(r, b) if b else f"{r['name']}: no batch can be worked out. It isn't a weapon that sells by its damage, or fewer than two of its bases are on sale and sell in {craft_weapon.SELLS_IN} days. Say how many: {craft}:3")
+    asks = [(x.rpartition(":")[0], int(x.rpartition(":")[2])) for x in a.crafts if re.search(r":\d+$", x)]
+    if not asks:
+        return 0
     bill, all_in, made, spread = {}, 0.0, 0.0, 0.0
     for craft, n in asks:
         r = route(craft)
