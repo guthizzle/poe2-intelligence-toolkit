@@ -1049,6 +1049,18 @@ def in_game(plan: dict, dev: Path, folder: Path) -> tuple[Path, list[str]]:
     return out, told
 
 
+def unjudged(plan: dict, out: Path) -> str:
+    """Why this plan isn't made into stages yet: a build's stages are made once somebody else has judged the idea from one of them (decision 0078)."""
+    import jobs
+    import review_causes
+    job = jobs.current() or {}
+    if job.get("kind") != "build" or len(plan.get("loadouts") or []) < 3:      # a draft, or one beside another to compare
+        return ""
+    why = review_causes.idea(out.name, job.get("id"))
+    return why and (f"NOT MADE: {why}. Its stages come after that. Give one fresh agent the draft of its last stage and the nine lines of its idea:\n  python tools/last_read.py pack concept \"{out.stem.removesuffix(' - dev')}\" "
+                    "--show <draft.xml> --message <the nine lines> --asked \"<their words>\"")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("plan", nargs="?", type=Path)
@@ -1080,6 +1092,9 @@ def main() -> int:
         return 2
     try:
         plan = json.loads(a.plan.read_text(encoding="utf-8"))
+        if why := unjudged(plan, a.out):
+            print(why, file=sys.stderr)
+            return 2
         rows, warnings = make(plan, a.out)
     except (BadPlan, ValueError, KeyError) as e:
         print(f"{a.plan.name}: {f'missing {e}' if isinstance(e, KeyError) else e}", file=sys.stderr)

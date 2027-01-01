@@ -293,23 +293,24 @@ NEWEST = f"select * from craft_run r where at >= '{market.PRICED_SINCE}' and at 
 CURRENT = NEWEST + " and (at = (select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim) or (id in (select run from craft_review) and julianday((select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim)) - julianday(at) < 0.5))"   # what the last search of the base didn't find again is out, unless readers judged it the same day: that search was from another start of the base
 
 
-PASSED = {"craft": 2, "page": 2}   # readers of each part who have to pass a craft before it is offered; one newest "fail" keeps it back
+PASSED = {"craft": 2, "page": 2, "use": 1}   # readers of each part who have to pass a craft before it is offered; one newest "fail" keeps it back. use: one who only uses the page (review_causes.USE)
+USED_SINCE = "2027-01-01T21"      # pages read before then passed without that reader, and stay passed
 
 
 def reviewed(run: str) -> str:
     """"passed", "failed" or "waiting": what the readers of a saved run said, each one's newest word."""
-    said = {}
-    for r in asked("select * from craft_review where run = ? order by at", (run,)):
+    said, rows = {}, asked("select * from craft_review where run = ? order by at", (run,))
+    for r in rows:
         said.pop((r["part"], r["reviewer"]), None)
         said[r["part"], r["reviewer"]] = r["verdict"]
     pages = [k for k in said if k[0] == "page"]   # the page is made anew by today's code: after a fix fresh readers judge it, and the readers of the old one no longer count. A fail of the craft itself stands
-    said = {k: v for k, v in said.items() if k not in pages[:-PASSED["page"]]}
+    said = {k: v for k, v in said.items() if k not in pages[:-PASSED["page"]] + [k for k in said if k[0] == "use"][:-PASSED["use"]]}
     crafts = [k for k in said if k[0] == "craft"]
     if "fail" in [said[k] for k in crafts] and {said[k] for k in crafts[-PASSED["craft"]:]} == {"pass"} and len(crafts) > PASSED["craft"] and by_damage(run):   # its figures and steps are made anew by today's code too
         said = {k: v for k, v in said.items() if k not in crafts[:-PASSED["craft"]]}
     if "fail" in said.values():
         return "failed"
-    return "passed" if all(sum(part == p for p, _ in said) >= n for part, n in PASSED.items()) else "waiting"
+    return "passed" if all(sum(part == p for p, _ in said) >= n for part, n in PASSED.items() if part != "use" or max((r["at"] for r in rows if r["part"] == "page"), default="~") >= USED_SINCE) else "waiting"
 
 
 def by_damage(run: str) -> bool:
@@ -996,6 +997,7 @@ def cmd_vaal(a) -> int:
     return 0
 
 
+CAUSES_OF = {"craft": "craft", "page": "craft-page", "use": "craft-use"}      # the list of causes (review_causes.py) of each part
 ASKS = {"craft": """Can the start be bought today at that price, and do finished ones of that strength really ask and sell for what the plan says? What would a good crafter do with this base instead: another start, a bone, a fracture, an essence, selling earlier, going further?
 Does every step do what the plan says by the game's rules, and does every result, a miss too, have the best next step?""",
         "page": """Somebody has the item in hand, or the three lines of a reveal before them: does the page always tell what to do with THIS item? Try it with items of your own, weak and strong, and with offers that seldom come up.
@@ -1004,20 +1006,41 @@ Of two items that differ in one roll the better one is never worth less, and one
 
 def cmd_review(a) -> int:
     """Save what one reader said, or print what a reader gets: what to ask of it, and the craft without the finder's reasons."""
+    import review_causes
     r = route(a.craft)
     if not a.verdict:
+        by = [x["verdict"] for x in asked("select verdict, max(at) from craft_review where run = ? and part = 'craft' group by reviewer", (r["id"],))]
+        ready = by.count("pass") >= PASSED["craft"]
+        if a.part in ("page", "use") and not ready:
+            raise SystemExit(f"Not yet: whether the craft is worth making comes first. {by.count('pass')} of {PASSED['craft']} readers of the craft passed it")
+        a.part = a.part or ("page" if ready else "craft")
+        if held := review_causes.gate(CAUSES_OF[a.part], r["craft"]):
+            raise SystemExit(held)
+        if a.part == "use":
+            print(f"{r['name']}. What its one reader gets who uses the page:\n\n{review_causes.USE_HOW}\n" + "\n".join(f"- {k}: {v}" for k, v in review_causes.USE.items()) + f"\n{review_causes.USE_FAILS}\n\nAnswer first: would you use this instead of a notepad, "
+                  f"and why? Then the eight, VERDICT: pass or fail, one line for each cause, the worst first: <the cause, what it does to you, what you counted> | <the one change that ends the whole kind> | {review_causes.FORM}, then what works and has to stay, and slips in one line.\n"
+                  f"Only when your verdict stands, read on.\n\n{review_causes.known_text('craft-use')}")
+            return 0
         said = lambda part: subprocess.run([sys.executable, str(Path(__file__).with_name("last_read.py")), "brief", part], capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()  # noqa: E731   run, not imported: it reads receipts, which read crafts
         print("\n\n".join(f"What a reader of the {part} gets first:\n{said(part)}\n{asks}" for part, asks in ASKS.items() if a.part in (None, part)) + "\n")
         print(r["name"] + "\n" + "\n".join(bought_words(r) + steps(r)) + f"\nClaimed: {money(min(r['profit'], r['promised']))} div profit on average, {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time, spends {money(r['spent'])} and 1 in 10 over {money(r['spent_bad'])}")
+        print(f"\nAnswer with WORTH: yes or no, VERDICT: pass or fail, and one line for each cause: <the cause> | <where> | {review_causes.FORM}. Only when your verdict stands, read on.\n\n{review_causes.known_text(CAUSES_OF[a.part])}")
         return 0
     if not (a.reviewer and a.part and a.why):
         raise SystemExit("--verdict needs --part, --reviewer and --why")
+    if (a.verdict == "fail") != bool(a.found):
+        raise SystemExit(f"a fail names its causes, and a pass has none: --found \"<the cause> | {review_causes.FORM}\" for each, as the reader sorted them")
+    if a.part == "use":
+        a.why = f"{a.why} {review_causes.used(a.use, a.verdict)}"
+    found = [review_causes.sorted_found(CAUSES_OF[a.part], x) for x in a.found]
     was = reviewed(r["id"])
     records.add("craft-reviews", {"run": r["id"], "at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}", "reviewer": a.reviewer, "part": a.part, "verdict": a.verdict, "why": a.why})
     now = reviewed(r["id"])
     if "passed" in (was, now) and was != now:   # the app shows passed ones alone, and writing them takes a minute
         to_app()
     print(f"saved. {r['craft']}: {now}")
+    if found:
+        print(review_causes.saw(CAUSES_OF[a.part], r["craft"], review_causes.version_of(r["id"], "craft*.py"), found, a.reviewer))
     return 0
 
 
@@ -1214,10 +1237,12 @@ def main() -> int:
     w.add_argument("--why", required=True)
     y = sub.add_parser("review", help="without --verdict: what a separate reader gets. With it: save what that reader said")
     y.add_argument("craft")
-    y.add_argument("--part", choices=list(PASSED), help="craft: would you spend your own money on it. page: is what the app shows clear and true")
+    y.add_argument("--part", choices=list(PASSED), help="craft: would you spend your own money on it. page: is what the app shows clear and true. use: can a person do it with this page")
     y.add_argument("--reviewer", help="a name for this reader; the same name again replaces what it said before")
     y.add_argument("--verdict", choices=("pass", "fail"))
     y.add_argument("--why")
+    y.add_argument("--use", action="append", default=[], metavar="WORD=ANSWER", help="use: how each task went, works, works with effort or fails, and what was counted")
+    y.add_argument("--found", action="append", default=[], metavar="CAUSE", help="each cause of a fail as the reader sorted it: <the cause> | <bug or source> | <same: id, or new: id>")
     m = sub.add_parser("batch", help="one shopping list for several crafts made together")
     m.add_argument("crafts", nargs="+", metavar="CRAFT:COUNT")
     b = sub.add_parser("best")

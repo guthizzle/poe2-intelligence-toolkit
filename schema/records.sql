@@ -2216,6 +2216,27 @@ CREATE TABLE "last_read_line" (
   FOREIGN KEY ("save", "line") REFERENCES last_read("save", "line") ON DELETE CASCADE
 );
 
+-- What failed reviews named, sorted and compared (tools/review_causes.py). event: seen (a review named it), mended (shown gone or caught on every earlier failure: proof), kept (left with a reason).
+-- sort: bug (a couple of lines, nothing behind it) or source (how the thing is made). review: the read, the craft's run or the round that named it. said: the cause, what was changed, or the reason.
+CREATE TABLE "review_cause" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "job_id" TEXT REFERENCES known_job(id) DEFERRABLE INITIALLY DEFERRED,
+  "kind" TEXT,
+  "cause" TEXT,
+  "event" TEXT,
+  "sort" TEXT,
+  "said" TEXT,
+  "subject" TEXT,
+  "review" TEXT,
+  "proof" TEXT,
+  "reader" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
 -- One look at how a build was made: its time weighed against what it gained (tools/effort_review.py). The newest row of an id counts. reader: empty until somebody has answered.
 CREATE TABLE "effort_review" (
   "save" TEXT NOT NULL,

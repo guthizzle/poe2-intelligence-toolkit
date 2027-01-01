@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import contextlib
 import io
+import secrets
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -24,8 +26,10 @@ import message_check as mc  # noqa: E402
 import owner_rules as rules  # noqa: E402
 import receipt  # noqa: E402
 import records  # noqa: E402
+import review_causes  # noqa: E402
 
 READER = "It is one mudball."
+SET = " If you can't find the hat, wear mud. It lives through a hit of 5,000, its mana lasts, and nothing freezes it."
 
 
 class Case(unittest.TestCase):
@@ -116,10 +120,10 @@ class Reader(Case):
         super().setUp()
         self.file, self.note = self.dir / "made up.xml", self.dir / "reply.txt"
         self.file.write_text("<PathOfBuilding2/>", encoding="utf-8")
-        self.note.write_text(READER, encoding="utf-8")
+        self.note.write_text(READER + SET, encoding="utf-8")
         self.rule("calm")
-        self.open = []
-        for p in (mock.patch.object(build_check, "unsettled", lambda file: self.open), mock.patch.object(mc, "names", lambda: {"loud teapot": "Loud Teapot", "teapot": "Teapot", "mud and clay": "Mud and Clay"})):
+        self.open, self.best = [], []
+        for p in (mock.patch.object(build_check, "unsettled", lambda file: self.open), mock.patch.object(lr, "of_build", lambda text, file: self.best), mock.patch.object(mc, "names", lambda: {"loud teapot": "Loud Teapot", "teapot": "Teapot", "mud and clay": "Mud and Clay"})):
             p.start()
             self.addCleanup(p.stop)
         for name, stands in (("build_text", lambda file, only: "what PoB shows"), ("pictures", lambda file, only, folder: [])):
@@ -130,8 +134,10 @@ class Reader(Case):
     def pack(self, *more, kind="build", subject=None):
         return self.call(lr, "pack", kind, subject or self.file, "--asked", "a calm mudball please", "--message", self.note, *more).split("LR-")[1].split(":")[0].join(["LR-", ""])
 
-    def save(self, number, reader, verdict, *said):
-        return self.call(lr, "save", number, "--reader", reader, "--verdict", verdict, *(x for s in said for x in ("--objection", s)))
+    def save(self, number, reader, verdict, *said, worth="yes"):
+        """An objection without a sort is a plain bug under a name of its own."""
+        said = [s if "|" in s else f"{s} | bug | new: made-up-{secrets.token_hex(3)}" for s in said]
+        return self.call(lr, "save", number, "--reader", reader, "--worth", worth, "--missing", "looked for the hat, socks and spoon: no spoon", "--verdict", verdict, *(x for s in said for x in ("--objection", s)))
 
     def standing(self):
         return lr.standing("build", self.file, None)
@@ -154,15 +160,27 @@ class Reader(Case):
         for kind, words in (("page", "EVERY case"), ("craft", "worth making"), ("library", "price or play")):
             self.assertIn(words, self.call(lr, "brief", kind))
 
-    def test_what_comes_back_needs_its_cause_mended(self):
-        self.save(self.pack(), "a", "fail", "tree, detours-must-pay: a long arm | the top | design | measure arms", "reply, odd: too long")
-        second = self.pack("--cause", "tree=the arm was cut", "--cause", "reply=half as long")       # once is a fault, not yet a pattern
-        self.assertIn("CAME BACK: tree (also in LR-", self.save(second, "b", "fail", "tree, odd: another long arm", "gear, odd: a made-up ring"))
-        self.assertIn('--cause tree=', self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
-        third = self.pack("--cause", "tree=every arm is now measured against the nearest other one", "--cause", "gear=every ring was looked up")
-        self.assertNotIn("CAME BACK", self.save(third, "c", "fail", "price, request: no total"))
-        self.assertIn("every arm is now measured", self.call(lr, "show", third))
-        self.assertTrue(self.pack("--cause", "price=each has its total"))       # the newest read named something new
+    def test_a_cause_at_the_source_holds_up_this_build_and_one_that_comes_back_every_build(self):
+        again = ("pack", "build", self.file, "--asked", "x", "--message", self.note)
+        said = self.save(self.pack(), "a", "fail", "tree, detours-must-pay: a long arm | the top | measure arms | source | new: arms-unmeasured", "reply, odd: too long | bug | new: too-long")
+        self.assertIn("AT THE SOURCE, arms-unmeasured", said)
+        self.assertIn("a bug, too-long", said)
+        refused = self.fails(*again)
+        self.assertIn("arms-unmeasured [at the source", refused)
+        self.assertNotIn("too-long", refused)
+        other = self.dir / "another.xml"
+        other.write_text("<PathOfBuilding2/>", encoding="utf-8")
+        elsewhere = self.pack(subject=other)              # one fault of one build is no reason to stop another
+        self.assertIn("- arms-unmeasured: tree, detours-must-pay: a long arm", (self.dir / "last-reads" / elsewhere / lr.THIRD).read_text(encoding="utf-8"))
+        self.assertIn("CAME BACK, too-long", self.save(elsewhere, "b", "fail", "reply, odd: too long again | bug | same: too-long"))
+        self.assertIn("too-long [CAME BACK, 2 reviews]", self.fails(*again))
+        self.assertTrue(self.pack(kind="craft", subject="a stick"))
+
+    def test_what_is_not_worth_making_is_one_finding(self):
+        number = self.pack()
+        with self.assertRaises(SystemExit):
+            self.save(number, "a", "fail", "idea, odd: nobody wants mud", "gear, odd: a wrong ring", worth="no")
+        self.assertIn("NOT WORTH MAKING", self.save(number, "a", "fail", "idea, odd: nobody wants mud | source | new: unwanted", worth="no"))
 
     def test_nobody_reads_a_build_before_the_standing_rules_are_met(self):
         self.open = [{"id": f"points:ascendancy@{n}", "level": "warn", "loadout": n, "what": "spends 2 of 8"} for n in ("one", "two", "three")]
@@ -180,23 +198,77 @@ class Reader(Case):
         self.file.write_text("<PathOfBuilding2><Notes>The loud teapot is left out: it costs 20% damage.</Notes></PathOfBuilding2>", encoding="utf-8")
         self.assertIn("LR-", self.call(lr, *args))
 
+    def test_an_idea_is_judged_before_its_stages_are_made(self):
+        import make_build as mb
+        plan, out = {"loadouts": [{}, {}, {}]}, self.dir / "Mudball - dev.xml"
+        job = mock.patch("jobs.current", lambda *a: {"id": "j1", "kind": "build"})
+        with job:
+            self.assertIn("nobody but its maker", mb.unjudged(plan, out))
+            self.assertEqual(mb.unjudged({"loadouts": [{}]}, out), "", "a draft is what it is judged from")
+            number = re.search(r"LR-\d+", said := self.call(lr, "pack", "concept", "Mudball", "--show", self.file, "--asked", "x", "--message", self.note))[0]
+            self.assertIn("second by second", said)
+            self.assertIn("WHAT IS MISSING", said)
+            self.assertIn("still being read", mb.unjudged(plan, out))
+            with self.assertRaises(SystemExit):
+                self.call(lr, "save", number, "--reader", "a", "--worth", "yes", "--verdict", "pass", "--missing", "nothing")
+            self.save(number, "a", "fail", "idea, odd: it rolls away | everywhere | glue | source | new: rolls-away")
+            self.assertIn("it rolls away", mb.unjudged(plan, out))
+            number = re.search(r"LR-\d+", self.mended())[0]
+            self.save(number, "b", "pass")
+            self.assertEqual(mb.unjudged(plan, out), "")
+        self.assertEqual(mb.unjudged(plan, self.dir / "Other.xml"), "", "no build job, such as a test")
+
+    def mended(self):
+        rows = review_causes.causes("build")["rolls-away"].seen
+        records.save("review-causes", {**rows[-1], "id": "m1", "at": review_causes.now(), "event": "mended", "said": "glued"})
+        return self.call(lr, "pack", "concept", "Mudball", "--show", self.file, "--asked", "x", "--message", self.note)
+
+    def test_an_answer_now_waits_for_its_own_causes_only(self):
+        for n in ("r1", "r2"):
+            review_causes.saw("build", "another", n, [("bug", "came-again", "it came again")])
+        self.assertIn("came-again", self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
+        self.assertIn("LR-", self.call(lr, "pack", "interim", "respec", "--show", self.file, "--asked", "x", "--message", self.note))
+
+    def test_a_finished_build_says_what_every_reader_asked_for(self):
+        args = ("pack", "build", self.file, "--asked", "x", "--message", self.note)
+        self.best = [("played-out", "the fight averages 7M")]
+        self.assertIn("averages 7M", self.fails(*args))
+        self.best = []
+        self.note.write_text("It is one mudball. Its mana lasts.", encoding="utf-8")
+        said = self.fails(*args)
+        self.assertIn("biggest hit", said)
+        self.assertIn("ailments", said)
+        self.assertNotIn("whether the mana", said)
+        self.assertIn("LR-", self.call(lr, *args, "--fine", "left-out=only the boots changed"))
+        pob = "| Stage | Damage in PoB |\n|---|---|\n| 80 | 4M |\n"
+        self.assertTrue(mc.best_case(pob))
+        self.assertTrue(mc.best_case("| | Full juice |\n|---|---|\n| Damage in PoB | 4M |\n"))
+        self.assertFalse(mc.best_case(pob.replace("| Stage |", "| Stage | Damage to expect |")))
+        self.assertTrue(mc.best_case("It does **4M** damage. Expect 2M."))
+        self.assertFalse(mc.best_case("Expect 2M on a boss. PoB says 4M."))
+        self.note.write_text(READER + SET + "\n\n" + pob, encoding="utf-8")
+        self.assertIn("the one to expect", self.fails(*args))
+        self.assertIn("played out averages 7.1M", mc.played_out("It does 10.4M.", 10.4e6, 7.1e6))
+        for fair in ("It does 10.4M, and 7M in the whole fight.", "Expect 6M to 9M of its 10.4M.", "It is fast."):
+            self.assertEqual(mc.played_out(fair, 10.4e6, 7.1e6), "", fair)
+        self.assertEqual(mc.played_out("It does 10.4M.", 10.4e6, 9.9e6), "")
+
     def test_the_reader_gets_the_in_game_file_too(self):
         beside = self.dir / "made up.build"
         beside.write_text("{}", encoding="utf-8")
         self.assertIn("they also get made up.build", self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
         self.assertTrue(self.pack("--show", beside))
 
-    def test_every_fault_is_mended_as_a_kind_before_the_next_reader(self):
+    def test_a_cause_kept_with_a_reason_holds_up_nothing(self):
         number = self.pack()
-        self.assertIn("ONE rebuild", self.save(number, "a", "fail", "tree, odd: a long arm", "gear, odd: a made-up ring"))
-        self.assertIn('--cause gear="', self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
-        self.call(lr, "answer", number, 2, "--why", "the ring is a real one, and it is listed")
-        self.assertNotIn("--cause gear=", self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
-        self.assertTrue(self.pack("--cause", "tree=every arm of every stage was cut"))
+        self.assertIn("ONE rebuild", self.save(number, "a", "fail", "gear, odd: a made-up ring | source | new: made-up-gear"))
+        self.assertIn("made-up-gear", self.fails("pack", "build", self.file, "--asked", "x", "--message", self.note))
+        self.call(lr, "answer", number, 1, "--why", "the ring is a real one, and it is listed")
+        self.assertTrue(self.pack())
 
     def test_slips_alone_are_a_pass(self):
         number = self.pack()
-        self.assertIn("No new reader", self.call(lr, "save", number, "--reader", "a", "--verdict", "pass", "--slips", "a comma is missing"))
+        self.assertIn("No new reader", self.call(lr, "save", number, "--reader", "a", "--worth", "yes", "--missing", "looked for the hat, socks and spoon: no spoon", "--verdict", "pass", "--slips", "a comma is missing"))
         self.assertIsNotNone(self.standing()[0])
         self.assertIn("a comma is missing", self.call(lr, "show", number))
 
@@ -214,7 +286,7 @@ class Reader(Case):
         with self.assertRaises(SystemExit):
             self.save(number, "a", "fail")
         self.save(number, "a", "fail", "calm: it shouts", "a line without a rule")
-        self.assertIn("calm: it shouts; request: a line without a rule", self.standing()[1])
+        self.assertIn("calm: it shouts", self.standing()[1])
         self.call(lr, "answer", number, 1, "--why", "the owner asked for a loud one")
         self.assertIn("a line without a rule", self.standing()[1])
         self.call(lr, "answer", number, 2, "--why", "there is no rule for this one")
@@ -229,7 +301,7 @@ class Reader(Case):
         self.assertEqual(self.standing()[0]["reader"], "b")
 
     def test_a_reply_that_breaks_a_wording_rule_is_not_packed(self):
-        self.note.write_text("Refund two passives.", encoding="utf-8")
+        self.note.write_text("Refund two passives." + SET, encoding="utf-8")
         with self.assertRaises(SystemExit):
             self.pack()
         self.assertTrue(self.pack("--fine", "no-picture=the picture went out yesterday").startswith("LR-"))
