@@ -426,7 +426,8 @@ def size(text: str) -> float:
 
 
 def covers(f: dict, g: dict) -> bool:
-    """Whether an item at place f has all that one at place g has, each line as good or better, and as many lines on each side that count for nothing. A line with Accuracy counts as the same without."""
+    """Whether an item at place f has all that one at place g has, each line as good or better, and as many lines on each side that count for nothing. A line with Accuracy counts as the same without.
+    As many crafted ones too: a focus with its crafted line was sent on to an alloy, which needs that place, and one without the rune for a second to where it was in (2027-01-01)."""
     def sides(p: dict) -> dict:
         out: dict = {}
         for x in p["lines"]:
@@ -434,7 +435,9 @@ def covers(f: dict, g: dict) -> bool:
             out.setdefault((x["side"], bool(x["locked"]), market.shape(words)), []).append(size(words))
         return {k: sorted(v) for k, v in out.items()}
     a, b = sides(f), sides(g)
-    return a.keys() == b.keys() and all(len(a[k]) == len(b[k]) and (a[k] == b[k] if "to level of" in k[2].lower() else all(x >= y * 0.995 for x, y in zip(a[k], b[k]))) for k in b)
+    made = lambda p: sum(x["made"] == "craft" for x in p["lines"])  # noqa: E731
+    rune = lambda p: (p.get("looks") or "").partition("socketed: ")[2]  # noqa: E731
+    return made(f) == made(g) and rune(f) == rune(g) and a.keys() == b.keys() and all(len(a[k]) == len(b[k]) and (a[k] == b[k] if "to level of" in k[2].lower() else all(x >= y * 0.995 for x, y in zip(a[k], b[k]))) for k in b)
 
 
 def chain(n: int, now: dict[int, int]):

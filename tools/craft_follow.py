@@ -90,7 +90,7 @@ def judge(c: dict, got: dict, price, scale: float) -> tuple[list[dict], dict]:
             kept = after and {x["text"] for x in s["item"]["lines"]} <= {x["text"] for x in after["item"]["lines"]}   # a step that only adds a line lowers nothing
             p, now = at.get(s["n"]), price(s["item"])
             now = None if now is None else now * scale
-            if p is None and s.get("said", "").startswith(("Sell it", "Reveal it")):   # not in the plan, but the page knows what to do with it
+            if p is None and s.get("said", "").startswith(("Sell it", "Reveal it", "Use an Orb of Annulment")):   # not in the plan, but the page knows what to do with it
                 continue
             if p is None:
                 fault("no instruction: the page says the result isn't in the plan", s["from"], brings, f"worth {brings:.1f} div: {words(s['item'])}")
@@ -103,7 +103,7 @@ def judge(c: dict, got: dict, price, scale: float) -> tuple[list[dict], dict]:
                     new = lambda i: words({"lines": [x for x in s["offers"][i]["lines"] if x not in s["item"]["lines"]]})  # noqa: B023,E731
                     fault(REVEAL, p["n"], best - value[s["took"]], f"it takes {new(s['took'])} ({value[s['took']]:.1f} div) over {new(value.index(best))} ({best:.1f})")
         if "asks" in end:
-            asks = [(float(m[1]), int(m[2])) for t in end.get("beside") or at[end["like"]].get("others", []) if (m := re.match(r"(\S+) \(.*, (\d+)\)$", t))]
+            asks = [(float(m[1]), int(m[2])) for t in end.get("beside") or at.get(end["like"], {}).get("others", []) if (m := re.match(r"(\S+) \(.*, (\d+)\)$", t))]
             weaker, stronger = (min((a for a, d in asks if (d < end["power"]) == low), default=math.inf) for low in (True, False))
             if end["power"] and stronger > weaker and 1.15 * (end["asks"] + 0.5) < weaker < math.inf and "Even weaker ones ask" not in end["text"]:
                 fault("weaker items ask more than the price the page says, and it doesn't say so", end["n"], weaker - end["asks"], f"“{end['said']}”, with {end['power']} damage per second, and one with less asks {weaker:g} div")
