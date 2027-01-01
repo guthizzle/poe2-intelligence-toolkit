@@ -63,6 +63,22 @@ class Case(unittest.TestCase):
 
 
 class Finish(Case):
+    def test_a_build_file_outside_its_folder_is_refused(self):
+        self.found["findings"] = []
+        good = self.dir / "private" / "builds" / "Witch" / "Made Up" / "made up - dev.xml"
+        bad = self.dir / "private" / "builds" / "made up - dev.xml"
+        for f in (good, bad):
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(self.file.read_text(encoding="utf-8"), encoding="utf-8")
+        self.file = bad
+        code, out = self.finish()
+        self.assertEqual(code, 2)
+        self.assertIn("builds/<Class>/<Build>/", out)
+        self.assertEqual(self.finish("--skip", "place=a trial build")[0], 0)
+        self.file = good
+        code, out = self.finish()
+        self.assertEqual(code, 0, out)
+        self.assertIn("Path of Building: Builds/", out)
     def test_a_failed_check_is_on_the_receipt_and_blocks_delivery(self):
         code, out = self.finish()
         self.assertEqual(code, 1)
