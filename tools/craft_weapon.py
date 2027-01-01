@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
@@ -29,6 +30,7 @@ UNDER = 0.97      # of the cheapest one as strong: who wants to sell first goes 
 LITTLE, FEW = 3, 8   # an ask under so many div says little of the dear ones; fewer sales than this say nothing
 MANY = 12         # listings with the same +levels, for a price by asks alone
 WIDE = 2          # node runs at a time
+CHEAP = (10, 20)  # below and above these asks an own sale says something of its own kind only
 UNKNOWN = 0.57    # of the cheapest ask as strong, for a slot without own sales: the worse of the two slots there are sales of (one-handers, 2027-01-01)
 MELEE = "to Level of"
 ECHO = "Omen of Abyssal Echoes"   # the three lines of a reveal once more
@@ -59,29 +61,62 @@ def asked(base: str, pool: str, lines: str) -> tuple[list[list], int]:
     r, need = {"base": base}, {market.shape(t).lstrip("+"): float(re.search(r"\d+", t)[0]) for t in lines.split(",") if t}
     rows = [x for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"] and kinds.get(x["base"]) == kinds[r["base"]] and (now - x["time"]).total_seconds() < DAYS * 86400
             and all(x["features"].get(k) == v for k, v in need.items())]
+    return cheapest(rows), len(rows)
+
+
+def cheapest(rows: list[dict]) -> list[list]:
+    """[[damage per second, div, base]] of those nothing stronger undercuts, weakest first."""
     out: list[list] = []
     for x in sorted(rows, key=lambda x: (x["div"], -x["features"]["dps"])):
         if not out or x["features"]["dps"] > out[-1][0]:
             out.append([round(x["features"]["dps"]), round(x["div"], 2), x["base"]])
-    return out, len(rows)
+    return out
+
+
+def line(asks: list[list], dps: float) -> float:
+    """What the cheapest ones about as strong ask, as the page's weapon.js reads it: one line that always rises, over 3% of damage either way, no ask counted at more than twice the one below it."""
+    points: list[list[float]] = []
+    for d, v, *_ in asks:
+        was = points[-1][1] if points else 0
+        points.append([d, max(was, min(v, 2 * was) if was >= 5 else v, 0.01)])
+
+    def at(d: float) -> float:
+        i = next((i for i, p in enumerate(points) if p[0] >= d), None)
+        if i is None:
+            return points[-1][1] * d / points[-1][0]
+        if not i:
+            return points[0][1]
+        (a, u), (b, v) = points[i - 1], points[i]
+        return u * (v / u) ** ((d - a) / (b - a)) if b > a else v
+    return math.exp(sum(math.log(at(dps * (1 + k / 100))) for k in range(-3, 4)) / 7)
 
 
 @lru_cache(None)
-def share(pool: str) -> tuple[float, int, str]:
-    """What the owner's own weapons really brought of the cheapest as strong on sale in those days: (share, how many sales, in words). A reader found one-handers counted at 97% of the asks that had
-    sold at about half of them (2027-01-01). By sums, so that the dear ones count as much as they bring; never above UNDER. Too few sales of the slot: those of every weapon slot known."""
+def sold(pool: str) -> list[tuple[float, float, str]]:
+    """The owner's own weapons of the slot: (what it brought, what the cheapest ones about as strong with the same +levels asked in those days, base)."""
     kinds, pairs = {b["name"]: b["class"] for b in craft_sim.bases().values()}, []
     rows = [x for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"]]
     for s in market.own_sales(pool):
         dps, need = s["features"].get("dps"), {k: v for k, v in s["features"].items() if "to level of" in k}
         if dps and need:
-            like = [x["div"] for x in rows if kinds.get(x["base"]) == kinds.get(s["base"]) and x["features"]["dps"] >= dps and abs((x["time"] - s["time"]).total_seconds()) < DAYS * 86400 and all(x["features"].get(k) == v for k, v in need.items())]
-            if like and min(like) >= LITTLE:
-                pairs.append((s["div"], min(like)))
+            like = cheapest([x for x in rows if kinds.get(x["base"]) == kinds.get(s["base"]) and abs((x["time"] - s["time"]).total_seconds()) < DAYS * 86400 and all(x["features"].get(k) == v for k, v in need.items())])
+            if len(like) > 2 and like[0][0] <= dps and (ask := line(like, dps)) >= LITTLE:
+                pairs.append((s["div"], ask, s["base"]))
+    return pairs
+
+
+@lru_cache(None)
+def share(pool: str) -> tuple[list[list[float]], int, str]:
+    """What the owner's own weapons really brought of what the cheapest ones about as strong asked in those days: ([[ask, its share]], how many sales, in words), in between by a straight line. Apart, as the
+    cheap one-handers brought half and the dear ones nine tenths (2027-01-01). By sums, so that the dear ones count as much as they bring; few sales are drawn to UNKNOWN, and so are asks over twice the dearest one of them; never above UNDER."""
+    pairs = sold(pool)
+    mean = lambda l: min((sum(a for a, *_ in l) + UNKNOWN * CHEAP[1]) / (sum(b for _, b, _ in l) + CHEAP[1]), UNDER)  # noqa: E731
+    low, high = (mean([p for p in pairs if (p[1] < sum(CHEAP) / 2) == cheap]) for cheap in (True, False))
     if len(pairs) < FEW:
-        return UNKNOWN, len(pairs), f"you have sold too few of these to know, so they count at {UNKNOWN:.0%} of the cheapest one as strong: what your one-handers brought"
-    got = sum(a for a, _ in pairs) / sum(b for _, b in pairs)
-    return min(got, UNDER), len(pairs), f"{len(pairs)} of your own sales of such weapons brought {got:.0%} of what the cheapest one as strong asked then" + (f", and no more than {UNDER:.0%} is counted" if got > UNDER else "")
+        return [[1, min(low, high)]], len(pairs), f"you have sold {len(pairs) or 'none'} of these, so they count at {min(low, high):.0%} of what the cheapest ones about as strong ask, as your one-handers brought no more than that on the whole"
+    how = f"{low:.0%} of it is counted" if abs(low - high) < 0.02 else f"{low:.0%} is counted of asks up to {CHEAP[0]} div and {high:.0%} of those from {CHEAP[1]}"
+    most = max(b for _, b, _ in pairs)
+    return [[CHEAP[0], low], [CHEAP[1], high], [max(most, CHEAP[1] + 1), high], [2 * max(most, CHEAP[1] + 1), min(high, UNKNOWN)]], len(pairs), f"{len(pairs)} of your own sales brought {sum(a for a, *_ in pairs) / sum(b for _, b, _ in pairs):.0%} of what the cheapest ones about as strong asked then. {how[0].upper() + how[1:]}, and less above {most:.0f} div, the dearest of those asks, down to {min(high, UNKNOWN):.0%}"
 
 
 def can(r: dict) -> bool:
@@ -104,7 +139,7 @@ def work_out(made: dict, r: dict, tries: int = 4000, **more) -> dict:
     curve: list[list[float]] = []
     for d, v in sorted(x for l in ends for x in l):
         curve.append([round(d), round(max(v, curve[-1][1] if curve else 0), 2)])
-    calc = {"steps": steps(), "curve": curve, "asks": asks(r), "under": round(share(r["pool"])[0], 3),
+    calc = {"steps": steps(), "curve": curve, "asks": asks(r), "under": share(r["pool"])[0],
             "levels": levels(first["lines"]), "start": [[want.get(market.shape(x["text"]), x["text"]).replace("\n", " / "), int(x["side"] == "suffix"), int(bool(x["locked"]))] for x in first["lines"]], "first": begin}
     done = subprocess.run(["node", str(RUN)], input=json.dumps({"craft": made, "sim": str(craft_sim.exported(craft_sim.bases()[r["base"].lower()]["pool"])), "calc": calc, "tries": tries, **more}), capture_output=True, text=True, encoding="utf-8")
     if done.returncode:
@@ -116,8 +151,8 @@ def onto(made: dict, r: dict) -> dict:
     """The page's craft with every figure from here. Its places go: the page works out the item in hand."""
     out, cost = work_out(made, r), craft_sim.material_prices()["div"]
     s, first = out["sums"], made["places"][0]
-    sold = len(out["calc"]["asks"])
-    mine = [["sale price", "market", f"the damage per second it has, by listings of its slot, and never above {share(r['pool'])[0]:.0%} of the cheapest one as strong with the same +levels seen on sale in the last {DAYS} days ({sold} of them set that line): {share(r['pool'])[2]}"],
+    many = asked(r["base"], r["pool"], levels(r["places"][0]["lines"]))[1]
+    mine = [["sale price", "market", f"what the cheapest ones about as strong with the same +levels ask, from {many} of them seen on sale in the last {DAYS} days. {share(r['pool'])[2]}"],
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
     keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
     day = s["sure"] * min(made["sells"], 10)
@@ -201,7 +236,7 @@ def told(r: dict) -> str:
         part = [e for e in c["ends"] if low <= e[1] < high]
         if part:
             out.append(f"    {len(part) / len(c['ends']):6.1%}  sells for {n(sum(v for _, v in part) / len(part))} div on average, about {sum(d for d, _ in part) / len(part):.0f} damage per second")
-    out += ["", f"How a finished one is priced: by its damage per second at 20% quality with an iron rune in every socket, with {c['calc']['levels']}. Never above {share(r['pool'])[0]:.0%} of the cheapest one on sale that is as strong, nor of 1.5 times the strongest one it beats: {share(r['pool'])[2]}. Those cheapest ones now (damage per second, div, base):",
+    out += ["", f"How a finished one is priced: by its damage per second at 20% quality with an iron rune in every socket, with {c['calc']['levels']}. It goes by what the cheapest ones about as strong ask: {share(r['pool'])[2]}. Those cheapest ones now (damage per second, div, base):",
             "    " + "; ".join(f"{d} {v:g} {b}" for d, v, b in shown), "", "The steps, on an example. The page works out every step again from the lines the player's own item has, so each item gets its own.", got["plan"], "", "Where the numbers come from:"]
     out += [f"    {a} ({b}): {w}" for a, b, w in c["rests"]]
     return "\n".join(out)
