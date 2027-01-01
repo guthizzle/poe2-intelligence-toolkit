@@ -694,7 +694,7 @@ def cmd_find(a) -> int:
 
 
 def saved_counts() -> tuple[Counter, set[str]]:
-    return Counter(i["base"] for i in item_value.saved(None)), {b["name"] for b in craft_sim.bases().values()}
+    return Counter(i["base"] for i in market.every()), {b["name"] for b in craft_sim.bases().values()}
 
 
 def priced_bases() -> list[str]:
@@ -708,7 +708,7 @@ def cmd_sweep(a) -> int:
     counts, bases = saved_counts()
     can = priced_bases()
     if a.fresh:
-        here = {i["base"] for i in item_value.saved(None) if not i["corrupted"] and datetime.now(timezone.utc) - i["time"] <= timedelta(hours=a.fresh)}
+        here = {i["base"] for i in market.every() if not i["corrupted"] and datetime.now(timezone.utc) - i["time"] <= timedelta(hours=a.fresh)}
         can = [b for b in can if b in here]
     print(f"{len(can)} bases have {route_finder.ENOUGH} saved listings or more. {len(bases) - len(can)} have fewer and can't be priced: {sum(0 < counts[b] < route_finder.ENOUGH for b in bases)} of them have some.", flush=True)
 

@@ -164,15 +164,16 @@ def at_a_floor(items: list[dict]) -> set[str]:
     return {n for ids in by.values() if len(ids) >= FLOOR[0] for n in ids}
 
 
-def saved(max_age: float | None, found: list[dict] | None = None) -> list[dict]:
-    """Every saved listing with a price, once, as the model reads it. found: these listings instead, such as those of an earlier day (tools/price_told.py)."""
+def saved(max_age: float | None, found: list[dict] | None = None, without: tuple[str, ...] = ("tablet", "jewels")) -> list[dict]:
+    """Every saved listing with a price, once, as the model reads it. found: these listings instead, such as those of an earlier day (tools/price_told.py).
+    without: kinds of item left out; a craft prices jewels too (craft_market.every)."""
     out: dict = {}
     found = listings.saved(max_age) if found is None else found
     floor = at_a_floor(found)
     most = FANTASY * (mirror() or math.inf)
     for i in sorted((i for i in found if i["id"] not in floor), key=lambda i: i["time"]):
         pool = listings.bases().get(i["base"], "")
-        if i["div"] and i["div"] <= most and pool and i["mods"].strip() and not pool.startswith(("tablet", "jewels")) and not is_unique(i["mods"].split(" | ")):
+        if i["div"] and i["div"] <= most and pool and i["mods"].strip() and not pool.startswith(without) and not is_unique(i["mods"].split(" | ")):
             seen = listings.comparable(i)
             out[listings.looks_like(i)] = {**prepared(i["base"], i["mods"].split(" | "), seen["features"], seen["corrupted"]),
                                            "div": i["div"], "time": i["time"], "id": i["id"], "ilvl": i["ilvl"], "mods": i["mods"], "aged": aged(i["looks"])}

@@ -595,6 +595,9 @@ def query(s: dict) -> dict:
     return search
 
 
+SPEC = {"id", "decides", "item", "category", "rarity", "mods", "any", "any_min", "no", "filters", "min_div", "max_div", "take", "sort"}   # a field nobody reads would be left out without a word
+
+
 def cmd_plan(a) -> None:
     specs = json.loads(Path(a.specs).read_text(encoding="utf-8"))
     have = saved(FRESH)
@@ -602,6 +605,8 @@ def cmd_plan(a) -> None:
     for s in specs:
         if not s.get("decides"):
             sys.exit(f"{s['id']}: say in \"decides\" what the answer would change. If nothing, don't search")
+        if odd := set(s) - SPEC:
+            sys.exit(f"{s['id']}: no search knows {', '.join(sorted(odd))}. It can say: {', '.join(sorted(SPEC))}")
         if s["take"] % 10 or not 10 <= s["take"] <= 100:
             sys.exit(f"{s['id']}: take must be 10, 20 ... 100")
         n = sum(s["id"] in i["searches"] for i in have)

@@ -183,6 +183,11 @@ class Market(unittest.TestCase):
         self.assertEqual(market.places(["+2 Prefix Modifiers allowed", "-2 Suffix Modifiers allowed"]), {"prefix": 5, "suffix": 1})
         self.assertEqual(market.least_level(81), 75)
 
+    def test_a_jewel_shows_its_stretched_lines(self):
+        lines = [["17% increased Critical Damage Bonus", "suffix", "roll"], ["46% increased Effect of Suffixes", "prefix", "crafted"], ["9% increased Damage with Bows", "prefix", "roll"]]
+        self.assertEqual([t for t, *_ in market.stretched(lines)], ["24% increased Critical Damage Bonus", "46% increased Effect of Suffixes", "9% increased Damage with Bows"])
+        self.assertEqual(market.stretched(lines[:1]), lines[:1])
+
     def test_quality_lifts_a_level_only_with_room_for_it(self):
         amulet = lambda *texts: {"lines": [[t, "prefix", "roll", False, "x"] for t in texts]}  # noqa: E731
         plain, last = market.polished(amulet("+3 to Level of all Spell Skills"), {"Sibilant Catalyst": 0.2})

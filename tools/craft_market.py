@@ -23,6 +23,7 @@ import craft_rules
 import craft_sim
 import db
 import item_value
+import line_worth
 import listings
 import metrics
 import mods
@@ -71,13 +72,22 @@ def strength(shown: dict) -> dict[str, float]:
     return {"dps": round(damage[1])} if damage and damage[1] else {DEFENCE[k]: round(v) for k, v in shown.get("def", ()) if v}
 
 
+STRETCH = re.compile(r"(\d+)% increased Effect of (Pre|Suf)fixes")
+
+
+def stretched(lines: list) -> list:
+    """The lines as the game shows them on a jewel with "% increased Effect of Suffixes" or Prefixes: every line of that side has it in its numbers already."""
+    more = {found[2].lower() + "fix": 1 + int(found[1]) / 100 for text, *_ in lines if (found := STRETCH.fullmatch(text))}
+    return [[re.sub(r"\d+(?:\.\d+)?", lambda m: str(int(float(m[0]) * more[side])), text), side, *rest] if side in more else [text, side, *rest] for text, side, *rest in lines] if more else lines
+
+
 def as_item(base: str, shown: dict) -> dict:
     """An item of the engine (finder.js show) as the price model reads it."""
     stats = {"quality": 20}
     if shown["dps"][1]:
         stats |= {"pdps": shown["dps"][0], "edps": shown["dps"][1] - shown["dps"][0]}
     stats |= {DEFENCE[k]: v for k, v in shown["def"]}
-    own = [text.replace("\n", " / ") for text, *_ in shown["lines"]]
+    own = [text.replace("\n", " / ") for text, *_ in stretched(shown["lines"])]
     return item_value.prepared(base, own,   # a locked line counts like any other: asks for them run a tenth higher, and a plan ended by fracturing a finished item for that
                                price_match.features(own, stats), False)
 
@@ -137,7 +147,8 @@ class Pricer:
         self.slot = [r for r in sorted(market or rows, key=lambda r: r["div"]) if r["features"].get("dps") and not r["corrupted"]]
         dear = dearer(self.slot)
         self.fair = {b: min(1.0, dear.get(base, 1.0) / dear[b]) for b in dear}   # what an ask on another base comes to on this one; never more than it asks
-        self.known, self.pool = item_value.line_worth(), listings.bases().get(base, "")   # as it was at the start: new listings land while a search runs, and each process learned them anew
+        self.pool = listings.bases().get(base, "")
+        self.known = line_worth.Worth.learned(market or rows) if self.pool.startswith("jewels") else item_value.line_worth()   # as it was at the start: new listings land while a search runs, and each process learned them anew
         self.worn = value_model.slot(self.pool) in WORN
         self.told: list[float] = []   # what the model says of each of them, asked for once
 
@@ -268,16 +279,21 @@ def plain(base: str) -> list[dict]:
     return [{**{k: i[k] for k in ("id", "base", "div", "time", "ilvl", "mods")}, "corrupted": bool(listings.stats_of(i).get("corrupted"))} for i in listings.saved(None) if i["base"] == base and i["div"] and i["mods"]]
 
 
+def every() -> list[dict]:
+    """Every saved listing a craft can be priced by: jewels too, which the price of a single item leaves out."""
+    return item_value.saved(None, without=("tablet",))
+
+
 def saved(pool: str) -> list[dict]:
     """Every saved listing of the slot, a weapon without a rune at what it has with iron runes in its sockets."""
-    return _of_slot(pool, item_value.saved(None), _shown)
+    return _of_slot(pool, every(), _shown)
 
 
 def _shown() -> dict[str, dict]:
     return {str(i["id"]): i for i in listings.saved(None)}
 
 
-_once_rows, kept_shown = lru_cache(None)(lambda: item_value.saved(None)), lru_cache(None)(_shown)
+_once_rows, kept_shown = lru_cache(None)(every), lru_cache(None)(_shown)
 
 
 def _of_slot(pool: str, every: list[dict], shown_now) -> list[dict]:
