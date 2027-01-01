@@ -143,6 +143,22 @@ class Fitting(unittest.TestCase):
         self.assertEqual(x["skills"][0]["from"], "Hollow Resonance Technique")
         self.assertIn("Hollow Resonance Technique", x["passives"])
 
+    def test_a_rough_ranking_takes_one_build_of_each_kind_and_puts_the_best_first(self):
+        kinds = {"a": ("Titan", "Massive Greathammer"), "b": ("Titan", "Massive Greathammer"), "c": ("Invoker", "Chiming Staff")}
+        plan_of = lambda f, t: {"class": "X", "ascendancy": kinds[f][0], "loadouts": [{"items": {"Weapon 1": self.RAW.format(kinds[f][1])}}]}  # noqa: E731
+        asked = []
+        def draft(d, a, *rest):
+            asked.append((a.skill, d[0]))
+            return mock.Mock(donor=d, base={"dps": {"Arc": 5, "Spark": 9}[a.skill] + (d[0] == "c"), "mana_cost_ps": 0}, one_part=True, hands="", **{"open.return_value": {"dps": 1, "mana_cost_ps": 0}})
+        crew = mock.Mock(each=lambda do, jobs: [do(None, j) for j in jobs])
+        with mock.patch.multiple(st, Crew=lambda: crew, donors=lambda at: [(f, "E (lvl 95)") for f in "abc"], ready=lambda crew, a, lend, folder: ({d: plan_of(*d) for d in lend}, {}), Draft=draft, careful=lambda d, s: []), \
+                mock.patch.object(st.make_build, "plan_of", plan_of), contextlib.redirect_stdout(io.StringIO()):
+            said = st.rough(mock.Mock(at=0, inside=None), ["Arc", "Spark", "No Such Skill"])
+        self.assertEqual({f for _, f in asked}, {"b", "c"}, "two Titans with a mace are much alike")
+        rows = [line.split(" | ")[:2] for line in said.splitlines()[2:4]]
+        self.assertEqual(rows, [["| Spark", "10"], ["| Arc", "6"]])
+        self.assertIn("No Such Skill", said)
+
     def test_stages_go_on_the_gem(self):
         plan = {"loadouts": [{"custom": {}, "config": {}, "skills": [{"gems": ["Cyclone"], "full_dps": True}]}]}
         self.assertEqual(st.drafted(plan, "Worldcutter", 1, 20, 20, stages=3)["loadouts"][0]["skills"][0]["gems"][0]["stages"], 3)

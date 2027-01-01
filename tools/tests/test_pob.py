@@ -459,6 +459,30 @@ class Corrected(unittest.TestCase):
         self.assertGreater(row["mana"] * row["speed"], 0)
         self.assertAlmostEqual(row["mana_ps"], row["mana"] * row["speed"], places=3)
 
+    def one_shot(self, skill, kind, *supports, part=""):
+        """(its row of parts, or that part's, its row of costs) with this weapon and these supports."""
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.with_groups((skill, *supports))
+            self.pob.apply(items=[{"slot": "Weapon 1", "raw": f"Rarity: RARE\nTry\n{kind}\nImplicits: 0"}, {"slot": "Weapon 2", "raw": ""}])
+            return next(r for r in self.pob.parts([skill], every=True) if (r["part"] == part if part else r["picked"])), next(c for c in self.pob.costs() if c["name"] == skill)
+
+    def test_only_some_arrows_of_a_rain_find_one_boss(self):
+        """PoB let an arrow hit every 0.12 s, more than twice what a boss 1 m wide from its middle can catch."""
+        row, cost = self.one_shot("Rain of Arrows", "Crude Bow")
+        self.assertTrue(0 < row["hits_ps"] < 1 / 0.12 / 2, row["hits_ps"])
+        self.assertLess(cost["mana_ps"], cost["mana"] * cost["speed"])      # the next rain waits for this one
+        wide, _ = self.one_shot("Rain of Arrows", "Crude Bow", "Concentrated Area")
+        self.assertGreater(wide["hits_ps"], row["hits_ps"])                 # the same arrows on less ground
+
+    def test_sixteen_shards_lie_at_once_and_must_arm(self):
+        """PoB counted a shard for every bolt it could fire, and a rearmed one for nothing."""
+        plain, _ = self.one_shot("Ice Shards", "Makeshift Crossbow", part="Shard")
+        held, _ = self.one_shot("Ice Shards", "Makeshift Crossbow", "Controlled Hazard", part="Shard")
+        self.assertTrue(0 < plain["hits_ps"] <= 16 / 1.5 + 1e-6, plain["hits_ps"])
+        self.assertTrue(0 < held["hits_ps"] <= 16 / 3 + 1e-6, held["hits_ps"])
+        self.assertEqual((plain["detonation"], held["detonation"]), (1.5, 3))
+        self.assertGreater(held["plain"], plain["plain"] * 2)               # it grew while it lay there
+
     def test_an_additional_grenade_follows_the_first(self):
         raw = "Rarity: RARE\nTry\nMakeshift Crossbow\nImplicits: 0"
         both = {}

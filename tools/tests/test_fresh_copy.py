@@ -194,6 +194,15 @@ class LeftOut(unittest.TestCase):
     def test_a_suite_with_every_test_left_out_still_fails(self):
         self.assertEqual(run.judge("unittest", 0, "Ran 0 tests in 0.000s\n\nOK\nLEFT OUT a (needs prices)\n")[1], "ran no tests")
 
+    def test_the_tests_see_no_open_job(self):
+        """A blind job open in this copy hid pages that the search tests look for."""
+        with tempfile.TemporaryDirectory() as folder:
+            (probe := Path(folder) / "probe.py").write_text(
+                f"import sys, unittest\nsys.path.insert(0, {str(run.ROOT / 'tools')!r})\nimport jobs, runlog\n"
+                "class T(unittest.TestCase):\n    def test_it(self):\n        self.assertFalse(runlog.CURRENT.exists())\n"
+                "        self.assertIsNone(jobs.current())\nunittest.main()\n", encoding="utf-8")
+            self.assertEqual(run.run(("probe", "quick", "unittest", str(probe)))[:2], (1, ""))
+
 
 class Search(unittest.TestCase):
     def test_empty_ledgers_are_not_missing_data(self):
