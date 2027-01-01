@@ -2370,6 +2370,21 @@ CREATE TABLE "trade_search" (
 );
 CREATE INDEX "trade_search_id" ON "trade_search" ("id", "seen_at");
 
+-- What a trade search asked for, for those that asked for one line and nothing else, cheapest first: what such an item costs for that line alone. `locked`: 1 when the line had to be fractured.
+-- `item`: the base it asked for, empty for a whole slot. The listings it found are in listing_seen under its name.
+CREATE TABLE "line_search" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "item" TEXT,
+  "words" TEXT,
+  "least" REAL,
+  "locked" INTEGER,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+CREATE INDEX "line_search_id" ON "line_search" ("id");
+
 -- What tools/top_gear.py counts: its craft targets, the creators it reads and the league. `what`: target, creator or league (id: poe.ninja's word for it). The newest row of an id counts.
 CREATE TABLE "gear_target" (
   "save" TEXT NOT NULL,

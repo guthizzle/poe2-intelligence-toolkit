@@ -434,6 +434,7 @@ KINDS: dict[str, Kind] = {
     "gear-targets": Kind("gear_target", ("meta/gear-targets/*.jsonl",), same("what", "id", "at", "place", "name", "item", "base", "finished", "start", "note", dropped="dropped_at"),
                          ("what", "id", "at"), lambda row, save: {}, _lines("gear_target_line", lines="line")),
     "trade-searches": Kind("trade_search", ("profit-crafting/market-map/overnight/results/*.tsv",), same("id", "listed", "read", seen="seen_at"), ("id", "seen")),
+    "line-searches": Kind("line_search", ("profit-crafting/market-map/requests*.json", "profit-crafting/market-map/overnight/requests*.json"), same("id", "item", "words", "least", "locked"), ("id",), changes=True),
     "characters": Kind("own_character", ("characters/*.json",), same("name", "level", "league", "account", updated="read_at", **{"class": "ascendancy", "from": "read_from"}), ("name",), changes=True),
     "old-ids": Kind("old_id", ("old-ids/*.tsv",), same("old_id", "named_in", "row_id", "ledger", "claim"), ("old_id", "named_in", "row_id")),
     "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths",
@@ -539,6 +540,24 @@ def _files(kind: Kind, place: Path | None = None) -> dict[str, tuple[Path, int, 
         return dict(filter(None, pool.map(stat, found.items())))
 
 
+PLAIN_ASK = {"corrupted", "sanctified", "mirrored", "fractured_item"}   # conditions that leave what a line alone costs as it is
+
+
+def _line_searches(words: str) -> list[dict]:
+    """The searches of a request file that asked for one line and nothing else, cheapest first."""
+    try:
+        told = json.loads(words)
+    except ValueError as e:
+        return [{"_error": str(e), "_text": words[:2000]}]
+    out = []
+    for e in told if isinstance(told, list) else told.get("requests", []):
+        named = [m for m in e.get("mods", []) if not m.startswith("# ")]
+        if len(named) == 1 and " :: " in named[0] and not e.get("any") and e.get("sort", "cheapest") == "cheapest" and not e.get("min_div") and {f.split("=")[0] for f in e.get("filters", [])} <= PLAIN_ASK:
+            line, least = named[0].removeprefix("fractured: ").split(" :: ", 1)
+            out.append({"id": e["id"], "item": e.get("item", ""), "words": line, "least": float(re.match(r"[\d.]*", least)[0] or 0), "locked": int(named[0].startswith("fractured: "))})
+    return out
+
+
 def _parse(name: str, save: str, data: bytes, place: Path | None = None) -> list[dict]:
     """The rows of one saved file. A line that can't be read stays, marked, because losing it silently would be worse."""
     if save.endswith(".sqlite"):
@@ -548,6 +567,8 @@ def _parse(name: str, save: str, data: bytes, place: Path | None = None) -> list
         except sqlite3.Error as e:
             return [{"_error": str(e), "_text": save}]
     words = data.decode("utf-8", errors="replace")
+    if name == "line-searches":
+        return _line_searches(words)
     if save.endswith(".json"):
         if name in ("own-listings", "own-prices"):   # {listing id: what was seen of it}
             return [{"id": i, **x} for i, x in _json(words).items() if isinstance(x, dict)]

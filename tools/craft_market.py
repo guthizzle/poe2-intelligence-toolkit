@@ -31,6 +31,7 @@ import mods
 import paths
 import price_match
 import prices
+import records
 import sales as sold_items
 import value_model
 
@@ -96,7 +97,6 @@ def as_item(base: str, shown: dict) -> dict:
                                price_match.features(own, stats), False) | {"marks": [(text, bool(x[3])) for text, x in zip(own, shown["lines"])]}
 
 
-PLAIN_ASK = {"corrupted", "sanctified", "mirrored", "fractured_item"}   # conditions that leave what a line alone costs as it is
 ASKED_LATELY, SOME = 7, 5   # days; listings read, at least
 
 
@@ -105,33 +105,19 @@ def line_asks(pool: str, base: str = "") -> dict[tuple[str, bool], list[tuple[fl
     """What an item of this base costs for one line alone: {(line, whether it is locked): [(roll asked for, second cheapest ask)]}, from the searches of the base or its whole slot that asked for nothing else, cheapest first.
     The model counts a locked line like a loose one, as finished items ask only a tenth more for it; but a mace with nothing good but a locked +4 Melee asked 45 where a loose one asked 6, and
     every plan to lock one lost money (2027-01-01)."""
-    folder, out = paths.data_dir() / "profit-crafting" / "market-map", {}
-    specs = {}
-    for file in sorted(folder.glob("**/requests*.json")):
-        told = json.loads(file.read_text(encoding="utf-8"))
-        for e in told if isinstance(told, list) else told.get("requests", []):
-            named = [m for m in e.get("mods", []) if not m.startswith("# ")]
-            if len(named) == 1 and not e.get("any") and e.get("sort", "cheapest") == "cheapest" and not e.get("min_div") and {f.split("=")[0] for f in e.get("filters", [])} <= PLAIN_ASK:
-                specs[e["id"]] = named[0], e.get("item", "")
     weapon = value_model.slot(pool) not in WORN and not pool.startswith(("rings", "amulets", "belts", "jewels"))   # a slot of weapons holds swords and maces, whose searches were apart
     alike = lambda other: other == pool if weapon else value_model.slot(other) == value_model.slot(pool)  # noqa: E731
-    known, oldest = listings.bases(), datetime.now(timezone.utc) - timedelta(days=ASKED_LATELY)
-    for file in folder.glob("**/results/*.tsv"):
-        line, only = specs.get(file.stem.split("-", 1)[-1], ("", ""))
-        if not line or only not in ("", base):
-            continue
-        head, *rows = file.read_text(encoding="utf-8").splitlines()
-        seen = re.search(r"read at (\d{4}-\d\d-\d\dT\d\d:\d\d)Z", head)
-        cells = [r.split("\t") for r in rows if r and not r.startswith("#")]
-        if not seen or datetime.fromisoformat(seen[1] + "+00:00") < oldest or len(cells) < SOME or not alike(known.get(cells[0][6], "")):
-            continue
-        asks = sorted(found for c in cells if (found := asking.in_divines(float(c[4].split(" ")[0]), c[4].split(" ", 1)[1], c[1])))
-        text, least = line.removeprefix("fractured: ").split(" :: ")
-        key = shape(text), line.startswith("fractured: ")
-        if len(asks) >= SOME:
-            roll = float(least.split(":")[0] or 0)
-            own = out.setdefault(key, {})
-            own[roll] = min(asks[1], own.get(roll, math.inf))
+    known, oldest = listings.bases(), (datetime.now(timezone.utc) - timedelta(days=ASKED_LATELY)).strftime("%Y-%m-%dT%H:%MZ")
+    reads, out = defaultdict(list), {}
+    for words, least, locked, search, at, of, amount, unit, _ in records.connect("listings", "line-searches").execute(
+            "select distinct l.words, l.least, l.locked, s.search, s.time, s.base, s.price_amount, s.price_unit, s.listing_id from line_search l join listing_seen s on s.search = l.id "
+            "where s.time >= ? and s.state = 'listed' and coalesce(l.item, '') in ('', ?)", (oldest, base)):
+        if (ask := asking.in_divines(amount, unit, at)) is not None:
+            reads[words, least, bool(locked), search, at].append((ask, known.get(of, "")))
+    for (words, least, locked, *_), asks in reads.items():
+        if len(asks) >= SOME and alike(asks[0][1]):
+            own = out.setdefault((shape(words), locked), {})
+            own[least] = min(sorted(asks)[1][0], own.get(least, math.inf))
     return {k: sorted(v.items()) for k, v in out.items()}
 
 

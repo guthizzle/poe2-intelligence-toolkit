@@ -8,6 +8,7 @@ import math
 from collections import Counter
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -427,7 +428,7 @@ class Prices(unittest.TestCase):
         p.base, p.models = "Gold Amulet", [mock.Mock(estimate=lambda item: model)]
         p.same = [{"div": div, "features": {"es": good}} for div, good in sorted(listed)]
         p.told, p.known, p.pool = [0.0] * len(listed), None, "amulets"
-        p.worn = worn
+        p.worn, p.asks = worn, {}
         return p
 
     def price(self, *a):
@@ -459,26 +460,23 @@ class LineAsks(unittest.TestCase):
     LINE = "+4 to Level of all Melee Skills"
 
     def asks(self, pool: str, base: str, specs: list[dict], results: dict[str, list[tuple[str, str]]]) -> dict:
-        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
-        with tempfile.TemporaryDirectory() as home:
-            folder = Path(home) / "profit-crafting" / "market-map"
-            (folder / "results").mkdir(parents=True)
-            (folder / "requests-x.json").write_text(json.dumps(specs), encoding="utf-8")
-            for name, rows in results.items():
-                lines = [f"# {name}: {len(rows)} listed, {len(rows)} read at {now}, tiers on 1 of 1 mods", *("\t".join(["listed", now, name, str(n), ask, now, of, "82", "", ""]) for n, (ask, of) in enumerate(rows))]
-                (folder / "results" / f"0a1b-{name}.tsv").write_text("\n".join(lines), encoding="utf-8")
-            with mock.patch.object(market.paths, "data_dir", lambda: Path(home)):
-                return market.line_asks.__wrapped__(pool, base)
+        now, con = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), sqlite3.connect(":memory:")
+        con.execute("create table line_search (id, item, words, least, locked)")
+        con.execute("create table listing_seen (search, time, state, base, price_amount, price_unit, listing_id)")
+        con.executemany("insert into line_search values (:id, :item, :words, :least, :locked)", market.records._line_searches(json.dumps(specs)))
+        con.executemany("insert into listing_seen values (?, ?, 'listed', ?, ?, 'divine', ?)", [(name, now, of, ask, f"{name}-{n}") for name, rows in results.items() for n, (ask, of) in enumerate(rows)])
+        with mock.patch.object(market.records, "connect", lambda *_: con):
+            return market.line_asks.__wrapped__(pool, base)
 
     def test_a_search_for_one_line_alone_gives_its_price_locked_and_loose(self):
-        maces = lambda *asks: [(f"{a} divine", "Crown Mace") for a in asks]  # noqa: E731
+        maces = lambda *asks: [(a, "Crown Mace") for a in asks]  # noqa: E731
         got = self.asks("one-hand-maces", "Crown Mace", [
             {"id": "loose", "mods": [self.LINE + " :: 4:", "# Empty Modifiers :: 2:2"], "filters": ["corrupted=no"]}, {"id": "other-locked", "mods": [self.LINE + " :: 4:"]},
             {"id": "locked", "mods": ["fractured: " + self.LINE + " :: 4:"]}, {"id": "with-more", "mods": ["fractured: " + self.LINE + " :: 4:", "#% increased Physical Damage :: 100:"]},
             {"id": "strong", "mods": ["fractured: " + self.LINE + " :: 4:"], "filters": ["pdps=300:"]}, {"id": "swords", "mods": ["fractured: " + self.LINE + " :: 4:"]},
             {"id": "one-base", "item": "Molten Hammer", "mods": ["fractured: " + self.LINE + " :: 4:"]}, {"id": "few", "mods": ["fractured: " + self.LINE + " :: 3:"]}],
             {"loose": maces(6, 7, 8, 9, 9), "other-locked": maces(4, 5, 6, 6, 7), "locked": maces(40, 45, 50, 55, 60), "with-more": maces(1, 1, 1, 1, 1), "strong": maces(1, 1, 1, 1, 1),
-             "swords": [("2 divine", "Molten Shortsword")] * 5, "one-base": maces(1, 1, 1, 1, 1), "few": maces(1, 1)})
+             "swords": [(2, "Molten Shortsword")] * 5, "one-base": maces(1, 1, 1, 1, 1), "few": maces(1, 1)})
         line = market.shape(self.LINE)
         self.assertEqual(got, {(line, False): [(4.0, 5.0)], (line, True): [(4.0, 45.0)]}, "the cheaper of two loose ones; nothing from a search that asked for more, another kind, another base or too few")
 
@@ -496,9 +494,12 @@ class LineAsks(unittest.TestCase):
 class Asks(unittest.TestCase):
     def test_a_worthless_line_swapped_is_no_gain(self):
         shown = lambda *codes: {"ready": True, "lines": [["", "prefix", "roll", False, c] for c in codes]}  # noqa: E731
-        f = types.SimpleNamespace(slot="", kind="Ring", aim=None, share=0.5, cost={}, asks=[(route_finder.good_of(shown("P1", "P2", "x")), 12.0)])
+        f = types.SimpleNamespace(slot="", kind="Ring", aim=None, share=0.5, cost={}, line_asks={}, asks=[(route_finder.good_of(shown("P1", "P2", "x")), 12.0)])
         pool = lambda items: [(100.0, None)] * len(items)  # noqa: E731
         self.assertEqual(route_finder.Finder.value(f, pool, [shown("P1", "P2"), shown("P1", "x"), shown("P1", "P2", "S1"), shown("P1", "P1")]), [6.0, 6.0, 50.0, 50.0])
+        line = "+4 to Level of all Melee Skills"
+        f.line_asks, locked = {(market.shape(line), True): [(4.0, 45.0)]}, lambda lock: {"ready": True, "lines": [[line, "suffix", "roll", lock, "P1"]]}  # noqa: E731
+        self.assertEqual(route_finder.Finder.value(f, pool, [locked(False), locked(True)]), [6.0, 22.5], "but a lock that searches found to be worth more is one")
 
 
 class Buyers(unittest.TestCase):

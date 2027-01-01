@@ -59,7 +59,7 @@ RECORDS_NO_KEY = {   # the same for the records database
 RECORDS_ALONE = {
     "unmatched_word": "what fits no table", "note_link": "part of a row of any ledger, by saved_row", "owner_line": "part of an owner_test or an owner_question, by saved_row",
     "filled_from": "names a folder, not rows", "matched_with": "names a version, not rows", "bone_reveal": "words read off the screen, on a bone nobody named", "owner_setting": "one fact under a name",
-    "account_says": "a stretch of time", "trade_search": "a search by its own name; listing_seen has what it read", "owner_bar": "a limit in the owner's words",
+    "account_says": "a stretch of time", "trade_search": "a search by its own name; listing_seen has what it read", "line_search": "the same, for searches that asked for one line alone", "owner_bar": "a limit in the owner's words",
     "price_error": "what was learned from all sales at one moment", "price_error_part": "part of a price_error, by saved_row",
 }
 
