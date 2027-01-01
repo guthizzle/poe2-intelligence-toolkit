@@ -355,6 +355,12 @@ def socketables() -> list[tuple[str, str, str, int]]:
     return rows
 
 
+@lru_cache(None)
+def openers() -> set[str]:
+    """The runes that let an item roll modifiers of their own."""
+    return {n for (n,) in db.game().execute("select name from socketable where grants like '%can roll % modifiers%'")}
+
+
 def rune_names(base: dict, level: int = 100) -> list[str]:
     """What fits this item's sockets and can be used at this character level."""
     return sorted({n for n, target, _, needs in socketables() if needs <= level and craft_rules.socket_fits(target, base["item_class"], base["class_name"])})
@@ -636,9 +642,18 @@ class Search:
             return True
         return self.book.price(paid["key"]) <= self.a.max_divines
 
+    def opens(self, x: Worn, i: int) -> bool:
+        """Whether a modifier on this item rolls only while the rune in this socket is there ("Can roll Chronomancy modifiers")."""
+        if x.runes[i] not in openers():
+            return False
+        shut = lambda y: len(obtainable.check_item(self.text(y)))  # noqa: E731
+        return shut(x.but(runes=(*x.runes[:i], *x.runes[i + 1:]))) > shut(x)
+
     def runes(self, slot: str) -> None:
         x = self.worn[slot]
         for i in range(0 if self.aims.runes_stay(slot) else len(x.runes)):
+            if self.opens(x, i):
+                continue
             once = self.once(slot, i)
             options = []
             for n in rune_names(x.base, self.w.level or 100):
@@ -666,7 +681,7 @@ class Search:
         """Try each unique with the gear as it is; fit the other slots round the best few, and keep one that ends up ahead."""
         hands = {"Weapon 1": "", "Weapon 2": "", **{i["slot"]: i["type"] for i in self.pob.view()["items"]}}
         rows = []
-        for name, slot, kind in skill_test.uniques():
+        for name, slot, kind in skill_test.uniques(self.w.level or 0):
             if slot in self.open and slot in self.worn and not self.stay.get(slot) and not self.base_stays(slot) and not self.aims.no("item", name) and name.lower() not in self.worn[slot].raw.lower():
                 try:
                     change = skill_test.put_on(self.pob, name, slot, kind, hands)

@@ -71,6 +71,16 @@ class Facts(unittest.TestCase):
         self.assertEqual((r["name"], r["attack"], r["forms"], r["slows"]), ("Zap", True, 2, -70))
         self.assertEqual(r["levels"], [{"level": 1, "needs": 1, "damage": 0.5}, {"level": 2, "needs": 6, "damage": 0.75}])
 
+    def test_a_crossbows_bolts_take_their_level_from_the_other_gems(self):
+        def gem(name, needs):
+            return {"name": name, "kind": "act", "levels": [{"level": n, "needs": needs(n)} for n in range(1, 21)]}
+        every = [gem("Zap", lambda n: n * 4), gem("Mudball", lambda n: n * 4), gem("Ice Bolts", lambda n: 0)]
+        pob_facts.usual_levels.cache_clear()
+        self.addCleanup(pob_facts.usual_levels.cache_clear)
+        with mock.patch.object(pob_facts, "rows", lambda kind: every):
+            self.assertEqual(pob_facts.skill("Ice Bolts")["levels"][4]["needs"], 20)
+            self.assertEqual(pob_facts.skill("Zap"), every[0])
+
     def test_a_weapon_and_a_flask(self):
         text = '''
 itemBases["Hot Club"] = {

@@ -361,6 +361,23 @@ class Whole(unittest.TestCase):
             code = tool.main()
         return code, out.getvalue()
 
+    def test_a_kept_modifier_keeps_the_rune_it_rolls_under(self):
+        """Boots with a kept Chronomancy modifier lost Uhtred's Sidereus to a better rune, and were then boots nobody can make."""
+        p = plan()
+        p["loadouts"][0]["items"]["Boots"] = {"base": "Rawhide Boots", "mods": ["+0.5 metres to Dodge Roll distance", "+20 to maximum Life"], "runes": ["Uhtred's Sidereus", "Lesser Body Rune"]}
+        build = self.folder / "rolls.xml"
+        make_build.make(p, build)
+        args = mock.Mock(rarity=0, chaos=0, minutes=1, ilvl=82, keep=["modifier: Boots = Dodge Roll"], ban=[], goal="", hold=[], aims=None, life=0, max_divines=5, max_mods=6, no_corrupted=False, best_rolls=False)
+        s = gs.Search(build, NAME, args)
+        self.addCleanup(s.w.close)
+        boots = s.start("Boots").but(mods=s.stay["Boots"])
+        self.assertEqual([s.opens(boots, i) for i in range(len(boots.runes))], [r == "Uhtred's Sidereus" for r in boots.runes])
+        self.assertIn("Uhtred's Sidereus", boots.runes)
+        self.assertFalse(s.opens(boots.but(mods=()), boots.runes.index("Uhtred's Sidereus")), "nothing on it needs the rune any more")
+        with mock.patch.object(gs.skill_test, "uniques", return_value=[]) as asked:
+            s.uniques()
+        asked.assert_called_with(s.w.level)
+
     def test_an_item_whose_skill_the_build_uses_stays(self):
         p = plan()
         p["loadouts"][0]["items"]["Weapon 1"] = {"base": "Omen Sceptre", "mods": []}
