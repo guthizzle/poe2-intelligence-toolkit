@@ -15,6 +15,7 @@ The roll is dodge rolling without a pause, for a build without Blink: PoB's own 
 distance and roll speed read from the worn items (a Gemling's Cast on Dodge quality isn't counted). A build with Rending Dash rolls
 between its dashes when that is faster; a dash waiting for a roll to end isn't counted.
 The last line is a --hold for the searches (tools/aims.py) that keeps this speed in metres a second.
+Shroud comes back on every kill, so it is ready again after each pack. --warp <metres> adds one Lightning Warp into each next pack.
 It knows no other way to travel: for Stampede, Shield Charge or Rampage use the table in mechanics/map-speed. It says so
 when the build has one.
 """
@@ -31,7 +32,8 @@ from pob_headless import Pob, PobError  # noqa: E402
 
 RUN = 3.7           # metres a second with no movement speed (R-0340)
 LAG = 0.09          # seconds lost per skill used (R-0386: 0.06 to 0.13 on Blink)
-DASHES = {"Rending Dash": 9.0}   # metres (R-0355)
+DASHES = {"Rending Dash": (9.0, False), "Shroud": (4.5, True)}   # metres (R-0355, gem/shroud), and whether a kill gives it back at once
+WARP = "Lightning Warp"     # teleports into a marked enemy, as far as that one stands
 OTHERS = {"Stampede", "Shield Charge", "Rampage", "Whirling Blades"}
 STOP, PACKS = 0.5, (20, 40)
 LENGTH = 8000
@@ -39,9 +41,9 @@ SPRINT = 0.5        # movement speed a sprint adds to everything else (mechanics
 ROLL = 4.6          # metres of one dodge roll, one second long, before movement speed (R-0711)
 
 
-def pace(move: float, jumps: list[tuple], every: float = 0, stop: float = 0) -> float:
-    """Metres a second. move: PoB's movement speed multiplier. jumps: (cooldown, time to use, metres, uses it can store: 1), the
-    first one first. Using one starts the cooldown of all, unless another use is stored; stored uses come back one after another."""
+def pace(move: float, jumps: list[tuple], every: float = 0, stop: float = 0, warp: tuple[float, float] = (0.0, 0.0)) -> float:
+    """Metres a second. move: PoB's movement speed multiplier. jumps: (cooldown, time to use, metres, uses it can store: 1, whether a kill
+    gives it back), the first one first. warp: (metres, time to use) of a teleport into the next pack, once a pack. Using one starts the cooldown of all, unless another use is stored; stored uses come back one after another."""
     t = x = 0.0
     pack = every or float("inf")
     ready = [0.0] * len(jumps)
@@ -49,6 +51,11 @@ def pace(move: float, jumps: list[tuple], every: float = 0, stop: float = 0) -> 
     while x < LENGTH:
         if x >= pack:
             t, pack = t + stop + LAG, pack + every
+            for i, j in enumerate(jumps):
+                if len(j) > 4 and j[4]:
+                    ready[i], back[i] = t, []
+            if warp[0]:
+                t, x = t + warp[1] + LAG, x + min(warp[0], every)
             continue
         now = next((i for i, at in enumerate(ready) if t >= at - 1e-9), None)
         if now is not None:
@@ -66,24 +73,25 @@ def pace(move: float, jumps: list[tuple], every: float = 0, stop: float = 0) -> 
 
 
 def travel(base: dict, skills: list[dict], groups: list[dict]) -> dict:
-    """{"jumps": (name, cooldown, time to use, metres, stored uses), "others"} from PoB's numbers, Pob.costs() and Pob.gem_text()."""
+    """{"jumps": (name, cooldown, time to use, metres, stored uses, whether a kill gives it back), "warp": time to use, "others"} from PoB's numbers, Pob.costs() and Pob.gem_text()."""
     metres = {}
     for gem in (g for group in groups for g in group["gems"]):
         for line in gem["lines"]:
             if m := re.search(r"^Teleports ([\d.]+) metres", line):
-                metres[gem["name"]] = float(m[1])
+                metres[gem["name"]] = float(m[1]), False
     jumps = []
-    for name, far in [*metres.items(), *DASHES.items()]:
+    for name, (far, back) in [*metres.items(), *DASHES.items()]:
         row = next((s for s in skills if s["name"] == name and s["cooldown"] and s["cast"]), None)
         if row:
-            jumps.append((name, row["cooldown"], row["cast"], far, max(1, int(row.get("stored") or 1))))
-    return {"move": base["move"], "jumps": jumps, "others": sorted({s["name"] for s in skills} & OTHERS)}
+            jumps.append((name, row["cooldown"], row["cast"], far, max(1, int(row.get("stored") or 1)), back))
+    return {"move": base["move"], "jumps": jumps, "warp": next((s["cast"] for s in skills if s["name"] == WARP and s["cast"]), 0.0), "others": sorted({s["name"] for s in skills} & OTHERS)}
 
 
-def speeds(found: dict, stop: float = STOP) -> list[float]:
-    """Travel alone, then with a pack every 20 and every 40 metres, each with the best single jump, since they share a cooldown."""
+def speeds(found: dict, stop: float = STOP, warp: float = 0.0) -> list[float]:
+    """Travel alone, then with a pack every 20 and every 40 metres, each with the best single jump, since they share a cooldown.
+    warp: metres of one Lightning Warp into the next pack."""
     ways = [[j[1:]] for j in found["jumps"]] or [[]]
-    return [max(pace(found["move"], way, every, stop) for way in ways) for every in (0, *PACKS)]
+    return [max(pace(found["move"], way, every, stop, (warp, found.get("warp", 0.0))) for way in ways) for every in (0, *PACKS)]
 
 
 def roll(move: float, items: dict[str, str]) -> float:
@@ -126,7 +134,7 @@ def as_formula(found: dict, items: dict[str, str]) -> str:
 
 def said(found: dict) -> str:
     """How it travels, in words."""
-    ways = [f"{name} {far:g} m every {max(cooldown, use) + LAG:.2f} s{f', {stored[0]} stored' if stored and stored[0] > 1 else ''}" for name, cooldown, use, far, *stored in found["jumps"]]
+    ways = [f"{name} {far:g} m every {max(cooldown, use) + LAG:.2f} s{f', {stored[0]} stored' if stored and stored[0] > 1 else ''}{', and again after each kill' if stored[1:] and stored[1] else ''}" for name, cooldown, use, far, *stored in found["jumps"]]
     return ", ".join([*ways, f"{'running' if not ways else 'running between'} at {RUN * found['move']:.1f} m/s"])
 
 
@@ -148,6 +156,7 @@ def main() -> int:
     ap.add_argument("--loadout")
     ap.add_argument("--stop", type=float, help="seconds spent on each pack. Left out: what tools/pack_clear.py works out for the main skill")
     ap.add_argument("--skill", default="", help="the skill you clear with, for --stop")
+    ap.add_argument("--warp", type=float, default=0.0, metavar="METRES", help="how far one Lightning Warp into the next pack takes you: that pack has to be marked and under the Cull threshold")
     a = ap.parse_args()
     try:
         with Pob() as pob:
@@ -155,17 +164,21 @@ def main() -> int:
             info = pob.loadout(a.loadout) if a.loadout else info
             base = info["base"]
             found = travel(base, pob.costs(), pob.gem_text()["groups"])
+            if a.warp and not found["warp"]:
+                ap.error(f"this loadout has no {WARP}")
             items = pob.describe()["items"]
             stop, whence = (a.stop, "as you said") if a.stop is not None else stop_of(pob, info, a.skill)
     except (PobError, OSError) as e:
         print(e, file=sys.stderr)
         return 1
-    alone, near, far = speeds(found, stop)
+    alone, near, far = speeds(found, stop, a.warp)
     best, how = fastest(found, items)
     print(f"{best:.1f} m/s travelling the fastest way it has (calculated, not timed in game): {how}")
     if best > alone:
         print(f"Without rolling: {alone:.1f} m/s, {said(found)}")
     print(f"With {stop:.2g} s for each pack ({whence}): {near:.1f} m/s with a pack every {PACKS[0]} m, {far:.1f} every {PACKS[1]} m")
+    if found["warp"]:
+        print(f"In those two one {WARP} a pack carries you {a.warp:g} m in {found['warp']:.2f} s" if a.warp else f"{WARP} isn't counted: --warp <metres> adds one into each next pack")
     if best <= alone:
         print(f"Dodge rolling without a pause: {roll(base['move'], items):.1f} m/s (PoB's formula, not timed in game). Blink takes the roll away")
     print(f"Sprinting: {sprint(base['move']):.1f} m/s, until a skill is used; a hit builds up Heavy Stun (mechanics/map-speed, not timed in game)")
