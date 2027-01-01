@@ -310,6 +310,7 @@ def told(r: dict) -> str:
     if c["third"] is not None:
         out.append(f"    Unproven: the prices come from listings. If all of them sell for a third less, each craft makes {n(c['third'])} div.")
     out += [f"    {c['buyer']}", "", f"Buy: {c['rarity']} {c['base']}, item level {c['level']} or higher, not corrupted, with " + "; ".join(w if "Level of" in w else w + " or better" for w in c["buy"]["want"]) + f". About {n(c['cost'])} div, never more than {c['buy']['most']['amount']} {c['buy']['most']['unit']}. {c['listed']} like it listed, last seen {c['seen']}.",
+            *(["     Or with another added Fire, Cold or Lightning Damage, by what it averages: " + "; ".join(f"{x:.0f} or more, at most {most:g} div, then {left:+g} div on average" for x, most, left in c["buy"]["table"]) + "."] if c["buy"].get("table") else []),
             "", "Have ready: " + "; ".join(f"{max(b, 1)} {name} ({each:.3g} div each)" for name, a, b, each, _ in c["needs"]["list"] if each is not None) + ". That is enough 9 times out of 10.",
             "", "What it ends as:"]
     marks = [0, 1, 5, 10, 20, 50, 100, 200, 500, 1e9]
