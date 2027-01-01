@@ -635,6 +635,7 @@ local function impale_part(row, o, by, hand, mean, ms, env)
 	row.bodies = ms.minion and math.max(1, num(o.ActiveMinionLimit), level_stat(ms.activeEffect.grantedEffect, "ravenous_swarm_maximum_swarm_count", level)) or 1
 	row.breaks = ms.minion and own and level_stat(own.activeEffect.grantedEffect, "apply_X_armour_break_on_hit", level) or num(ms.skillModList:Sum("BASE", ms.skillCfg, "ArmourBreakPerHit"))
 	if foe then
+		row.foe_life = num(data.monsterLifeTable[env.enemyLevel] or 0)     -- what an explosion of a part of its Life starts from
 		row.foe_armour, row.foe_broken = num(calcLib.val(foe, "Armour")), foe:Flag(nil, "Condition:ArmourFullyBroken") and true or false
 		row.foe_takes = 1 + num(foe:Sum("INC", ms.skillCfg, "DamageTaken", "PhysicalDamageTaken")) / 100
 	end

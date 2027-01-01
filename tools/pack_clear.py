@@ -63,6 +63,28 @@ def bursts_of(lines: list[str], more=(), less=()) -> list[dict]:
     return [dict(r) for r in out if r["name"].lower() not in {n.lower() for n in less}]
 
 
+def sized(pob, b: dict, said: list[dict], name: str, k: float) -> list[dict]:
+    """This spread or explosion with Path of Building's own damage for it, which grows with the build's; once for each skill whose ignites set it off."""
+    which = b["pob_id"] or ("EnemyExplode" if b["does"] == "explode" else "")
+    parts = [r for r in pob.parts(every=True) if r["id"] == which and r["plain"] > 0 and (b["pob_id"] or "Ignoring Chance" in (r.get("part") or ""))]
+    r = max(parts, key=lambda r: r["plain"], default=None)
+    if r:
+        if wide := next((x for c in pob.costs() if c["name"] == r["name"] and (x := c["detail"].get("radius"))), 0.0):
+            b |= {"radius_m": wide, "radius_basis": "client"}
+        if b["does"] == "blast":
+            b |= {"flat": r["plain"] * k, "flat_crit": r["crit_hit"] * k, "crit": r["crit"] / 100}
+        elif r.get("foe_life"):
+            b["life_share"] = r["plain"] * k / r["foe_life"]
+    elif b["does"] == "blast":
+        raise ValueError(f"Path of Building shows no damage for {b['name']} here: put it in with try_out.py first")
+    if b["needs"] != "ignite":
+        return [b]
+    mine = [x for x in said if x.get("from") == b["name"] or b["line"].split("#")[0] in x["line"]]
+    chance = next((float(m[1]) / 100 for x in mine if (m := re.search(r"have (\d+)% chance", x["line"]))), b["chance"])
+    by = list(dict.fromkeys(n for x in mine for n in (x.get("inside") or ()))) or [name]
+    return [{**b, "chance": chance, "lit": "hit" if n == name else n} for n in by]
+
+
 def store_of(pob, k: float) -> Store | None:
     """Plague Bearer as this build has it, against an enemy that takes k times what PoB shows."""
     import charge_budget
@@ -205,6 +227,8 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     if not store and len(named(more)) < len(more):
         raise ValueError("Plague Bearer is counted only when the build has it: its store depends on the gem's level. Put it in with try_out.py or in a copy")
     found = bursts_of(lines, named(more), named(less))
+    beside = {b["name"] for b in found}         # a support in a Herald that is counted works there, such as Fiery Death on what Herald of Ash lights
+    found += [b for b in bursts_of([x["line"] for x in said if beside & {x.get("skill"), *(x.get("inside") or ())}], less=named(less)) if b["name"] not in beside]
     for b in found:
         if b["does"] == "burn":
             own = [x["line"] for x in said if x.get("skill") == b["name"] or b["name"] in (x.get("inside") or ())]
@@ -212,6 +236,14 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
             b["wild"] = next((float(m[1]) for x in own if (m := WILDFIRE.search(x))), 0.0)
         if m := re.search(rf"{re.escape(b['line'])}\s*(\d+) enemies within ([\d.]+) metres", "\n".join(lines)):
             b["most"], b["radius_m"] = int(m[1]), float(m[2])    # at the gem's own level
+    if sum(b["does"] == "explode" and not b["pob_id"] for b in found) > 1:     # PoB shows the damage of one of them
+        found = [x for b in found for x in (sized(pob, b, said, name, k) if b["pob_id"] else [b])]
+    else:
+        found = [x for b in found for x in sized(pob, b, said, name, k)]
+    lights = r["ailments"].get("ignite")
+    if lights:
+        s.ignite, s.ignite_crit, s.ignite_chance, s.ignite_s = lights["plain"] * k, lights["crit"] * k, (lights.get("on_hit") or 0) / 100, lights["seconds"]
+        s.ignite_wild = next((float(m[1]) for x in said if x.get("skill") == name and (m := WILDFIRE.search(x["line"]))), 0.0)
     splash = next((b for b in found if b["does"] == "splash" and r["strike"]), None)
     found = [b for b in found if b["does"] != "splash" or b is splash]
     s.splash = splash["radius_m"] if splash else 0.0
@@ -219,7 +251,8 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
         shape(s, known, max((c["detail"].get("range") or 0.0 for c in pob.costs() if c["name"] == name), default=0.0) or fight_rows.setting("strike_reach"))
     if s.fan:
         s.lines = fissures(lines)
-    bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0, b.get("wild", 0.0)) for b in found if b is not splash]
+    bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0, b.get("wild", 0.0),
+                    b.get("lit", ""), b.get("flat", 0.0), b.get("flat_crit", 0.0), b.get("crit", 0.0)) for b in found if b is not splash]
     speed = 3.7 * info["base"]["move"]
     play = lambda: clears(s, bursts, n=n or int(fight_rows.setting("pack_screens")), seed=int(fight_rows.setting("seed")), speed=speed, store=store, **{a: b for a, b in field.items() if a != "area_level"})  # noqa: E731
     slow = s.seconds
@@ -242,11 +275,11 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
         assumed.append(waited)
     if s.fuse:
         assumed.append(f"it explodes {s.fuse:g} s after the throw" + (f", its small ones {s.ring_fuse:g} s after that" if s.ring else "") + ", and you go on to other packs meanwhile")
-    others = [a for a in r["ailments"] if a != "poison"]
+    others = [a for a in r["ailments"] if a not in ("poison", "ignite")]
     if others:
         assumed.append(f"{', '.join(others)} isn't in it, so this is too slow if that does the killing")
-    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "lines": s.lines, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.before + s.seconds * max(1.0, got["strikes"]), "coat_m": s.coat, "shard_m": s.shard_radius, "ring": s.ring, "ring_m": s.ring_radius, "ring_far": s.ring_far, "strikes": got["strikes"], **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
-            "bursts": [b["name"] for b in found] + ([store.name] if store else []), "assumed": assumed}
+    return {**{x: field[x] for x in ("packs", "size", "wide", "high")}, "skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "lines": s.lines, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.before + s.seconds * max(1.0, got["strikes"]), "coat_m": s.coat, "shard_m": s.shard_radius, "ring": s.ring, "ring_m": s.ring_radius, "ring_far": s.ring_far, "strikes": got["strikes"], **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
+            "bursts": list(dict.fromkeys(b["name"] for b in found)) + ([store.name] if store else []), "assumed": assumed}
 
 
 def covers(r: dict) -> str:
@@ -275,7 +308,7 @@ def report(r: dict) -> str:
            f"  spreads and explosions counted: {', '.join(r['bursts']) or 'none'}", "Assumed:"]
     out += [f"  - {t}" for t in r["assumed"]]
     out.append(f"  - PoB's damage times {r['against_normal']:.2f}, for a normal monster without the debuffs typed into the settings")
-    out.append("The screen is our estimate and the same for every build: compare builds with it, don't quote the seconds as measured")
+    out.append(f"The screen ({r['packs']} packs of {r['size']} on {r['wide']:g} by {r['high']:g} m) is our estimate and the same for every build: compare builds with it, don't quote the seconds as measured")
     return "\n".join(out)
 
 

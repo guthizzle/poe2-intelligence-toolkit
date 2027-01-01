@@ -618,13 +618,14 @@ class Search:
         return self.better(changes)
 
     def cheap(self, key: str, name: str) -> bool:
-        paid = self.socketed(name) if key == "runes" else self.book.rows.get(f"{key}/{name}".lower())
-        if not paid and (self.a.campaign or self.a.budget is not None):
+        row = self.book.rows.get(f"{key}/{name}".lower())
+        paid = self.bill_of_rune(name) if key == "runes" else self.book.price(row["key"]) if row else float("inf")
+        if paid < float("inf"):
+            return paid <= self.a.max_divines
+        if self.a.campaign or self.a.budget is not None:
             return False
-        if not paid:
-            self.unpriced.add(name)
-            return True
-        return self.book.price(paid["key"]) <= self.a.max_divines
+        self.unpriced.add(name)
+        return True
 
     def opens(self, x: Worn, i: int) -> bool:
         """Whether a modifier on this item rolls only while the rune in this socket is there ("Can roll Chronomancy modifiers")."""
@@ -838,8 +839,8 @@ class Search:
             parts = [(paid and paid * wanted, f"{said}, times {wanted} copies until one has that corruption (misses count as worth nothing)")]
         old = re.findall(r"^Rune: (.+)$", self.free.get(slot, ""), re.M) if raw.startswith("Rarity: UNIQUE") else []
         for rune in x.runes or [r for r in re.findall(r"^Rune: (.+)$", raw, re.M) if r != "None" and r not in old]:
-            row = self.socketed(rune)
-            parts.append((self.book.price(row["key"]) if row else None, rune))
+            paid = self.bill_of_rune(rune)
+            parts.append((paid if paid < float("inf") else None, rune))
         if x.anoint and "Allocates " + x.anoint not in self.free.get(slot, ""):
             keys = [next((k for k in self.book.rows if upgrades.EMOTION.fullmatch(k) and k.endswith(" " + e.lower())), None) for e in upgrades.recipes().get(x.anoint, [])]
             parts.append((sum(self.book.price(self.book.rows[k]["key"]) for k in keys) if keys and all(keys) else None, f"anoint {x.anoint}"))
@@ -914,13 +915,9 @@ class Search:
                     continue
         return out + ([x.but(anoint="")] if x.anoint else [])
 
-    def socketed(self, name: str) -> dict | None:
-        """The saved price of a rune, idol, soul core or eye."""
-        return next((x for kind in ("runes", "soul-cores", "idols", "abyssal-bones") if (x := self.book.rows.get(f"{kind}/{name}".lower()))), None)
-
     def bill_of_rune(self, name: str) -> float:
-        row = self.socketed(name)
-        return self.book.price(row["key"]) if row else float("inf")
+        """The saved price of a rune, idol, soul core or eye; endless without one."""
+        return (obtainable.rune_price(self.book, name) or (float("inf"),))[0]
 
     def to_budget(self) -> None:
         if self.a.campaign or rares_have_prices():
