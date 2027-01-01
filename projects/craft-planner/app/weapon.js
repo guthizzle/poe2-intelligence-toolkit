@@ -142,7 +142,7 @@ function parse(c, item) { const S = of(c), it = { p: [], s: [] }; let hidden = n
   if (item.mods.some(m => !m.side && !/unrevealed/i.test(m.text))) return { no: "That copy doesn’t say which lines are prefixes and suffixes. Press Ctrl+Alt+C, not Ctrl+C." };
   for (const m of item.mods) { if (/unrevealed|^desecrated (prefix|suffix)/i.test(m.text)) { hidden = m.side || "prefix"; continue; } it[m.side === "suffix" ? "s" : "p"].push(S.read(m.text, m.side === "suffix" ? 1 : 0, { lk: !!m.locked, bn: !!m.bone })); }
   const levels = item.mods.filter(m => /to Level of/.test(m.text)).map(m => m.text).sort().join(); if (levels !== c.calc.levels) return { no: `The price here is for ${c.calc.levels || "one without +levels"} only. ${levels ? `Yours has ${levels}` : "Yours has no +levels"}, so ask Claude what it brings.` };
-  return { it, hidden: hidden || /unrevealed/i.test(item.text) && (hidden || "prefix") }; }
+  const side = hidden || /unrevealed/i.test(item.text) && "prefix"; return { it, hidden: side === "prefix" && it.p.length > 2 ? "suffix" : side }; }
 return { of, odds, ladder, tags, how, rows, told, uses, parse, next, short, called, kindOf, mid, low, high, shape, size, adds, tens, an };
 })();
 if (typeof module !== "undefined") module.exports = Weapon;
