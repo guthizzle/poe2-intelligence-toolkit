@@ -716,7 +716,7 @@ class Finder:
             p.setdefault("worth", p["sells"])   # met only after the plan was made
             p["role"] = "sell" if self.aim and self.aim.own and not p["do"] and self.aim.met(p["item"]) else "salvage" if self.aim and self.aim.own and not p["do"] else "go on" if p["do"] else "sell" if p["sells"] >= paid else "salvage"
         shows = {p["key"]: p for p in out if p["do"] and p["do"]["use"] == "Reveal" and p["met"] >= 0.002}
-        for x in self.engine("offered", keys=list(shows), plan=self.plans[i][1]) if shows and not self.aim else []:
+        for x in self.engine("offered", groups=[[k, *(x for x in p.get("same", ()) if x != k)] for k, p in shows.items()], plan=self.plans[i][1]) if shows and not self.aim else []:
             ends = [e for line in x["lines"] for e in line["ends"]]
             worth = iter([max((a + b) / 2, e["on"] or 0.0) for a, b, e in zip(self.value(self.judge, ends), self.value(self.prices, ends), ends)])
             shows[x["key"]]["order"] = [(line["text"], line["none"], sorted((market.strength(e).get("dps") or 0, next(worth)) for e in line["ends"])) for line in x["lines"]]   # all of them: a list cut to the likely ones sent the rest the wrong way (2027-01-01)
