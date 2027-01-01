@@ -23,6 +23,8 @@ from pathlib import Path
 import craft_market as market
 import craft_sim
 import listings
+import prices
+import trade_link
 
 RUN = Path(__file__).resolve().parents[1] / "projects" / "craft-planner" / "weapon_run.js"
 DAYS = 5          # an ask older than this says nothing of what a buyer can have today
@@ -31,6 +33,7 @@ LITTLE, FEW = 3, 8   # an ask under so many div says little of the dear ones; fe
 MANY = 12         # listings with the same +levels, for a price by asks alone
 WIDE = 2          # node runs at a time
 CHEAP = (10, 20)  # below and above these asks an own sale says something of its own kind only
+PAYS = 3          # a weaker start is named only where it brings this much on average at the most to pay
 UNKNOWN = 0.57    # of the cheapest ask as strong, for a slot without own sales: the worse of the two slots there are sales of (one-handers, 2027-01-01)
 MELEE = "to Level of"
 ECHO = "Omen of Abyssal Echoes"   # the three lines of a reveal once more
@@ -172,6 +175,53 @@ def work_out(made: dict, r: dict, tries: int = 4000, **more) -> dict:
     return json.loads(done.stdout)
 
 
+def worth_paying(r: dict, sums: dict, weaker: list[list[float]], main: float, limit: float) -> list[list[float]]:
+    """[[average damage the start's line adds, the most to pay, average profit at that price]], best first. Most starts on sale have a weaker line than the example's, and pay too, for less: the limit leaves half of
+    what an ordinary one brings, as the page's own does."""
+    main = math.floor(main)
+    rows = [[main, round(limit, 1), round(sums["sure"] + r["start_cost"] - limit, 1)]]
+    for a, mean, middle in weaker:
+        most = math.floor(10 * min(limit, 0.5 * (middle + min(r["start_cost"], middle)))) / 10
+        if most < max(0.3, 0.15 * limit) or mean - most < PAYS:
+            break
+        if main - a < 5:
+            continue
+        if most >= 0.8 * rows[-1][1]:   # as good as the row above: one row, at the lower of the two
+            most = min(most, rows[-1][1])
+            if len(rows) > 1:
+                rows.pop()
+        rows.append([a, most, round(min(mean - most, rows[-1][2]), 1)])
+    return rows
+
+
+def starts(r: dict) -> list[tuple[float, float, str]]:
+    """Magic ones of the base with its +levels and one line of an element, on sale in the day before the newest was seen: (average damage, div, when seen)."""
+    want, out = levels(r["places"][0]["lines"]), []
+    for x in on_sale(r["pool"]):
+        if x["base"] == r["base"] and not x.get("gone") and int(x["ilvl"]) >= r["item_level"] and not x["corrupted"]:
+            lines = own_lines(x, r["pool"])
+            if len(lines) == 2 and levels(lines) == want and (a := average(lines)):
+                out.append((a, x["div"], x["time"].strftime("%Y-%m-%dT%H:%MZ")))
+    newest = max((prices.when(x[2]) for x in out), default=None)
+    return [x for x in out if (newest - prices.when(x[2])).total_seconds() < 86400]
+
+
+def average(lines: list[dict]) -> float:
+    """The average damage of an element that the lines add."""
+    return sum((float(m[1]) + float(m[2])) / 2 for x in lines if (m := re.match(r"Adds ([\d.]+) to ([\d.]+) (?:Fire|Cold|Lightning) Damage$", x["text"])))
+
+
+def search(r: dict, least: float, most: dict) -> str | None:
+    """The trade search for all of worth_paying's rows at once: cheapest first, and the page's table says what to pay for each."""
+    lines = " | ".join(f"Adds {least:.0f} to {least:.0f} {k} Damage" for k in ("Fire", "Cold", "Lightning"))
+    a = trade_link.parser().parse_args([r["base"], "--rarity", r["start_rarity"], "--max-price", f"{most['amount']} {most['unit']}", "--filter", "corrupted=no", "--filter", f"ilvl={r['item_level']}:", "--mod", levels(r["places"][0]["lines"]), "--group", f"1 of {lines}"])
+    a.league = trade_link.default_league()
+    try:
+        return trade_link.link(trade_link.build(a)[0], a.league)
+    except (trade_link.NotFound, OSError):
+        return None
+
+
 def onto(made: dict, r: dict) -> dict:
     """The page's craft with every figure from here. Its places go: the page works out the item in hand."""
     out, cost = work_out(made, r), craft_sim.material_prices()["div"]
@@ -183,9 +233,15 @@ def onto(made: dict, r: dict) -> dict:
     day = s["sure"] * min(made["sells"], 10)
     import craft_page   # it asks for this file in turn
     limit = craft_page.buy(r | {"sure": s["sure"], "typical": s["middle"]}, cost["Chaos Orb"])
+    listed = {}
+    if out["weaker"]:
+        limit["table"] = rows = worth_paying(r, s, out["weaker"], average([{"text": x} for x in limit["want"]]), limit["most"]["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(limit["most"]["unit"], cost["Exalted Orb"]))
+        some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, _ in rows)]
+        listed = {"listed": len(some), "seen": max(x[2] for x in some)} if some else {}
+        limit["link"] = search(r, rows[-1][0], limit["most"]) or limit["link"]
     return made | {k: round(s[k], 4) for k in ("sure", "middle", "loses", "lost", "spent", "bad", "worst", "brings")} | {"profit": round(s["sure"], 4), "day": round(day if not made["day"] else s["sure"] * made["day"] / max(made["sure"], 0.01), 4), "uses": round(s["uses"]), "third": None if made["third"] is None else round(s["third"], 2),
                    "backed": round(1 - s["beyond"], 4), "needs": made["needs"] | {"list": [[n, a, b, cost.get(n), c] for n, a, b, c in out["needs"] if a >= 0.05], "rare": [[n, cost.get(n)] for n, a, _, _ in out["needs"] if a < 0.05], "rounds": None},
-                   "rests": mine + keep, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
+                   "rests": mine + keep, **listed, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
 
 
 @lru_cache(None)
