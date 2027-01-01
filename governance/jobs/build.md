@@ -16,7 +16,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `tree_sets.py <build.xml>` | Set trees, `--from`||
 | `map_speed.py <build.xml>` | Travel speed | Blink |
 | `pack_clear.py` | Clearing packs | |
-| `owned.py list` | **Gear they own: free** | Sync: P-gear-page |
+| `owned_set.py <build.xml> -o <new.xml>` | **Before anything is bought: the best set of what they own**, rares too. `owned.py list`: all of it | Flasks, charms, jewels. Sync: P-gear-page |
 | `characters.py list` | **Their character** | |
 | `upgrades.py <build.xml>` | Next upgrades; `--budget 20`; `--target`: a build; `--corruptions Belt` | No keystones, radius jewels |
 | `packages.py rank <build.xml>`; `list "surrounded"`; `tried` | **Uniques, passives, modifiers, runes and skills that pay only together**: a state, what brings it about, what it switches on. `search` tries the best two (`--packages N`) | Corruptions, warcries. A skill it adds is one more button: say so |

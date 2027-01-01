@@ -1023,6 +1023,14 @@ def the_rest(x: dict, rows: list[dict]) -> list[str]:
     return out
 
 
+RENAMED = re.compile(r"Rune(forged|mastered) ")     # a unique on such a base is another copy than the plain one
+
+
+def in_stock(item: dict) -> dict | None:
+    """The owned item the plan means, rares too."""
+    return owned.piece(item["name"], item["base"], item["rarity"], item["explicit"]) if item["rarity"] in ("UNIQUE", "RARE") else None
+
+
 def second_copy(name: str, league: str) -> str:
     """A link to any copy of a unique that is owned, but worn by another character."""
     return tl.link(tl.build(tl.parser().parse_args([name, "--any-roll", "--league", league]))[0], league)
@@ -1070,16 +1078,19 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
                 if first["stage"] != s["title"]:
                     kept.append(f"{e['item']['name'] if e['item']['rarity'] == 'UNIQUE' else e['item']['base']} ({first['stage']})")
                 continue
-            if e["item"]["rarity"] == "UNIQUE" and (mine := owned.unique(e["item"]["name"])) and not other_lines(mine, e["item"]) and has_all(mine, e["item"]):
-                out.append(f"- {e['slot']}: {e['item']['name']}: nothing to buy, {owned.says(mine)}" + (f" ([a second one]({second_copy(e['item']['name'], league)}), so that character keeps it)" if mine["worn_by"] else "")
+            if (mine := in_stock(e["item"])) and not other_lines(mine, e["item"]) and has_all(mine, e["item"]):
+                rare = e["item"]["rarity"] != "UNIQUE"
+                out.append(f"- {e['slot']}: {e['item']['name']}{', ' + mine['base'] if rare or RENAMED.match(mine['base']) else ''}"
+                           + (f" x{e['copies']}" if e.get("copies", 1) > 1 else "") + f": {when(e)}nothing to buy, {owned.says(mine)}"
+                           + (f" ([a second one]({second_copy(e['item']['name'], league)}), so that character keeps it)" if mine["worn_by"] and not rare else "")
                            + (f" ({'; '.join(mine['mods'][:4])})" if mine["mods"] else "")
-                           + (f". Runes the plan has in it: {in_it(e['item'])}" if e["item"]["runes"] else "") + by_hand(e["item"], e["slot"]))
+                           + (f". Runes the plan has in it: {in_it(e['item'])}" if e["item"]["runes"] else "") + ("" if set(e["item"]["rune_lines"]) <= set(mine["mods"]) else by_hand(e["item"], e["slot"])))
                 continue
             try:
                 if "links" not in e or "short" in e:
                     raise tl.NotFound(e.get("short") or "; ".join(e["warn"]))
                 out.append("- " + entry_line(e, planner, league) + cost.get(e["slot"], ""))
-                if e["item"]["rarity"] == "UNIQUE" and (mine := owned.unique(e["item"]["name"])):
+                if mine:
                     out.append(f"  - A copy is {owned.says(mine)}, but without what the plan wants: {'; '.join(other_lines(mine, e['item'])) or 'its corruption'}")
             except tl.NotFound as x:
                 bad += 1

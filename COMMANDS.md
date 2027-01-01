@@ -94,6 +94,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `packages.py`: uniques, passives, modifiers, runes and skills that only pay together with others, such as Constricting Command with everything that needs you Surrounded
 - `spirit_setups.py`: which auras and curses fit your Spirit, and the cheapest way to get more
 - `gear_search.py`: the best gear for all slots together, also for a set amount of divines or for levelling
+- `owned_set.py`: the best set made of gear you already own, before anything is bought
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
 - `tree_weights.py`: the best passive tree, also for every stage with passives kept only until a level, and the best supports
 - `tree_sets.py`: separate passives for two weapon sets, such as one for maps and one for bosses; it can start from the tree your character has

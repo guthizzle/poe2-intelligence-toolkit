@@ -194,6 +194,13 @@ class Jewels(unittest.TestCase):
         self.assertIn("/Standard?q=", said)
         self.assertIn("Goldrim", said)
 
+    def test_an_owned_rare_is_nothing_to_buy(self):
+        mine = {"name": "Made Loop", "base": "Topaz Ring", "rarity": "rare", "worn_by": "", "mods": ["+30 to maximum Life"]}
+        with mock.patch.object(sl.owned, "everything", return_value=[mine]):
+            found = sl.in_stock(sl.parse("Rarity: RARE\nMade Loop\nTopaz Ring\nImplicits: 0\n+30 to maximum Life", PLANNER.bases))
+            self.assertIs(found, mine)
+            self.assertIsNone(sl.in_stock(sl.parse("Rarity: RARE\nNew Item\nTopaz Ring\nImplicits: 0\n+30 to maximum Life", PLANNER.bases)))
+
     def test_an_owned_unique_without_the_planned_lines_is_no_substitute(self):
         planned = {"explicit": ["Gain 12% of Damage as Extra Cold Damage", "2% increased Movement Speed"]}
         self.assertEqual(sl.other_lines({"mods": ["Gain 14% of Damage as Extra Cold Damage"]}, planned), ["2% increased Movement Speed"])

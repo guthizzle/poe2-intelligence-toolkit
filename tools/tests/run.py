@@ -107,6 +107,7 @@ SUITES = [
     ("route finder data", "quick", "unittest", "tools/tests/test_craft_sim.py"),
     ("two accounts", "quick", "unittest", "tools/tests/test_accounts.py"),
     ("owned gear", "quick", "unittest", "tools/tests/test_owned.py"),
+    ("owned set", "quick", "unittest", "tools/tests/test_owned_set.py"),
     ("own characters", "quick", "unittest", "tools/tests/test_characters.py"),
     ("own listings", "quick", "unittest", "tools/tests/test_my_listings.py"),
     ("build stages", "quick", "unittest", "tools/tests/test_build_stages.py"),
