@@ -47,6 +47,7 @@ SKIPPED = re.compile(r"^SKIP\b.*|\bskipped=\d+|\b\d+ (?:skipped|deselected|xfail
 SUITES = [
     ("search", "quick", "unittest", "tools/tests/test_find.py"),
     ("uptimes", "quick", "unittest", "tools/tests/test_uptimes.py"),
+    ("enablers with payoffs", "quick", "unittest", "tools/tests/test_packages.py"),
     ("blind jobs", "quick", "unittest", "tools/tests/test_blind.py"),
     ("table model", "quick", "unittest", "tools/tests/test_table_model.py"),
     ("gem pages", "quick", "unittest", "tools/tests/test_gem_page.py"),
@@ -106,6 +107,7 @@ SUITES = [
     ("route finder data", "quick", "unittest", "tools/tests/test_craft_sim.py"),
     ("two accounts", "quick", "unittest", "tools/tests/test_accounts.py"),
     ("owned gear", "quick", "unittest", "tools/tests/test_owned.py"),
+    ("owned set", "quick", "unittest", "tools/tests/test_owned_set.py"),
     ("own characters", "quick", "unittest", "tools/tests/test_characters.py"),
     ("own listings", "quick", "unittest", "tools/tests/test_my_listings.py"),
     ("build stages", "quick", "unittest", "tools/tests/test_build_stages.py"),

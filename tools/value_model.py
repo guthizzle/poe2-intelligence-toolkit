@@ -45,6 +45,8 @@ REACH = 3.0          # how far that carries
 NOISE = 0.2          # what two identical items' asks still differ by: 1.35 times in the middle
 APART = ((r"^dps$", 3.5), (r"^(es|ar|ev)$", 4), ("level of all", 2.5))   # how much these set two items apart
 LINE = 0.2, 1.0, 8   # and any other line: at least, times the square of its learned worth, at most. 0.7 to 3 and 6 to 12 did as well
+PHYSICAL = 2.0        # how much the share of a weapon's damage that is physical may move its price and set it apart (782 weapons from 3 div, each priced without
+                      # itself, 2026-12-31: 1.45 times off in the middle without it, 1.41 with; 80% within 2.32 and 2.14 times)
 ROUNDS = 400         # at most, of the solver
 REST = 0.0069        # what solve() leaves over in the square of a spread (71 listings, 2026-12-29: 0.002 to 0.013). The bands in item_value.py were
                      # measured with it, so the exact answer from factorise() gets it added and an item keeps its confidence
@@ -308,6 +310,12 @@ def damage(pool: str, f: dict[str, float]) -> dict[str, float]:
     return out
 
 
+def physical_share(base: str, own: list[str]) -> float | None:
+    """How much of a weapon's damage per second is physical, 0 to 1. None for anything that isn't a weapon of known damage."""
+    made = unshown(base, own) if base in weapons() else {}
+    return made.get("pdps", 0) / whole if (whole := made.get("pdps", 0) + made.get("edps", 0)) else None
+
+
 def prepared(base: str, pool: str, own: list[str], features: dict[str, float], corrupted: bool, enchants: list[str] = (), fractured: list[str] = ()) -> dict:
     """An item as the model reads it. own: its own mods as text, no runes or implicits. enchants: what a corruption added.
     fractured: those of its own mods that are locked."""
@@ -318,6 +326,7 @@ def prepared(base: str, pool: str, own: list[str], features: dict[str, float], c
     return {"base": base, "pool": pool, "features": features, "corrupted": corrupted, "lines": len(own), "added": added,
             "open": 0 if corrupted else min(max(6 - len(own), 0), 5), "locked": sum(bool(price_match.LEVELS.search(k)) for k in added if k.startswith("fractured")),
             "rarity": {mods.shape(t): rarity(pool, t) for t in own}, "share": natural_share(base, pool, own) if "dps" in features else None,
+            "physical": physical_share(base, own) if "dps" in features else None,
             "defence": (guard := defence_share(base, pool, own)), "near_best": near_best(pool, own, "dps" in features or guard is not None)}
 
 
@@ -485,6 +494,8 @@ class Model:
             out[k] = math.sqrt(much) * v
         out |= {k: 1.14 * min(v / self.high.get(k, v), 1.5) for k, v in i["added"].items() if k.startswith("enchant")}
         out |= {"corrupted": 0.95 * i["corrupted"], "open": 0.26 * i["open"]}
+        if i.get("physical") is not None:
+            out["physical share"] = PHYSICAL * (i["physical"] - 0.6)
         return out, dot(out.values(), out.values())
 
     @staticmethod
@@ -531,6 +542,9 @@ class Model:
                 out += [(owner, "special source", 1.0), (owner, f"special source, {'levels' if levels else 'other'}", 1.0)]
         for owner, name, size in top_parts(i, self.worthy):
             out += [(owner, f"top: {name}", size), (owner, f"top: {name} on {kind}", 0.7 * size)]
+        if i.get("physical") is not None:   # buyers pay more for physical damage than for as much fire or cold
+            size = PHYSICAL * (i["physical"] - 0.6)
+            out += [("dps", "physical share", size), ("dps", f"physical share on {kind}", 0.7 * size), ("dps", f"physical share in {pool}", 0.7 * size)]
         for k, size in damage(pool, f).items():
             out += [(k, "damage", 2 * size), (k, f"damage on {kind}", 1.5 * size), (k, f"damage in {pool}", size)]
         return out

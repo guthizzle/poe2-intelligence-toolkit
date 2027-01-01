@@ -390,6 +390,10 @@ class OnPob(unittest.TestCase):
         for var, items, kept in ((ticked, [], [1]), ([], [], []), (ticked, [maker], [])):
             with mock.patch.dict(s.w.view, {"items": items, "groups": [], "nodes": list(seen.values())}), mock.patch.object(s.w.pobs[0], "settings", return_value=var):
                 self.assertEqual(list(s._sources(seen)), kept)
+        seen = {1: {"id": 1, "name": "Short Temper", "stats": ["Gain 5 Rage on Melee Hit if you've spent a Frenzy Charge Recently"]}, 2: {"id": 2, "name": "Rage when Hit", "stats": ["Gain 2 Rage when Hit by an Enemy"]}}
+        for value, kept in ((30, [1]), (0, [])):
+            with mock.patch.dict(s.w.view, {"items": [], "groups": [], "nodes": list(seen.values())}), mock.patch.object(s.w.pobs[0], "settings", return_value=[{"var": "multiplierRage", "value": value}]):
+                self.assertEqual(list(s._sources(seen)), kept, value)
 
     def test_effective_life_counts_most_until_the_goal(self):
         s = self.search()

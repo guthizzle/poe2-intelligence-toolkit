@@ -79,7 +79,7 @@ class Case(unittest.TestCase):
     def test_a_copied_item_becomes_one_pob_can_read(self):
         row = owned.read(BOOTS)
         self.assertEqual((row["name"], row["base"], row["rarity"]), ("Seven-League Step", "Featherweight Boots", "unique"))
-        self.assertEqual(owned.pob(row), "Rarity: UNIQUE\nSeven-League Step\nFeatherweight Boots\nItem Level: 70\nQuality: 20\nImplicits: 1\n"
+        self.assertEqual(owned.pob(row), "Rarity: UNIQUE\nSeven-League Step\nFeatherweight Boots\nItem Level: 70\nQuality: 20\nLevelReq: 11\nImplicits: 1\n"
                                      "{rune}10% increased Stun Threshold\n47% increased Movement Speed\nCorrupted")
         self.assertEqual(owned.pob(owned.read(RING)).split("\n")[4:], ["Implicits: 1", "+28% to Lightning Resistance", "+100 to maximum Life", "+41% to Cold Resistance"])
 
@@ -88,6 +88,11 @@ class Case(unittest.TestCase):
         self.assertIn("0 new, 1 already there", self.saved(BOOTS))
         self.assertEqual(len(owned.everything()), 2)
         self.assertEqual(owned.slots("Topaz Ring"), ["Ring 1", "Ring 2"])
+
+    def test_a_copy_nobody_wears_comes_before_a_worn_one(self):
+        worn, free = ({"name": "Seven-League Step", "rarity": "unique", "mods": [], "worn_by": w} for w in ("me", ""))
+        with mock.patch.object(owned, "everything", return_value=[worn, free]):
+            self.assertIs(owned.unique("Seven-League Step"), free)
 
     def test_an_owned_unique_costs_nothing_until_it_is_gone(self):
         book = mock.Mock(rows={})
@@ -152,6 +157,18 @@ class Case(unittest.TestCase):
                          [("copied", "owned", "me", None), ("worn", "same item", "me", 1)])
         owned.gone("Seven-League Step")
         self.assertEqual(owned.everything(), [])
+
+    def test_a_plan_finds_the_very_piece_it_means_rares_too(self):
+        self.saved(BOOTS)
+        self.saved(RING)
+        self.assertEqual(owned.piece("Made Loop", "Topaz Ring", "RARE")["name"], "Made Loop")
+        self.assertIsNone(owned.piece("Made Loop", "Ruby Ring", "RARE"), "a rare on another base is another item")
+        self.assertIsNone(owned.piece("Made Loop", "Topaz Ring", "MAGIC"))
+        self.assertEqual(owned.piece("seven-league step", "", "UNIQUE")["name"], "Seven-League Step")
+
+    def test_the_level_the_game_asks_for_goes_with_the_item(self):
+        self.saved(BOOTS)
+        self.assertIn("LevelReq: 11", owned.everything()[0]["pob"])
 
     def test_taken_off_is_not_owned_and_put_on_again_is(self):
         self.wears(WORN)

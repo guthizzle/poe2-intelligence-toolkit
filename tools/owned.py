@@ -173,8 +173,9 @@ def pob(x: dict) -> str:
     if x["source"] != "copied" or not x["slot"]:
         return x["text"] if x["source"] == "worn" else ""
     top = [r for r in x["rolls"] if r["kind"] in TOP]
+    level = re.search(r"^Requires:.*?Level (\d+)", x["text"], re.M)      # the game's own, where a plan would reckon one from the item level
     return "\n".join([f"Rarity: {x['rarity'].upper()}", x["name"], *([x["base"]] if x["rarity"] in ("rare", "unique") else []),
-                      *([f"Item Level: {x['item_level']}"] if x["item_level"] else []), *([f"Quality: {x['quality']}"] if x["quality"] else []), f"Implicits: {len(top)}",
+                      *([f"Item Level: {x['item_level']}"] if x["item_level"] else []), *([f"Quality: {x['quality']}"] if x["quality"] else []), *([f"LevelReq: {level[1]}"] if level else []), f"Implicits: {len(top)}",
                       *(("" if r["kind"] == "implicit" else "{%s}" % r["kind"]) + r["text"] for r in top), *(r["text"] for r in x["rolls"] if r["kind"] not in TOP),
                       *(s.title() for s in ("corrupted", "mirrored") if x[s])])
 
@@ -199,10 +200,9 @@ def rolled(line: str) -> str:
 
 def worn() -> dict[str, dict]:
     """What the saved characters wear, from their build files, as rows."""
-    out = {}
+    out, known = {}, {r["name"].lower(): r for r in records.rows("characters")}
     for file in sorted(paths.private("characters").glob("*.xml")):
-        about = file.with_suffix(".json")
-        about = json.loads(about.read_text(encoding="utf-8")) if about.exists() else {}
+        about = known.get(file.stem, {})
         for item in ET.parse(file).getroot().iter("Item"):
             raw = [x.strip() for x in (item.text or "").strip().splitlines()]
             if len(raw) < 2 or not raw[0].startswith("Rarity: "):
@@ -248,12 +248,21 @@ def everything(account: str | None = None) -> list[dict]:
 
 
 def unique(name: str, roll: str | None = None) -> dict | None:
-    """The owned unique of this name. roll: "+3 to Level of all Skills" kinds differ by it, so then it must be on the item."""
-    for x in everything():
+    """The owned unique of this name. roll: "+3 to Level of all Skills" kinds differ by it, so then it must be on the item.
+    Of several copies, one that no character wears comes first."""
+    for x in sorted(everything(), key=lambda x: bool(x["worn_by"])):
         if x["rarity"] == "unique" and x["name"].lower() == name.lower():
             if not roll or any(re.search(rf"^\+{roll} to Level of all .*Skills", m) for m in x["mods"]):
                 return x
     return None
+
+
+def piece(name: str, base: str, rarity: str, lines: list[str] = ()) -> dict | None:
+    """The owned item a plan means. A rare is the one of that name and base; of several copies of a unique it is the one with the plan's base, then
+    the one with most of the plan's very lines, then one that no character wears."""
+    mine = [x for x in everything() if x["rarity"] == rarity.lower() == "unique" and x["name"].lower() == name.lower()
+            or x["rarity"] == rarity.lower() == "rare" and (x["name"].lower(), x["base"]) == (name.lower(), base)]
+    return max(mine, key=lambda x: (x["base"] == base, len(set(lines) & set(x["mods"])), not x["worn_by"]), default=None)
 
 
 def says(x: dict) -> str:

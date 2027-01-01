@@ -338,6 +338,30 @@ def cmd_check(a) -> None:
     print("Next: price what waits (db_list the page's `items`, state waiting) and tell the page with `my_listings.py advise`.")
 
 
+BIG_CHANGE, FRESH_HOURS = 1 / 3, 6
+
+
+def big_change(page: dict, item_id: str, price: dict, base: str, search: str | None, changed: str | None) -> str:
+    """What to add to the reason for a price more than a third away from the last one told (or the ask, when none was). Stops without a search for the item's kind
+    of the last hours and what moved the price. On 2026-12-31 two staffs went from about 120 to 80 and 90 and back to 140 and 170 in one evening, on saved asks alone."""
+    book, item = Book(), next((i for i in page["items"] if i["id"] == item_id), {})
+    last = (page["advice"].get(item_id) or item).get("price")
+    was, now = divines({"price": last}, book), divines({"price": price}, book)
+    if not was or not now or max(was, now) < 1 or abs(now / was - 1) <= BIG_CHANGE:   # under a divine it isn't worth a search
+        return ""
+    if not search or not changed:
+        raise SystemExit(f"{price['text']} is more than a third away from the last price, {last['text']}. Search for close matches first (governance/trade-access.md), "
+                         "then add --search <visit id, or browsed> --changed \"<why the price moved since then>\"")
+    import listings
+    source = search if search == "browsed" else f"visit-{search}"
+    seen = [r["time"] for r in listings.saved_rows() if r["source"] == source and r["state"] == "listed" and (not base or sold_items.kind(r["base"]) == sold_items.kind(base))]
+    if not seen:
+        raise SystemExit(f"no saved listings of {base or 'anything'} or its kind from {source!r}: `listings.py add <its file> --source visit-<id>`. A search that found nothing is no match: widen it")
+    if (age := datetime.now(timezone.utc) - when(max(seen))) > timedelta(hours=FRESH_HOURS):
+        raise SystemExit(f"{source} is {age.total_seconds() / 3600:.0f} hours old, and a big change needs a search of the last {FRESH_HOURS}")
+    return f". Changed from {last['text']}: {changed}"
+
+
 def cmd_advise(a) -> None:
     if money(a.price)["amount"] % 1:
         raise SystemExit(f"{a.price!r}: the game takes only whole numbers, so give it in chaos or exalted (`exchange_feed.py now \"Chaos Orb\"`)")
@@ -349,7 +373,9 @@ def cmd_advise(a) -> None:
         hits = [a.which]  # an item only the page knows
     if len(hits) != 1:
         raise SystemExit(f"{len(hits)} items match {a.which!r}: use an id from `my_listings.py now`, or from the page's `items` collection")
-    page["advice"][hits[0]] = {"price": money(a.price), "why": a.why, "at": stamp(datetime.now(timezone.utc)), **({"after": stamp(when(a.after))} if a.after else {})}
+    base = next((i["base"] for i in page["items"] if i["id"] == hits[0]), "")
+    why = a.why + big_change(page, hits[0], money(a.price), base, a.search, a.changed)
+    page["advice"][hits[0]] = {"price": money(a.price), "why": why, "at": stamp(datetime.now(timezone.utc)), **({"after": stamp(when(a.after))} if a.after else {})}
     keep_page(page)
     print(f"the page shows {a.price} beside {hits[0]}" + (f" from {a.after}" if a.after else ""))
 
@@ -433,7 +459,7 @@ def main() -> None:
     p = sub.add_parser("show"); p.add_argument("--state", choices=[*STATES, "all"], help="listed, unless --crafts is given"); p.add_argument("--crafts", action="store_true"); p.set_defaults(f=cmd_show)
     p = sub.add_parser("item"); p.add_argument("which"); p.set_defaults(f=cmd_item)
     p = sub.add_parser("check"); p.add_argument("file"); p.set_defaults(f=cmd_check)
-    p = sub.add_parser("advise"); p.add_argument("which"); p.add_argument("price"); p.add_argument("--why", required=True); p.add_argument("--after", help="show it from this time on, UTC"); p.set_defaults(f=cmd_advise)
+    p = sub.add_parser("advise"); p.add_argument("which"); p.add_argument("price"); p.add_argument("--why", required=True); p.add_argument("--after", help="show it from this time on, UTC"); p.add_argument("--search", help="for a change of more than a third: the visit that searched for close matches, or 'browsed' for ones the owner looked at"); p.add_argument("--changed", help="why the price moved that much"); p.set_defaults(f=cmd_advise)
     p = sub.add_parser("values"); p.add_argument("which", nargs="?", default="", help="part of a name or base"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_values)
     p = sub.add_parser("now"); p.set_defaults(f=cmd_now)
     a = ap.parse_args()

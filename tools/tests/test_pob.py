@@ -16,8 +16,10 @@ from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path[:0] = [str(HERE.parent), str(HERE)]
 import juice_boss  # noqa: E402
+import own_data  # noqa: E402
+import packages  # noqa: E402
 import pob_headless  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
@@ -200,6 +202,35 @@ class Loadouts(unittest.TestCase):
             self.assertEqual(pob.swap()["dps"], base)
             pob.apply(items=[wand])
             self.assertEqual(pob.apply(items=[better])["dps"], base)
+
+    def test_a_weapon_that_was_tried_leaves_every_skill_group_its_number(self):
+        """The bow's own attack came back behind the groups after it, so the next gem change hit the wrong skill."""
+        with Pob() as pob:
+            pob.load(Path(__file__).resolve().parents[2] / "examples" / "lightning-arrow-deadeye.xml")
+            pob.apply(items=[{"slot": "Amulet", "raw": pob.describe()["items"]["Amulet"] + "\nGrants Skill: Level 10 Despair"}])
+            names = lambda ask: [g["gems"][0]["name"] for g in pob._ask({"cmd": "describe", "ask": ask})["groups"]]      # noqa: E731  asked anew each time
+            self.assertEqual(names(1), ["Lightning Arrow", "Bow Shot", "Despair"])
+            with contextlib.suppress(PobError):     # it takes the main skill away
+                pob.swap(items=[{"slot": "Weapon 1", "raw": pob.item_text(unique="Ervig's Cane")["raw"]}])
+            self.assertEqual(names(2), ["Lightning Arrow", "Bow Shot", "Despair"])
+
+    @own_data.needs("conditions")
+    def test_an_enabler_goes_on_a_rare_that_is_worn(self):
+        """A rune goes in the last socket and a modifier in place of the one missed least; a rare that can't have it stays out."""
+        gloves = "Rarity: RARE\nPlain\nSecured Wraps\nItem Level: 82\nSockets: S\nRune: None\nImplicits: 0\n+30 to Intelligence\n+30% to Fire Resistance\n+30% to Cold Resistance"
+        helmet = gloves.replace("Secured Wraps", "Cryptic Crown")
+        r = packages.Rank.__new__(packages.Rank)
+        r.texts, r.level, r.view, r.was = {"Gloves": gloves, "Helmet": helmet}, 95, {"nodes": []}, self.pob.loadout("Endgame (lvl 90)")["base"]
+        r.bases = {b["name"]: b for b in packages.db.where(packages.gear_search.ROOT / "data/item-bases/bases.jsonl")}
+        rows = {x["thing"]: x for x in packages.things("enabler")}
+        (slot, raw, where, kept), = r.on_a_rare(self.pob, rows["Carved Cunning"])
+        self.assertEqual((slot, where, kept), ("Helmet", "in the socket of nothing", ("rune: Helmet",)))
+        self.assertIn("Rune: Carved Cunning", raw)
+        (slot, raw, where, kept), = r.on_a_rare(self.pob, rows["AbyssModGlovesKurgalSuffixArcaneSurgeOnCriticalHit"])
+        self.assertEqual(slot, "Gloves")
+        self.assertIn("Arcane Surge when you deal a Critical Hit", raw)
+        self.assertIn("in place of +30", where)      # all three suffixes are taken
+        self.assertEqual(r.on_a_rare(self.pob, rows["MaceImplicitLocalCrushOnHit1"]), [])
 
     def test_another_gem_keeps_level_and_quality(self):
         self.pob.loadout("Bossing", level=90)

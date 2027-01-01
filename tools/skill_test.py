@@ -68,6 +68,7 @@ TWO_HANDS = {"Bow", "Crossbow", "Staff", "Quarterstaff", "Warstaff", "Two Hand M
 WORTH = 1        # percent: a smaller gain isn't worth a slot
 LIFE = 0.3       # what 1% of effective life counts for beside 1% of damage, as in tools/tree_weights.py
 TREE = "the tree"   # the name of typed lines that stand for a tree another class can't take
+NO_SETS = {key: [] for key in make_build.SETS.values()}   # another class's tree has no passives of one weapon set yet
 BOSS = {"enemyIsBoss": "Pinnacle", "conditionHitRecently": True, "conditionUsedSkillRecently": True, "multiplierNearbyEnemies": 1, "multiplierNearbyRareOrUniqueEnemies": 1,
         "sigilOfPowerStages": 0}     # what is true of any skill used on one boss
 OWN_KIND = {"Attack": "conditionAttackedRecently", "Spell": "conditionCastSpellRecently"}
@@ -164,6 +165,13 @@ def weapons_for(skill: str) -> list[str]:
     return named or (["Sceptre"] if row.get("gem_type") == "Minion" else [])
 
 
+def can_hold(plan: dict, kinds: list[str]) -> bool:
+    """Whether this build may use a skill that needs one of these kinds of weapon. One without a weapon may: a passive can make bare hands count as one."""
+    items = plan["loadouts"][0]["items"]
+    held_now = [weapon_kind(raw) for slot, raw in items.items() if slot.startswith("Weapon ")]
+    return not kinds or not items.get("Weapon 1") or any(k in kinds for k in held_now)
+
+
 def lent_weapons(plans: list[dict], kinds: list[str]) -> dict[str, list[dict]]:
     """{kind: the change that puts on what a saved build holds of it}, from the builds of the highest level first."""
     out: dict[str, list[dict]] = {}
@@ -223,15 +231,36 @@ def giver_of(skill: str) -> tuple[str, str] | None:
     return None
 
 
+def with_loadout(plan: dict, **changes) -> dict:
+    return {**plan, "loadouts": [{**plan["loadouts"][0], **changes}]}
+
+
+def rewarded(passives: list, level: int) -> list:
+    """The campaign rewards among these passives, with the usual ones where a saved build leaves some out."""
+    nodes = make_build.tree_data()["nodes"]
+    choices = [{s for name in tree_path.options(n).values() for s in (name.split(":")[0], name)} for n in nodes.values() if isinstance(n, dict) and n.get("isQuestReward") and n.get("options")]
+    have = [i for i in passives if any(i in c for c in choices) or isinstance(i, int) and nodes[i].get("isQuestReward") and not nodes[i].get("options")]
+    return have + [i for i in make_build.rewards(level) if i not in have and not any(i in c and c & set(have) for c in choices)]
+
+
+def without_tree(plan: dict) -> dict:
+    """The plan with its passives' text typed in, so that any class can wear the same tree."""
+    x, nodes = plan["loadouts"][0], make_build.tree_data()["nodes"]
+    mine = [*x["passives"], *x.get(make_build.SETS[x.get("active_weapon_set", 1)], [])]
+    lines = [s for i in mine if isinstance(i, int) and not nodes[i].get("ascendancyName") and not nodes[i].get("isQuestReward") for s in tree_path.stats(nodes[i]) if "to any Attribute" not in s]
+    lines += [f"+{5 * len(v)} to {k.capitalize()}" for k, v in x["attributes"].items() if isinstance(v, list) and v]
+    return with_loadout(plan, passives=rewarded(x["passives"], level_in(x["name"])), **NO_SETS, attributes={}, jewels={}, custom={**x["custom"], TREE: "\n".join(lines)},
+                        skills=[g for g in x["skills"] if g.get("from") in (None, *x["items"])])
+
+
 def with_giver(plan: dict, giver: tuple[str, str]) -> dict:
     """The plan with the passive that grants the skill, and of its ascendancy only the way there. A build of another ascendancy lends its gear, and
     its tree as typed lines: nothing says yet which way this class would take."""
     name, asc = giver
     nodes = make_build.tree_data()["nodes"]
     if asc and plan["ascendancy"] != asc:
-        import quick_build
         cls = next(c["name"] for c in make_build.tree_data()["classes"].values() for a in c["ascendancies"].values() if isinstance(a, dict) and a.get("name") == asc)
-        plan = {**quick_build.without_tree(plan), "class": cls, "ascendancy": asc}
+        plan = {**without_tree(plan), "class": cls, "ascendancy": asc}
     plan = copy.deepcopy(plan)
     x = plan["loadouts"][0]
     if asc:
@@ -401,7 +430,8 @@ class Draft:
         self.donor, self.tries, self.part, self.stat_set, self.hands, self.why = donor, 0, 1, "", armed, ""
         self.base: dict = {"dps": 0.0}
         self.waits = 1.0    # the share of its uses that its cooldown allows
-        self.asc = self.plan = self.file = None
+        self.asc = self.plan = self.file = self.loaded = None
+        self.one_part = False   # PoB gave the same number for a second part, so the skill has none
         self.found: list[dict] = []    # uniques that help on their own
         self.worn: list[dict] = []     # those worn together
         self.others: list[tuple[str, float]] = []   # its other damage, which the number leaves out
@@ -409,18 +439,19 @@ class Draft:
         try:
             lent = lent or make_build.plan_of(donor[0], donor[1])
             self.asc = lent["ascendancy"] or lent["class"]
-            for part in range(1, PARTS + 1):
+            for part in range(1, (1 if getattr(a, "one_part", False) else PARTS) + 1):
                 plan = drafted(lent, a.skill, part, a.level, a.quality, getattr(a, "inside", None), stages=getattr(a, "stages", 0))
                 file = folder / f"{time.time_ns()}.xml"
                 file.write_text(make_build.compose(plan, pob, []), encoding="utf-8")
                 pob.load(file)
                 got = pob.loadout(donor[1], self.at)["base"]
-                self.tries += 1
+                self.tries, self.loaded = self.tries + 1, file
                 if self.file is None or got["dps"] > self.base["dps"]:
                     same, self.base, self.part, self.plan, self.file = False, got, part, plan, file
                 else:
                     same = got["dps"] == self.base["dps"]
                 if same:
+                    self.one_part = part == 2 and got["dps"] > 0
                     break  # no more parts, or none that this weapon can use
             self.other_damage(a, pob, folder, lent)
             self.both_hands(a, pob, folder)
@@ -444,7 +475,8 @@ class Draft:
 
     def other_damage(self, a: argparse.Namespace, pob: Pob, folder: Path, lent: dict) -> None:
         """A skill can keep its damage in another of PoB's stat sets, such as an explosion or an infused hit, and show nothing or half without it."""
-        self.open(pob)
+        if self.loaded != self.file:
+            self.open(pob)
         best = stronger_set(pob, a.skill)
         if not best:
             return
@@ -683,9 +715,18 @@ def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
     try:
         lend = [(a.donor, a.loadout)] if a.donor else donors(a.at)
         if getattr(a, "ranking", False):
-            lend = list({f: (f, t) for f, t in lend}.values())   # loadouts of one file are much alike: its last one stands for all
+            lend = list({f: (f, t) for f, t in lend}.values())
         plans, armed = ready(crew, a, lend, folder)
-        drafts = sorted(crew.each(lambda p, d: Draft(d, a, p, folder, plans.get(d), armed.get(d, "")), lend), key=lambda d: -d.base["dps"])
+        kinds = weapons_for(a.skill)
+        lend = [d for d in lend if d not in plans or d in armed or a.donor or can_hold(plans[d], kinds)]
+        lasts = list({f: (f, t) for f, t in lend}.values())   # loadouts of one file are much alike: its last one stands for all
+        tried = lambda some: crew.each(lambda p, d: Draft(d, a, p, folder, plans.get(d), armed.get(d, "")), some)  # noqa: E731
+        a.one_part = False
+        first = tried(lasts[-1:])                      # it also tells whether the skill has a second part, so that the others needn't ask
+        a.one_part = any(d.one_part for d in first)
+        drafts = sorted(first + tried(lasts[:-1]), key=lambda d: -d.base["dps"])
+        near = {d.donor[0] for d in drafts[:3 * DEEP] if d.base["dps"]}   # only a file that does well is worth its other loadouts too
+        drafts = sorted(drafts + tried([d for d in lend if d not in lasts and d[0] in near]), key=lambda d: -d.base["dps"])
         deep: list[Draft] = []
         for d in drafts:  # loadouts of one file are much alike, so take one from each
             if d.file and len(deep) < DEEP and d.donor[0] not in [x.donor[0] for x in deep]:

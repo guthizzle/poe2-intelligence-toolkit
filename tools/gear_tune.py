@@ -26,6 +26,7 @@ it can't throw a good set away, and changes only what helps.
 Catalyst quality on rings and amulets is always tried. What it keeps without being told: elemental resistances at 75, attributes, Spirit, mana that lasts a juiced boss, and what the loadout has now of
 chaos resistance (to 75), rarity (to 100), effective life (97%) and movement speed. New modifiers are ones that roll normally at
 --ilvl or that an essence or alloy puts on (one of those on an item at most), at the middle of their range, or the top with --best-rolls: use that when the worn gear is at the top, or nothing will look better.
+A copy that is really for sale goes in with try_out.py "item: Belt = listing <id>": its lines stay, only what a free prefix or suffix, a rune or a catalyst adds is tried.
 A modifier it can't place (corrupted, a line PoB alone knows) stays. When no single change helps it tries two at once, such as a
 resistance moved to another slot, then takes a big gain that breaks a need and mends the rest round it. It prints every step. It sees only what the goal counts: check with tools/build_check.py.
 """
@@ -68,7 +69,14 @@ HOPE = 0.04        # a change that looks this much worse than what is worn isn't
 KICKS = 4          # when nothing helps any more: how many times it takes a big gain that breaks a need and mends the rest round it
 AT_ONCE = 8        # changes of one round that may be made together
 GAINS = 25         # gains that fall short of a need which are tried beside another change
+SWAPS = {"Weapon 1 Swap": "Weapon 1", "Weapon 2 Swap": "Weapon 2"}
+TUNED = (*gear_search.RARE, *SWAPS)   # the other weapon set's too: the main skill may use that one
 FREE = ("fire", "cold", "lightning", "chaos", "rarity", "attributes", "spirit", "mana", "life-cost", "recovery", "ehp", "move")
+
+
+def twins(items: dict[str, str]) -> dict[str, str]:
+    """{slot of the second set: slot of the first} where both sets hold the same weapon, which then changes in both."""
+    return {s: first for s, first in SWAPS.items() if items.get(s) and items[s] == items.get(first)}
 
 
 class Needs:
@@ -201,10 +209,11 @@ class Tune:
         wanted = [x.strip() for x in (a.slots or "").split(",") if x.strip()]
         if unknown := set(wanted) - set(self.items):
             raise BadFormula(f"nothing is worn in {', '.join(sorted(unknown))}; there are {', '.join(sorted(self.items))}")
+        keep = {*keep, *(s for s, first in twins(self.items).items() if not wanted or first in wanted)}   # it changes with the other: see moves
         self.open = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and worn_mods(raw)
-                     and (s in gear_search.RARE or s.startswith("Jewel ") and "Radius" not in raw)]
-        self.socketed = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and s in gear_search.RARE and affix_check.sockets_of(raw)] if a.runes else []
-        anything = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and (s in gear_search.RARE or s.startswith("Jewel "))]
+                     and (s in TUNED or s.startswith("Jewel ") and "Radius" not in raw)]
+        self.socketed = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and s in TUNED and affix_check.sockets_of(raw)] if a.runes else []
+        anything = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and (s in TUNED or s.startswith("Jewel "))]
         self.corruptible = [s for s in anything if gear_search.other_corruptions(self.items[s], a.corruptions == "all")] if a.corruptions else []
         self.catalysed = [s for s in anything if s == "Amulet" or s.startswith("Ring ")]
         self.legacied = [s for s in anything if gear_search.legacies(self.items[s])] if a.legacies else []
@@ -252,7 +261,7 @@ class Tune:
             side, groups = new["generation_type"], set(new["groups"])
             if any(groups & m["groups"] for m in mods) or self.aims.no("modifier", new["text"], slot):
                 continue   # one of a kind is all an item can have, and a better roll of the same line isn't another choice
-            dark = [m for m in mods if m["kind"] == "desecrated"] if new["domain"] == "desecrated" else made if new.get("crafted") else []   # an item has one of each at most
+            dark = [m for m in mods if m["kind"] == "desecrated" or any("{desecrated}" in lines[i] for i in m["lines"])] if new["domain"] == "desecrated" else made if new.get("crafted") else []   # an item has one of each at most
             added = self._line(slot, lines, [], "", new, "Jewel" if row["item_class"] == "Jewel" else slot)
             for m in mods:
                 if m["side"] == side and not self.stays(slot, lines, m) and (not dark or dark == [m]):
@@ -264,6 +273,8 @@ class Tune:
         return out
 
     def stays(self, slot: str, lines: list[str], mod: dict) -> bool:
+        if "Listed " in "".join(lines[1:2]) or any("{fractured}" in lines[i] for i in mod["lines"]):
+            return True   # a copy somebody sells is as it is (listings.as_typed), and nothing in the game takes a fractured line off
         said = [re.sub(r"\{[^}]*\}", "", lines[i]) for i in mod["lines"]]
         return (slot, mod["text"]) in self.held or any(self.aims.line_stays(slot, x) or (slot, x) in self.uncounted and not self.aims.no("modifier", x, slot) for x in said)
 
@@ -289,7 +300,7 @@ class Tune:
         """The same modifiers and runes on each other base of its kind that can have them."""
         lines, base, mods = worn_mods(self.items[slot])
         row = self.gear.bases.get(base)
-        if not row or row["item_class"] == "Jewel" or "Corrupted" in lines:
+        if not row or row["item_class"] == "Jewel" or "Corrupted" in lines or lines[1].startswith("Listed "):
             return []
         runes = tuple(x[6:] for x in lines if x.startswith("Rune: ") and x != "Rune: None")
         anoint = next((m[1] for x in lines if (m := re.search(r"\}Allocates (.+)$", x))), "")
@@ -344,7 +355,7 @@ class Tune:
             if old == "None" and "None" in mine[:i - 1]:
                 continue
             once = elsewhere | {gear_search.limits()[r] for k, r in enumerate(mine, 1) if k != i and r in gear_search.limits()}
-            for n in gear_search.rune_names(slot, row, self.w.level or 100):
+            for n in gear_search.rune_names(row, self.w.level or 100):
                 if n != old and not self.aims.no("rune", n) and gear_search.limits().get(n) not in once and (raw := self._runed(slot, self.items[slot], i, n)):
                     out.append(Move(f"{slot}: rune {old} > {n}", {slot: raw}))
         return out
@@ -396,6 +407,9 @@ class Tune:
                     out.append(m)
             except (try_out.BadChange, PobError, KeyError):
                 continue   # an earlier change took away what it starts from
+        for m in out:
+            m.items |= {s: m.items[first] for s, first in twins(self.items).items() if first in m.items}
+            m.where |= set(m.items)
         return out
 
     # --- trying them

@@ -26,7 +26,7 @@ Rules (R-0350, crafting thread 2026-12-22, R-0575):
   - an "Allocates" line needs an amulet, a helmet that is Raven-Touched, or a unique that has such lines (keyword/raven-touched);
   - an implicit without a tag is one of the base's own, within its range; any other counts as a modifier; a corruption line on a unique is one its slot can get;
   - no two modifiers of one group, such as two movement speed modifiers on boots, and no
-    roll that needs a higher item level than the item says it has.
+    roll that needs a higher item level than the item says it has, but for a {fractured} line up to item level 35.
 Two things are only warned of, because the item can exist: a jewel socket of an item (a Bejewelled weapon, Tabula Rasa) that holds nothing in a
 loadout, and catalyst quality that Path of Building counts for no line, because no line it works on has its {tags:...}.
 A line that a normal prefix or suffix can give counts as normal. A hybrid split over
@@ -90,10 +90,10 @@ def classify(text, pools, raw):
 
 @lru_cache(None)
 def mod_rules():
-    """Mod id -> (its groups, the item level it needs, whether an essence or other forced source can add it)."""
+    """Mod id -> (its groups, the item level it needs, whether an essence or other forced source can add it, how many lines it has)."""
     out = {}
     for m in db.rows(ob.ROOT / "data/item-mods/mods.jsonl"):
-        out[m["id"]] = (frozenset(m["groups"]), m["ilvl"], bool(m.get("essences")) or "essence" in m["domain"])
+        out[m["id"]] = (frozenset(m["groups"]), m["ilvl"], bool(m.get("essences")) or "essence" in m["domain"], m["text"].count("\n") + 1)
     return out
 
 
@@ -126,10 +126,15 @@ def upgraded_corruption(lines, pools):
     return out
 
 
-def group_and_level(texts, pools, item_level):
+UPGRADED = 35   # up to this item level an Upgrading Forgemark (keyword/upgrading-forgemarks) can lift a line past what the level allows, and fractures it
+
+
+def group_and_level(texts, pools, item_level, fractured=()):
     """Two modifiers of one group (an item can hold only one), and rolls the item's level is too low for.
 
-    A line often fits several modifiers, so it fails only if every reading of it does.
+    A line often fits several modifiers, so it fails only if every reading of it does. fractured: the lines that are.
+    Of the fractured lines on saved listings up to item level 35 four in ten are above their level, by one tier to nine;
+    of 66 on items of level 36 to 64, and of 359 other lines up to 35, none is (31 Dec 2026).
     """
     rules, reads, shapes, out = mod_rules(), [], [], []
     for text in texts:
@@ -145,8 +150,9 @@ def group_and_level(texts, pools, item_level):
                 out.append(("FAIL", f"two modifiers of one group, an item can hold only one: {texts[i]}; {texts[j]}"))
         if a and item_level:
             need = min(0 if rules[m][2] else rules[m][1] for m in a)
-            if need > item_level:
-                out.append(("FAIL", f"item level {item_level} is too low, this roll needs {need}: {texts[i]}"))
+            if need > item_level and not (item_level <= UPGRADED and texts[i] in fractured):
+                out.append(("FAIL", f"item level {item_level} is too low, this roll needs {need}: {texts[i]}"
+                            + (". An Upgrading Forgemark can give it: then the line is fractured, so mark it {fractured}" if item_level <= UPGRADED else "")))
     return out
 
 
@@ -532,7 +538,7 @@ def modifiers(lines, raw):
     split = count + 1 + int(lines[count].split(":")[1])
     body = body_of(lines[split:])
     item_level = next((int(m[1]) for x in lines if (m := re.match(r"Item Level: (\d+)", x))), None)
-    out += group_and_level([t for _, t in body], pools, item_level)
+    out += group_and_level([t for _, t in body], pools, item_level, {t for line, t in body if "{fractured}" in line})
     for _, kind, side, text, tagged in affixes(body, pools, raw):
         if "{crafted}" in tagged or kind == "essence" and "{desecrated}" not in tagged:   # some lines come from an essence and from a bone; the item says which
             crafted.append(text)
@@ -662,6 +668,8 @@ def main():
     ap.add_argument("--set", help="only item sets / trees whose title contains this")
     ap.add_argument("--item", help="check one PoB item text file")
     a = ap.parse_args()
+    if a.build and a.build.lower().endswith(".txt"):   # an item's text given where a build goes
+        a.item, a.build = a.build, None
     if a.item:
         text = Path(a.item).read_text(encoding="utf-8")
         edited = [("UNCONFIRMED", r) for r in check_against_owned([text]).values()]

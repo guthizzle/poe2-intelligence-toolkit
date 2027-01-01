@@ -57,6 +57,7 @@ NAMES = {"str": "Strength", "dex": "Dexterity", "int": "Intelligence"}
 GIVES = re.compile(r"^\+(\d+) to (all Attributes|(Strength|Dexterity|Intelligence)(?: and (Strength|Dexterity|Intelligence))?)$")
 ATTRIBUTE_GAIN = 5     # what one attribute passive gives
 CRITS_OFTEN = 30       # critical hit chance from which "Crit Recently" is always true
+RAGE = (re.compile(r"^multiplierRage$"), re.compile(r"\bgain \d+ rage\b(?! when hit by)|\bgain rage on\b", re.I), "a source of Rage")   # as build_check.SUPPLY's rows, for a count of Rage typed in
 LIFE_FLOOR = 0.9       # a tree may cost this share of the effective life it had, no more
 LOSS_WEIGHT = 0.5       # and for a percent of the life it has now, when no goal is given: life is no budget to spend on a little damage
 GOAL_WEIGHT = 1.2       # points of score for a percent of effective life while the build is short of its goal
@@ -324,7 +325,7 @@ class Search:
         skills: what 1% more damage of a skill outside Full DPS is worth, {name: score}; None finds them and counts OTHER_SKILL for each.
         allow: take passives with these words although PoB may count more than they do (see `_mirages`).
         life_goal: the effective life to aim for: until there each percent counts GOAL_WEIGHT more, past it no more than ehp_weight.
-                   Without one, a percent less than the build has now costs LOSS_WEIGHT.
+                   Without one, a percent less than the build has now costs LOSS_WEIGHT, unless the goal names ehp: then the goal alone weighs it.
         extra_mana, extra_life: mana and life a second it may count on that PoB doesn't show, such as a flask's.
         must: passives the tree has to hold, such as those of the stage before it.
         also: what 1% more of a number in ALSO is worth in points of score; those left out don't count.
@@ -342,6 +343,8 @@ class Search:
         self.rng, self.value = random.Random(seed), {k.lower(): v for k, v in (value or {}).items()}
         self.free_res = free_res
         self.aims, self.other, self.given = aims or wishes.Aims(), beside, given or {}
+        if self.aims.of_life():
+            self.ehp_weight = 0.0
         found = workers.other_skills()
         for name in set(skills or {}) - set(found) if strict_skills else ():
             raise PobError(f"no skill {name!r} with supports deals damage outside Full DPS here" + (f"; there is {', '.join(found)}" if found else ""))
@@ -517,11 +520,11 @@ class Search:
         return out
 
     def _sources(self, seen: dict[int, dict]) -> dict[int, str]:
-        """The passives that alone make charges a ticked setting counts on: PoB would go on counting them without."""
+        """The passives that alone make the charges or the Rage a setting counts on: PoB would go on counting them without."""
         import build_check
-        out, ticked = {}, [s["var"] for s in self.w.pobs[0].settings() if str(s["value"]).lower() == "true"]
-        for var, want, what in ((r[0], r[1], r[2]) for r in build_check.SUPPLY[:3]):
-            if not any(var.search(x) for x in ticked):
+        out, on = {}, [s["var"] for s in self.w.pobs[0].settings() if str(s["value"]).lower() not in ("", "0", "none", "false")]
+        for var, want, what in (*build_check.SUPPLY[:3], RAGE):
+            if not any(var.search(x) for x in on):
                 continue
             makers = [i for i in self.first if want.search(". ".join(seen[i]["stats"] or []))]
             rest = {**self.w.view, "nodes": [n for n in self.w.view["nodes"] if n["id"] not in makers]}
@@ -679,7 +682,7 @@ class Search:
 
     def life_wanted(self) -> tuple[float, float]:
         """The effective life below which each percent costs more than `ehp_weight`, and how much more."""
-        return (self.life_goal, GOAL_WEIGHT) if self.life_goal else (self.base["ehp"], max(0.0, LOSS_WEIGHT - self.ehp_weight))
+        return (self.life_goal, GOAL_WEIGHT) if self.life_goal else (self.base["ehp"], 0.0 if self.aims.of_life() else max(0.0, LOSS_WEIGHT - self.ehp_weight))
 
     def _damages(self) -> list[tuple[str, float]]:
         return [(f"damage of {name}", worth) for name, worth in self.skills.items() if self.base[f"damage of {name}"] > 0]

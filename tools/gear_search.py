@@ -57,6 +57,7 @@ import job_guide  # noqa: E402
 import affix_check  # noqa: E402
 import aims  # noqa: E402
 import builds  # noqa: E402
+import craft_rules  # noqa: E402
 import db  # noqa: E402
 import fight_average  # noqa: E402
 import juice_boss  # noqa: E402
@@ -214,8 +215,10 @@ def other_legacies(raw: str, changed: int = 2) -> list[tuple[str, ...]]:
 
 
 # --- an item -------------------------------------------------------------------
-def groups_of(ids: set[str]) -> frozenset[str]:
+def groups_of(ids: set[str], lines: int = 0) -> frozenset[str]:
+    """The groups of these modifiers. lines: how many lines the item shows of it, so that "160% increased Physical Damage" alone isn't taken for one that gives Accuracy as well."""
     rules = affix_check.mod_rules()
+    ids = {i for i in ids if i in rules and rules[i][3] == lines} or ids
     return frozenset(g for i in ids if i in rules for g in rules[i][0])
 
 
@@ -240,10 +243,9 @@ def worn_mods(raw: str) -> tuple[list[str], str, list[dict]] | None:
         k += 1
     mods = []
     for rows, kind, side, text, _ in affix_check.affixes(body, pools, raw):
-        ids = set()
-        for i in rows:
-            ids |= affix_check.classify(body[i][1], pools, raw)[2]
-        mods.append({"lines": [places[i] for i in rows], "kind": kind, "side": side, "text": text, "groups": groups_of(ids)})
+        each = [affix_check.classify(body[i][1], pools, raw)[2] for i in rows]
+        ids = set.intersection(*each) or set().union(*each)   # a modifier of two lines is one that gives both
+        mods.append({"lines": [places[i] for i in rows], "kind": kind, "side": side, "text": text, "groups": groups_of(ids, len(rows))})
     return lines, lines[2], mods
 
 
@@ -336,15 +338,9 @@ def socketables() -> list[tuple[str, str, str, int]]:
     return rows
 
 
-def rune_names(slot: str, base: dict, level: int = 100) -> list[str]:
+def rune_names(base: dict, level: int = 100) -> list[str]:
     """What fits this item's sockets and can be used at this character level."""
-    kind = {"Helmet": "Helmets", "Body Armour": "Body Armours", "Gloves": "Gloves", "Boots": "Boots"}.get(slot, base["class_name"])
-    fits = {"All Equipment", kind} | ({"Armour"} if slot in ARMOUR else set())
-    if slot.startswith("Weapon") and base["item_class"] in MARTIAL:
-        fits |= {"Weapon", "Martial Weapon"}
-    elif base["item_class"] in ("Wand", "Staff"):
-        fits |= {"Wand or Staff", "Weapon"}
-    return sorted({n for n, target, _, needs in socketables() if target in fits and needs <= level})
+    return sorted({n for n, target, _, needs in socketables() if needs <= level and craft_rules.socket_fits(target, base["item_class"], base["class_name"])})
 
 
 @lru_cache(None)
@@ -446,7 +442,7 @@ class Search:
         self.instead: dict[str, list[Worn]] = {}  # {slot: cheaper rares for a piece taken whole from another build}
         self.used = {}  # {slot: the skill the build uses that this item grants}: another item there would take the skill away
         for g in self.pob.describe()["groups"]:
-            if g.get("slot") in RARE and g.get("source", "").startswith("Item:") and g["enabled"] and g["gems"] and (g["main"] or g["full_dps"] or len(g["gems"]) > 1):
+            if g.get("slot") in RARE and g.get("source", "").startswith("Item:") and g["enabled"] and g["gems"] and (g["main"] or g["full_dps"] or len(g["gems"]) > 1 or one_of_many(self.worn[g["slot"]].raw)):
                 self.used[g["slot"]] = g["gems"][0]["name"]
         keep |= set(self.used)
         self.open = [s for s in self.worn if s not in keep and (s in RARE or s.startswith("Jewel ") and "Radius" not in self.worn[s].raw)]
@@ -519,11 +515,20 @@ class Search:
         self.short[slot, x.base["mod_pool"]] = short
         return best, x
 
+    def nearest(self, name: str) -> dict | None:
+        """The base a rare can have in place of this one, which none can: the same kind and modifiers, of the highest level the character can wear."""
+        row = next(iter(db.where(ROOT / "data/item-bases/bases.jsonl", name=name)), None) or {}
+        return max((b for b in self.gear.bases.values() if b["mod_pool"] == row.get("mod_pool") and b["item_class"] == row.get("item_class") and b["drop_level"] <= (self.w.level or 100)),
+                   key=lambda b: b["drop_level"], default=None)
+
     def start(self, slot: str) -> Worn | None:
         """The slot's item as one that can change: its own base, runes and anoint, no modifiers yet."""
         raw = self.worn[slot].raw
         lines = [x.strip() for x in raw.strip().split("\n")]
         base = self.gear.bases.get(lines[2]) if len(lines) > 2 else None
+        if not base and len(lines) > 2 and "RARE" in lines[0] and lines[2] in obtainable.never_rare():
+            base = self.nearest(lines[2])   # a unique's own base, left on a rare by a build that wore the unique
+            self.illegal.add(slot)
         if not base or not self.gear.families.get(base["mod_pool"]):
             return None
         anoint = next((m[1] for x in lines if (m := re.search(r"\}Allocates (.+)$", x))), "")
@@ -532,12 +537,12 @@ class Search:
             self.illegal.add(slot)
         for r in (x[6:] for x in lines if x.startswith("Rune: ") and x != "Rune: None"):
             if limits().get(r) in once:  # a copied item brought a rune the character may wear once
-                r = next(n for n in rune_names(slot, base) if n not in limits())
+                r = next(n for n in rune_names(base) if n not in limits())
                 self.illegal.add(slot)
             once.add(limits().get(r, ""))
             runes.append(r)
         if not self.aims.runes_stay(slot) and (more := sockets().get(base["name"], 0) - len(runes)) > 0:   # typed without them: an orb adds them
-            free = next((n for n in rune_names(slot, base, self.w.level or 100) if n not in limits() and not self.aims.no("rune", n) and self.cheap("runes", n)), None)
+            free = next((n for n in rune_names(base, self.w.level or 100) if n not in limits() and not self.aims.no("rune", n) and self.cheap("runes", n)), None)
             runes += [free] * more if free else []
         return Worn(base=base, anoint=anoint, runes=tuple(runes), most=self.a.max_mods)
 
@@ -605,7 +610,7 @@ class Search:
         for i in range(0 if self.aims.runes_stay(slot) else len(x.runes)):
             once = self.once(slot, i)
             options = []
-            for n in rune_names(slot, x.base, self.w.level or 100):
+            for n in rune_names(x.base, self.w.level or 100):
                 if limits().get(n) in once or n == x.runes[i] or self.aims.no("rune", n) or not self.cheap("runes", n):
                     continue
                 new = x.but(runes=(*x.runes[:i], n, *x.runes[i + 1:]))
@@ -793,7 +798,7 @@ class Search:
             if unknown and i != unknown[0]:
                 continue
             price = self.bill_of_rune(r)
-            new = sorted((n for n in rune_names(slot, x.base, self.w.level or 100) if n not in limits() and self.bill_of_rune(n) < price / 2 and not self.aims.no("rune", n)), key=self.bill_of_rune)[:6]
+            new = sorted((n for n in rune_names(x.base, self.w.level or 100) if n not in limits() and self.bill_of_rune(n) < price / 2 and not self.aims.no("rune", n)), key=self.bill_of_rune)[:6]
             for n in new if price > 0 else ():
                 try:
                     self.text(y := x.but(runes=(*x.runes[:i], n, *x.runes[i + 1:])))
@@ -972,6 +977,11 @@ class Search:
             self.tell("before the budget")
             self.to_budget()
         self.tell("done" if not self.late else "out of time")
+
+
+def one_of_many(raw: str) -> bool:
+    """Whether this item's base gives one of several skills, as an Absent Amulet does: another item on it may give another, so the build's Archmage would go without a word."""
+    return any(len(b.get("grants") or []) > 1 for b in db.where(ROOT / "data/item-bases/bases.jsonl", name=(raw.strip().split("\n") + [""] * 3)[2].strip()))
 
 
 def cannot_exist(raw: str, turned: set[str] = frozenset()) -> list[str]:

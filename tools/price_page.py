@@ -41,6 +41,7 @@ import prices  # noqa: E402
 import quick_sale  # noqa: E402
 import trade_link  # noqa: E402
 import value_model  # noqa: E402
+import wearers  # noqa: E402
 
 PYODIDE = "314.0.8", "https://registry.npmjs.org/pyodide/-/pyodide-{}.tgz", "9a52704e0ae5b07aaacb8e4fed9f1658e8024694a078695ea45ac79dee4cefcb"
 ENGINE = "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide.mjs"
@@ -49,11 +50,9 @@ TABLES = "modifier", "item_base", "trade_stat", "trade_item"   # the game tables
 BESIDE = "pool", "item_class", "pool_modifier", "craft_weight", "trade_stat_kind", "trade_league", "trade_filter", "trade_filter_option"   # the tables beside them: which modifier a kind can roll and how often, where a trade site line can come from
 FILES = *(f"schema/{n}" for n in value_model.db.GAME_SQL), "tools/listing_addon/manifest.json"
 READ = "data/item-mods/mods.jsonl", "data/item-bases/bases.jsonl", "data/trade/items.tsv", "data/trade/stats.tsv"   # db.py answers these from the database, but only where the file exists
-LATER = "wearers",   # item_value.py imports it only when it runs
 WHOLE = 3            # from so many divines on, a price is a whole number of them. Below, 2.5 would be lost, so it is in chaos
 KIND = {"F": "Fractured", "D": "Desecrated", "C": "Crafted"}
 TOTAL = {"dps": "damage", "res": "resistance", "life": "life", **price_match.DEFENCES}
-LEAST_QUICK = 0.1    # own sales within a day went at 0.14 to 0.58 of the price in the middle of each price band: far under that is the correction overreaching
 RAISES = 1.1         # a line that makes the price at least a tenth higher is one to search for
 # what the trade site calls a kind, by how its name here begins
 KINDS = {"body-armours": "Body Armour", "boots": "Boots", "gloves": "Gloves", "helmets": "Helmet", "amulets": "Amulet", "rings": "Ring", "belts": "Belt", "quivers": "Quiver",
@@ -199,7 +198,7 @@ def answer(text: str) -> dict:
     """{"name", "base", "rarity"} and either "price" or "why" there is none.
 
     price: "ask" (what items like it ask), "low", "high" (half of such estimates are inside), "sure", "because", "best" (true: nothing as good is saved, so the range is wide), "rough" (look before you list),
-    "quick" (to sell within a day, from the owner's own sales, or None when that isn't lower or is under LEAST_QUICK) and "sales" (how many). lines: rows(). near: the closest saved listings. doubts: what the
+    "quick" (to sell within a day, from the owner's own sales, or None when that isn't lower or is under quick_sale.LEAST) and "sales" (how many). lines: rows(). near: the closest saved listings. doubts: what the
     saved listings have no example of. link: the trade search."""
     text = text.replace("\r\n", "\n").strip()
     rarity, names = head(text)
@@ -235,7 +234,7 @@ def answer(text: str) -> dict:
     out["link"] = link(comparable(item, features, lines)) or link(wide)
     quick = v["sales"]["divine"] if v["sales"] else None
     dearer = bool(quick) and quick >= p["divine"]   # what sold in a day fetched more than the estimate: no lower price to name, but a reason not to go under it
-    if dearer or (quick and quick < LEAST_QUICK * p["divine"]):
+    if dearer or (quick and quick < quick_sale.LEAST * p["divine"]):
         quick = None
     return out | {
         "price": {"ask": ask, "low": asked(p["low"], now, ask), "high": asked(p["high"], now, ask), "at": [p["divine"], p["low"], p["high"]], "sure": SURE[p["confidence"]],
@@ -284,6 +283,7 @@ def opened(folder: Path) -> None:
     item_value.orb_prices = lambda: kept["orbs"] and tuple(kept["orbs"])
     globals().update(rates=lambda: kept["rates"], listed_prices=lambda: kept["prices"])
     quick_sale.saved = lambda: kept["quick"]
+    wearers.counts = lambda: kept["wearers"]
 
 
 # --- packing --------------------------------------------------------------------
@@ -305,8 +305,8 @@ def tables(file: Path) -> None:
 
 def modules() -> list[Path]:
     """This tool and every tool it loads, found in their import lines, so that a pack is the same whoever writes it. What a function imports only when it runs is
-    left out unless LATER names it: the test runs a pack by itself."""
-    here, found, left = Path(__file__).resolve().parent, set(), [Path(__file__).stem, *LATER]
+    left out unless this file imports it too: the test runs a pack by itself."""
+    here, found, left = Path(__file__).resolve().parent, set(), [Path(__file__).stem]
     while left:
         path = here / f"{left.pop()}.py"
         if path in found or not path.exists():
@@ -352,7 +352,7 @@ def write() -> dict:
     if model.factors is None:
         model.factorise()
     orbs, now = item_value.orb_prices(), rates()
-    kept = {"rates": now, "mirror": item_value.mirror(), "orbs": orbs, "prices": listed_prices(), "quick": quick_sale.saved()}
+    kept = {"rates": now, "mirror": item_value.mirror(), "orbs": orbs, "prices": listed_prices(), "quick": quick_sale.saved(), "wearers": wearers.counts()}
     learned = {k: getattr(model, k) for k in ("high", "middle", "asks", "names", "at", "size", "group", "pull", "weight", "usual")} | {"worthy": model.worthy.kept()}
     for pool in {i["pool"] for i in model.items}:
         model.usually(pool)
@@ -365,8 +365,6 @@ def write() -> dict:
     with tempfile.TemporaryDirectory() as t:
         tables(Path(t) / "game.sqlite")
         pieces["kit/db/game.sqlite"] = (Path(t) / "game.sqlite").read_bytes()
-    if usage := max(paths.private("raw").glob("*_poe-ninja-base-usage.json"), default=None):
-        pieces[f"data/raw/{usage.name}"] = usage.read_bytes()
     slots = {kind: small(model.factors[0][kind]) for kind in model.group}
     ident = hashlib.sha256(b"".join(k.encode() + hashlib.sha256(v).digest() for k, v in sorted({**pieces, **slots}.items()) if k != "kit/db/game.sqlite")).hexdigest()[:16]
     before = json.loads((folder() / "index.json").read_text(encoding="utf-8")) if (folder() / "index.json").exists() else {}

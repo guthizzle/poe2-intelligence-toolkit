@@ -173,10 +173,33 @@ class Jewels(unittest.TestCase):
         item = sl.parse("\n".join(["Rarity: RARE", "Made Up", "Gold Amulet", "Implicits: 2", "{enchant}Allocates Resonance", "{enchant}+1 to Level of all Skills", "+90 to maximum Life", "Corrupted"]), PLANNER.bases)
         self.assertEqual(sl.by_hand(item), ". Anoint it with Resonance. The plan counts this corruption on it: +1 to Level of all Skills")
 
+    def test_cost_catalysts_and_gems_follow_the_links(self):
+        """The list left out gems, catalysts and prices, so an agent wrote those parts by hand."""
+        x = {"items": {"Ring 1": "Rarity: RARE\nMade Up\nRuby Ring\nCatalyst: Flesh\nCatalystQuality: 20\nImplicits: 0\n+90 to maximum Life"},
+             "skills": [{"gems": [{"name": "Spark", "level": 20, "quality": 20}, {"name": "Rakiata's Flow", "level": 1}, "Heft"]}, {"gems": ["Bone Blast"], "from": "Weapon 1"}]}
+        rows = [{"slot": "Ring 1", "what": "Made Up", "div": 10.0, "low": 5.0, "high": 20.0}, {"slot": "Spark", "what": "Rakiata's Flow", "div": 3.0}, {"slot": "Helmet", "what": "Legacy of Greymake", "div": None}]
+        said = "\n".join(sl.the_rest(x, rows))
+        self.assertIn("about 13 div (8 to 23), and no price is saved for Legacy of Greymake", said)
+        self.assertIn("Flesh on Ring 1 (20%)", said)
+        self.assertIn("- Spark 20/20: Rakiata's Flow (3 div), Heft", said)
+        self.assertNotIn("Bone Blast", said, "a wand gives it, so there is nothing to buy")
+
     def test_a_second_socket_that_only_a_corruption_gives_is_named(self):
         item = {"rune_lines": [], "runes": ["Rune of Liberation", "Rune of Liberation"], "corrupted": True}
         self.assertIn("Needs 2 sockets", sl.by_hand(item, "Boots"))
         self.assertEqual(sl.by_hand(item, "Body Armour"), "")
+
+    def test_a_second_copy_of_a_worn_unique_has_a_link(self):
+        said = sl.second_copy("Goldrim", "Standard")
+        self.assertIn("/Standard?q=", said)
+        self.assertIn("Goldrim", said)
+
+    def test_an_owned_rare_is_nothing_to_buy(self):
+        mine = {"name": "Made Loop", "base": "Topaz Ring", "rarity": "rare", "worn_by": "", "mods": ["+30 to maximum Life"]}
+        with mock.patch.object(sl.owned, "everything", return_value=[mine]):
+            found = sl.in_stock(sl.parse("Rarity: RARE\nMade Loop\nTopaz Ring\nImplicits: 0\n+30 to maximum Life", PLANNER.bases))
+            self.assertIs(found, mine)
+            self.assertIsNone(sl.in_stock(sl.parse("Rarity: RARE\nNew Item\nTopaz Ring\nImplicits: 0\n+30 to maximum Life", PLANNER.bases)))
 
     def test_an_owned_unique_without_the_planned_lines_is_no_substitute(self):
         planned = {"explicit": ["Gain 12% of Damage as Extra Cold Damage", "2% increased Movement Speed"]}

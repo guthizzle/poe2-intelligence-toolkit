@@ -110,6 +110,14 @@ def _parts(sep: str = "", **fields: str) -> Callable[[dict], list[tuple]]:
     return split
 
 
+THING = ("unique_id", "node", "gem_id", "modifier_id", "item")   # a line's owner, in the column of its kind
+
+
+def _named(field: str, *columns: str) -> Callable[[dict], list[tuple]]:
+    """A list of rows, each a set of named values."""
+    return lambda row: [tuple(x.get(c) for c in columns) for x in row[field]]
+
+
 def _properties(row: dict) -> list[tuple]:
     return [(k, *((v.get("min"), v.get("max"), None) if isinstance(v, dict) else (None, None, v) if isinstance(v, str) else (v, None, None)))
             for k, v in row["properties"].items() if v not in ("", None)]
@@ -235,6 +243,8 @@ SETS = {s.file: s for s in (
     Set("npc-dialogue/npcs.tsv", "npc", same("id", "name", "flag"), source="dat-export"),
     Set("npc-dialogue/lines.jsonl", "npc_line", same("id", "text", "script", npc="npc_id"),
         (Child("npc_line_flag", lambda r: [(kind, n, f) for kind, found in r["flags"].items() for n, f in enumerate(found, 1)]),), source="dat-export"),
+    Set("conditions/conditions.jsonl", "condition", same("id", "name", "who", "rule", "setting", "label", keyword="keyword_id"), (
+        Child("condition_enabler", _named("enablers", "id", "does", "amount", *THING, "line", "pob")), Child("condition_payoff", _named("payoffs", "id", *THING, "line", "pob"))), source="pob-poe2"),
     Set("passive-weights/weights.jsonl", "passive_weight", same("name", "change_kind", "method", "runs", "game_version", "pob_commit"),
         more=lambda r: {"node": int(r["key"]), "context": " ".join(r["context"]), "points": r["cost"]["points"], "dps_percent": r["delta"]["dps_pct"], "ehp_percent": r["delta"]["ehp_pct"]}),
     Set("skill-gems-1_0/lineage-levels.tsv", "lineage_level", same("name"), source="pob-poe2", more=lambda r: {"level": int(r["requires_level"]) if r["requires_level"].isdigit() else None}),

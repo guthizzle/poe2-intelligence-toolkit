@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -63,6 +64,21 @@ def minutes(uses: float, kinds: int, at_once: int = 1) -> float:
     """The owner's time for one craft: its uses, its start and sale, and its share of buying the materials for `at_once` of them."""
     s = seconds()
     return (uses * s["use"] + s["start"] + kinds * s["material"] / at_once) / 60
+
+
+CASTER = {"Wand", "Staff", "Sceptre"}
+SHIELDS = {"CrestShield", "TowerShield", "Targe"}
+
+
+def socket_fits(target: str, item_class: str, class_name: str) -> bool:
+    """Whether a rune, idol or soul core for `target` goes into an item of this class. item_class and class_name: as the base table has them.
+    Path of Building's answer for every pair, which the tests compare."""
+    weapon, armour = item_class in classes("weapon") or item_class == "TrapTool", item_class in classes("armour")
+    groups = {"All Equipment": weapon or armour, "Weapon": weapon, "Armour": armour, "Martial Weapon": weapon and item_class not in CASTER,
+              "Caster Weapon": item_class in CASTER, "Shields": item_class in SHIELDS | {"Buckler"}, "Other Shields": item_class in SHIELDS,
+              "Parrying Shields": item_class in ("Buckler", "Targe")}
+    called = {class_name, item_class, "Quarterstaff" if item_class == "Warstaff" else item_class.split(" Hand ")[-1]}
+    return any(groups.get(part, part in called) for part in re.split(r", | or ", target))
 
 
 @functools.cache

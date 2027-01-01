@@ -133,7 +133,7 @@ def is_unique(own: list[str]) -> bool:
 
 
 def not_a_rare(text: str) -> str:
-    """For a copied unique: what to ask instead, since it has a market price and no line of it is a rare's. "" for anything else."""
+    """For a copied unique, what it is worth: its market price, its rolls, and the saved copies as good, since no line of it is a rare's. "" for anything else."""
     lines = [x.strip() for x in text.lstrip("\ufeff").strip().splitlines()]
     if not (at := next((i for i, x in enumerate(lines) if re.fullmatch(r"(?i)Rarity: unique", x)), None)) and at != 0 or at + 1 >= len(lines):
         return ""
@@ -141,7 +141,11 @@ def not_a_rare(text: str) -> str:
     if unique_copies.legacies("\n".join(lines[at:])):
         div, how = unique_copies.ask("\n".join(lines[at:]))
         return f"{name} is a unique, and its Legacies decide what it is worth: " + (f"{div:g} div, {how}" if div else how)
-    return f"{name} is a unique, not a rare: its market price is in tools/prices.py show \"{name.lower()}\" (get_market_history), for any roll of it"
+    item, _ = listings.read_item("\n".join(lines[at:]))
+    import obtainable
+    asked = obtainable.dearest(prices.Book(), name, mine=False)
+    return "\n".join([f"{name} is a unique, not a rare, so its market price and the saved copies say what it is worth",
+                      *unique_copies.beside(name, item["base"].rpartition(", ")[2], listings.own_mods(item["mods"]), asked and asked[0])])
 
 
 def aged(looks: list[dict]) -> bool:
@@ -168,7 +172,7 @@ def saved(max_age: float | None, found: list[dict] | None = None) -> list[dict]:
     most = FANTASY * (mirror() or math.inf)
     for i in sorted((i for i in found if i["id"] not in floor), key=lambda i: i["time"]):
         pool = listings.bases().get(i["base"], "")
-        if i["div"] and i["div"] <= most and pool and not pool.startswith(("tablet", "jewels")) and not is_unique(i["mods"].split(" | ")):
+        if i["div"] and i["div"] <= most and pool and i["mods"].strip() and not pool.startswith(("tablet", "jewels")) and not is_unique(i["mods"].split(" | ")):
             seen = listings.comparable(i)
             out[listings.looks_like(i)] = {**prepared(i["base"], i["mods"].split(" | "), seen["features"], seen["corrupted"]),
                                            "div": i["div"], "time": i["time"], "id": i["id"], "ilvl": i["ilvl"], "mods": i["mods"], "aged": aged(i["looks"])}
@@ -607,9 +611,8 @@ def sold_at(pool: str, others: list[dict], model: value_model.Model | None) -> d
 def buyers(base: str) -> dict | None:
     """Ladder characters wearing this base as a rare, when this copy has that capture."""
     import wearers
-    day, data = wearers.load()
-    of = [(d["m"][base], d["tot"], kind) for kind, d in data.items() if kind.startswith("Rare ") and isinstance(d, dict) and base in d.get("m", {})]
-    return {"wear_it": max(of)[0], "wear_a_rare_of_its_kind": max(of)[1], "seen": day} if of else None
+    of = wearers.of_base(base)
+    return of and {"wear_it": of["n"], "wear_a_rare_of_its_kind": of["total"], "seen": of["day"]}
 
 
 _fitted: list = []   # the saved listings of the last model, and the model: fitting takes most of a minute, and a program may ask for several items
@@ -655,7 +658,8 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
             out["price"] |= {"divine": price, "low": price / half, "high": price * half, "lowest": price / most, "highest": price * most, "confidence": "VERY LOW" if top["times"] > 1.1 else "LOW",
                              "because": "better than everything saved of its kind", "typically_off_by": half, "too_rough_to_list_by": True, "best_of_its_kind": top}
         elif share := quick_sale.sells(target, price, line_worth()) if (quick_sale.saved() or {}).get("most") else sold_at(target["pool"], others, model):
-            out["sales"] = {**share, "divine": price * share["middle_share"]}
+            if share["middle_share"] >= quick_sale.LEAST:   # a talisman of 36 div was told to sell quickly at 1.4
+                out["sales"] = {**share, "divine": price * share["middle_share"]}
     known = bool(line) and any(o["pool"] == target["pool"] and line in o["features"] for o in others)
     by_you = {c["what"] for c in changed}
     for name, f in found.items():
@@ -942,7 +946,8 @@ def main() -> int:
         return 0
     text = sys.stdin.read() if a.item == "-" else Path(a.item).read_text(encoding="utf-8-sig")
     if said := not_a_rare(text):
-        sys.exit(said)
+        print(said)
+        return 0
     item, notes = listings.read_item(text)
     if not listings.rolls(item["mods"]):
         sys.exit("no mods on this item to value")

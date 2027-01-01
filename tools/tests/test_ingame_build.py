@@ -99,6 +99,7 @@ class Ascendancy(unittest.TestCase):
         road = ib.Road.__new__(ib.Road)
         ids = {f"A{n}": n for n in range(6)}
         road.ids, road.final, road.order, road.free, road.asc = ids, {s: {} for s in ids}, [], [], list(ids)
+        road.nodes = {n: {} for n in ids.values()}
         road.steps_in_ascendancy, road.costless = lambda: {n: n for n in range(6)}, lambda s: False
         return [road.levels(dict.fromkeys(ids, 15), {}, **more)[s] for s in ids]
 
@@ -107,6 +108,36 @@ class Ascendancy(unittest.TestCase):
 
     def test_a_boosted_run_has_them_all_at_once(self):
         self.assertEqual(self.levels(ascended=20), [20] * 6)
+
+    def test_a_jewel_is_told_at_its_socket(self):
+        raw = "Rarity: RARE\nSearched\nEmerald\nItem Level: 82\nImplicits: 0\n{fractured}15% increased Damage\n10% increased Speed"
+        self.assertEqual(ib.jewels_in({"Jewel 2009": raw, "Ring 1": raw, "Jewel 7": "Rarity: UNIQUE\nHeart\nRuby\nImplicits: 0\n+1 to Life"}),
+                         {2009: "Jewel: Emerald. 15% increased Damage, 10% increased Speed", 7: "Jewel: Heart. +1 to Life"})
+
+    def test_points_an_ascendancy_passive_grants_come_with_it(self):
+        """A level 97 build with one showed its last passive at level 98."""
+        self.assertEqual(ib.level_for(ib.points_at(97) + 1, 0), 98)
+        self.assertEqual(ib.level_for(ib.points_at(97) + 1, 0, ((36, 1),)), 97)
+        self.assertEqual(ib.level_for(ib.points_at(30), 0, ((36, 1),)), 30)
+        road = ib.Road.__new__(ib.Road)
+        road.asc, road.ids, road.nodes = ["A", "B"], {"A": 1, "B": 2}, {1: {"stats": {1: "Grants 4 Passive Skill Point"}}, 2: {"stats": {1: "20% increased Damage"}}}
+        self.assertEqual(road.granted({"A": 36, "B": 55}), ((36, 4),))
+
+    def test_a_passive_waits_for_the_one_that_opens_it(self):
+        """The planner showed passives The Unseen Path opens at levels 14 to 18, and the notable itself at 20."""
+        nodes = {0: {"stringId": "start"}, 90: {"stringId": "opener", "ascendancyName": "Oracle", "connections": {1: 91}},
+                 91: {"stringId": "gate", "ascendancyName": "Oracle", "isAscendancyStart": True}, 1: {"stringId": "shut", "isNotable": True, "unlockConstraint": {"nodes": {1: 90}}}}
+        nodes |= {i: {"stringId": f"P{i}"} for i in range(2, 40)}
+        road = ib.Road.__new__(ib.Road)
+        road.nodes, road.ids, road.free, road.asc = nodes, {n["stringId"]: i for i, n in nodes.items()}, [], ["gate", "opener"]
+        road.final, road.have, road.order = {s: {} for s in road.ids}, {0}, []
+        road.main, road.graph = nodes.keys() - {0, 90, 91}, {0: {1, 2}, 1: {0}, 2: {0, 3}, **{i: {i - 1, i + 1} & nodes.keys() for i in range(3, 40)}}
+        road.reach(set(road.main))
+        self.assertEqual((len(road.order), len(set(road.order))), (39, 39))
+        self.assertGreaterEqual(road.order.index(1), ib.points_at(20))
+        shown = road.levels(dict.fromkeys(road.final, 1), {})
+        self.assertGreaterEqual(shown["shut"], shown["opener"])
+        self.assertLess(shown["P2"], 20)
 
 
 class Gear(unittest.TestCase):

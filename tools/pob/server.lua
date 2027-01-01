@@ -758,7 +758,7 @@ local function metrics(o, override)
 		ehp = math.min(unhit, hit), ehp_unhit = unhit, ehp_hit = hit, charm_slots = num(o.CharmLimit), third_ring = build.calcsTab.mainEnv and build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot") and 1 or 0, life = num(o.Life), es = num(o.EnergyShield),
 		phys_max_hit = num(o.PhysicalMaximumHitTaken), fire_max_hit = num(o.FireMaximumHitTaken),
 		cold_max_hit = num(o.ColdMaximumHitTaken), lightning_max_hit = num(o.LightningMaximumHitTaken), chaos_max_hit = num(o.ChaosMaximumHitTaken),
-		armour = num(o.Armour), evasion = num(o.Evasion),
+		armour = num(o.Armour), evasion = num(o.Evasion), deflect_chance = num(o.DeflectChance), ward = num(o.Ward), ward_regen = num(o.WardRegenRecovery),
 		mana = num(o.Mana), spirit = num(o.Spirit),
 		fire_res = num(o.FireResist), cold_res = num(o.ColdResist),
 		lightning_res = num(o.LightningResist), chaos_res = num(o.ChaosResist),
@@ -1134,6 +1134,24 @@ local function rebuild_with(main)
 		build.calcsTab:BuildOutput()
 	end
 	return true
+end
+
+-- Every group in the place it had: the loadout after a swap must be the one before it, down to the numbers of its groups.
+local function places()
+	local had = {}
+	for i, group in ipairs(build.skillsTab.socketGroupList) do had[i] = { group = group, name = skill_in(group), slot = group.slot } end
+	return function()
+		local list, main = build.skillsTab.socketGroupList, build.skillsTab.socketGroupList[build.mainSocketGroup]
+		for i, was in ipairs(had) do
+			local at
+			for j = i, #list do
+				if list[j] == was.group then at = j break end
+				if not at and skill_in(list[j]) == was.name and list[j].slot == was.slot then at = j end
+			end
+			if at and at ~= i then table.insert(list, i, table.remove(list, at)) end
+		end
+		for i, group in ipairs(list) do if group == main then build.mainSocketGroup = i end end
+	end
 end
 
 -- PoB's own item tooltip, as lines ("" is a separator). Colour codes are kept: ^xRRGGBB or ^N.
@@ -2046,6 +2064,11 @@ local function planner(name)
 						entry.level_said = said ~= nil and said > (item.base and item.base.req and item.base.req.level or 0)
 						entry.charms = item.charmLimit
 						entry.rarity, entry.item_level = item.rarity, item.itemLevel
+						local runes = {}
+						for _, rune in ipairs(item.runes or {}) do if rune ~= "None" then table.insert(runes, rune) end end
+						if runes[1] then
+							entry.additional_text = ("%s\n\n<rgb(184, 218, 241)>{In its sockets: %s}"):format(entry.additional_text or "", table.concat(runes, ", "))
+						end
 						if raised[items[slot].selItemId] then
 							entry.additional_text = ("%s\n\n<rgb(184, 218, 241)>{Then use %s Catalysts on it, to %d%% quality}"):format(entry.additional_text or "", (item:BuildRaw():match("Catalyst: ([^\n]+)")), item.catalystQuality)
 						end
@@ -2311,7 +2334,7 @@ for line in io.lines() do
 		elseif c.cmd == "loadouts" then
 			out({ ok = true, names = loadouts() })
 		elseif c.cmd == "swap" then
-			local main = main_now()
+			local main, back = main_now(), places()
 			local revert, rebuild = change(c)
 			local okc, r = pcall(function()
 				if rebuild then
@@ -2322,7 +2345,7 @@ for line in io.lines() do
 				return metrics(calc(override), override)
 			end)
 			revert()
-			if rebuild then rebuild_with(main) rebase() end
+			if rebuild then rebuild_with(main) back() rebase() end
 			if not okc then error(r, 0) end
 			out({ ok = true, m = r, rebuilt = rebuild })
 		elseif c.cmd == "apply" then

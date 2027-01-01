@@ -15,16 +15,20 @@ Each quoted text is one variant. Parts of a variant are separated by "; ":
                              A new one is shown by itself too: hit, reach, uses a second and Mana, for a map skill beside the boss skill
   skill: +SKILL again, SUPPORT..   a second copy with its own supports. Name it "SKILL #2" afterwards
   socket: SKILL in META      into that meta gem (a curse into Blasphemy), out of its own place with its supports; adds what isn't there yet
+  socket: SKILL again in META    a second copy of it in another meta gem, without supports of its own
   also: SKILL, form 3, times 2   count another form of the skill beside it (Cyclone's blood waves), or the same hit more than once
+  form: SKILL = 2            count this form instead: one that already has the first one's damage in it, as Comet's Fire-Infused form has the cold hit
   times: SKILL = 2           how often its damage counts, such as 2 for two waves that both hit (PoB counts both weapons itself)
   level: GEM = 21            a gem at another level, as a corruption gives it
   item: SLOT = UNIQUE        put it on, middle rolls;          item: SLOT =  empties the slot
   item: SLOT = BASE          a plain one, such as a Silver Charm (magic) or a base without modifiers
   item: Weapon 2 = copy of Weapon 1
+  item: SLOT = listing 8a457fc4        a saved rare by its id, its fractured, desecrated and crafted lines marked; its sockets are empty, so add runes with rune:
   item: SLOT + LINE          add a modifier line;              item: SLOT - TEXT  drops the lines that contain the text
   base: SLOT = BASE          another base under the rare worn there: modifiers, runes and enchantments stay, attributes are mended
   rune: SLOT N = RUNE        in the slot's Nth socket, uniques too
-  passive: +NAME, -NAME      a name or an id; what joins it to the tree comes along
+  passive: +NAME, -NAME      a name or an id; what joins it to the tree comes along. --pay gives back the worst branches for it, so the numbers are
+                             what it is worth at the points the build has
   attributes: mend           turn attribute passives until gear and gems can be worn
   config: NAME = VALUE       one of PoB's own settings
   custom: +LINE, -TEXT       a modifier line typed in, or the typed lines with that text taken out
@@ -56,6 +60,7 @@ import affix_check  # noqa: E402
 import db  # noqa: E402
 import fight_average  # noqa: E402
 import gear_search  # noqa: E402
+import listings  # noqa: E402
 import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import skill_test  # noqa: E402
@@ -63,7 +68,7 @@ import tree_path  # noqa: E402
 from formula import BadFormula, Formula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
-OWN = ("said", "mend", "lost", "ascended")   # what this tool notes in a plan, which make_build.py doesn't know
+OWN = ("said", "mend", "lost", "ascended", "spent", "pay")   # what this tool notes in a plan, which make_build.py doesn't know
 
 
 TRIED = "tried"   # the name of a typed line that a variant added
@@ -176,6 +181,7 @@ def change_skill(x: dict, what: str) -> None:
 def change_socket(x: dict, what: str) -> str:
     """Put a skill into a meta gem's group, where its own supports go along: a curse into Blasphemy."""
     name, meta = parted(what, " in ")
+    again, name = name.endswith(" again"), name.removesuffix(" again").strip()
     if not meta:
         raise BadChange("socket: SKILL in META, such as socket: Despair in Blasphemy")
     try:
@@ -186,7 +192,7 @@ def change_socket(x: dict, what: str) -> str:
     if name.lower() in skills_in(holder):
         raise BadChange(f"{name} is in {meta} already")
     try:
-        old = find_skill(x, name)
+        old = None if again else find_skill(x, name)
     except BadChange:
         old = None
     if old and (old.get("from") or len(skills_in(old)) > 1):
@@ -217,6 +223,13 @@ def change_also(x: dict, what: str) -> None:
     if m[3]:
         copied["count"] = float(m[3])
     x["skills"].insert(x["skills"].index(skill) + 1, copied)
+
+
+def change_form(x: dict, what: str) -> None:
+    name, _, n = (t.strip() for t in what.partition("="))
+    if not re.fullmatch(r"\d+", n):
+        raise BadChange("another form instead looks like form: Comet = 2")
+    find_skill(x, name)["stat_set"] = int(n)
 
 
 def change_times(x: dict, what: str) -> None:
@@ -251,7 +264,12 @@ def wear(x: dict, slot: str, raw: str) -> str:
 
 
 def item_called(pob: Pob, name: str) -> str:
-    """The text of a unique, or of a plain base: magic for a flask or charm, else a rare with no modifiers."""
+    """The text of a unique, of a saved listing, or of a plain base: magic for a flask or charm, else a rare with no modifiers."""
+    if name.lower().startswith("listing "):
+        try:
+            return pob.read_item(listings.as_typed(name.split()[1]))["raw"].strip()
+        except LookupError as e:
+            raise BadChange(str(e)) from None
     try:
         return pob.item_text(unique=name)["raw"]
     except PobError as e:
@@ -451,7 +469,7 @@ def change_config(x: dict, what: str) -> None:
     x["config"][name] = {"true": True, "false": False}.get(value.lower(), float(value) if re.fullmatch(r"-?[\d.]+", value) else value)
 
 
-KINDS = {"gem": change_gem, "skill": change_skill, "socket": change_socket, "also": change_also, "times": change_times, "level": change_level, "item": change_item, "base": change_base, "rune": change_rune,
+KINDS = {"gem": change_gem, "skill": change_skill, "socket": change_socket, "also": change_also, "form": change_form, "times": change_times, "level": change_level, "item": change_item, "base": change_base, "rune": change_rune,
          "passive": change_passive, "attributes": change_attributes, "config": change_config, "custom": change_custom, "buff": change_buff}
 WITH_POB = ("item", "base", "rune")
 
@@ -481,10 +499,36 @@ def tried(pob: Pob, plan: dict, text: str, folder: str) -> tuple[dict, dict]:
             x["attributes"].setdefault(b, []).append(i)
         m = measure(pob, plan, folder)
         plan["said"].append(turned(turns))
+    if plan.get("pay") and m["points"] > plan["spent"][0]:
+        m = paid(pob, plan, m, folder)
     here = {n for g in before["loadouts"][0]["skills"] for n in skills_in(g)}
     if new := {n for g in x["skills"] for n in skills_in(g)} - here:
         plan["said"] += [alone(row) for row in pob.costs() if row["name"].lower() in new]
     return plan, m
+
+
+def paid(pob: Pob, plan: dict, m: dict, folder: str) -> dict:
+    """Give back what this build's worst branches are, whole and with their way, until the new passives cost no point. Changes the plan; the numbers after it."""
+    import small_passives
+    info, x, (most, had), nodes = pob.loadout(plan["loadouts"][0]["name"]), plan["loadouts"][0], plan["spent"], tree_path.load_tree()
+    on = small_passives.OnBuild(pob, nodes, info["context"]["class"], {n["id"] for n in pob.view()["nodes"] if not n.get("granted")}, plan["pay"])
+    ends = {i for i in on.tree if tree_path.kind(nodes[i]) in tree_path.WHOLE}
+    over, tree, out = m["points"] - most, set(on.tree), []
+    while over > 0:
+        branches = [b for b in small_passives.weakest(on.scores, on.graph, on.start, tree, ends & tree, [])[0] if b[1] <= had]
+        if not branches:
+            raise BadChange(f"{over} points too many, and no branch without the new passives is left to give back")
+        gone = branches[0][1]
+        tree, over = tree - gone, over - len(gone)
+        out.append(f"{on.big(gone)} ({len(gone)})")
+        for i in gone:
+            names = {str(i)} | (set() if tree_path.kind(nodes[i]) == "small" else {str(n.get("name", "")).lower() for n in (nodes[i], tree_path.view(nodes[i]))})
+            x["passives"] = [p for p in x["passives"] if str(p).lower() not in names]
+            x["attributes"] = {k: [j for j in v if j != i] if isinstance(v, list) else v for k, v in x["attributes"].items()}
+    plan["said"] = []     # what PoB leaves out of the larger tree is said again where it still holds
+    m = measure(pob, plan, folder)
+    plan["said"].append(f"Paid with the branches that give a point least: {', '.join(out)}" + (f". {most - m['points']} points are left over" if m["points"] < most else ""))
+    return m
 
 
 def alone(row: dict) -> str:
@@ -515,6 +559,8 @@ def measure(pob: Pob, plan: dict, folder: str) -> dict:
     with tempfile.NamedTemporaryFile("w", suffix=".xml", dir=folder, delete=False, encoding="utf-8") as f:
         f.write(make_build.compose(plan, pob, []))
     pob.load(f.name)
+    if hasattr(pob.rule, "renew"):   # --average sim: a second more, and the fight is this build's own
+        pob.rule.renew(pob, Path(f.name), plan["loadouts"][0]["name"])
     m = pob.loadout(plan["loadouts"][0]["name"])["base"]
     lost = make_build.missing(pob, plan["loadouts"][0])
     if "lost" not in plan:   # the build as it is: what PoB doesn't take there is no fault of a variant
@@ -527,7 +573,10 @@ def measure(pob: Pob, plan: dict, folder: str) -> dict:
         plan.setdefault("said", []).append(f"PoB doesn't use the typed line {'; '.join(map(repr, typed))}")
     if other := [f"{u['line']!r} ({u['where']})" for u in new if u["kind"] != "custom modifier"]:
         plan.setdefault("said", []).append(f"PoB leaves out, so the numbers say nothing of it: {'; '.join(other)}")
-    points = pob.view()["points"]
+    view = pob.view()
+    points = view["points"]
+    if plan.get("pay") and "spent" not in plan:
+        plan["spent"] = points["used"], {n["id"] for n in view["nodes"] if not n.get("granted")}     # of the build as it is, which comes first
     if points["ascendancy"] > plan.setdefault("ascended", max(points["ascendancy"], make_build.ASCENDANCY_POINTS)):
         raise BadChange(f"that takes {points['ascendancy']} ascendancy points, and a character has {make_build.ASCENDANCY_POINTS}: take another one out in the same change")
     return {**m, "points": points["used"], "gone": cannot_be_had(f.name)}
@@ -663,6 +712,7 @@ def main() -> int:
     ap.add_argument("--loadout", action="append", help="can be left out when the file has only one; with --apply it may repeat, and left out it means all")
     ap.add_argument("--best", type=Path, metavar="FILE")
     fight_average.option(ap)
+    ap.add_argument("--pay", action="store_true", help="a variant that takes passives gives back the branches that do least for --goal, until it costs no more points than the build has")
     ap.add_argument("--keep", nargs=2, metavar=("N", "FILE"))
     ap.add_argument("--pile", type=Path, metavar="FILE", help="put every variant that adds damage on top of the others, the best first, and write that")
     ap.add_argument("--apply", type=Path, metavar="FILE", help="make the one variant in every loadout named and write the whole build")
@@ -696,7 +746,7 @@ def main() -> int:
         print(f"NOTHING TRIED OR WRITTEN: {target} exists already, and this never writes over a build", file=sys.stderr)
         return 2
     try:
-        plan = one_loadout(a.build, a.loadout)
+        plan = {**one_loadout(a.build, a.loadout), **({"pay": a.goal or "dps"} if a.pay else {})}
     except (make_build.BadPlan, OSError) as e:
         print(e, file=sys.stderr)
         return 1

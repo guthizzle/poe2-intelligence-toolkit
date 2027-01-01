@@ -143,6 +143,10 @@ class Aims:
     def value(self, m: dict) -> float:
         return self.formula.of(m)
 
+    def of_life(self) -> bool:
+        """Whether the goal itself says what effective life is worth, so a search adds nothing of its own for it."""
+        return bool(re.search(r"(?<![.\w])ehp\b", self.formula.text))
+
     def of_damage(self) -> bool:
         """Whether the goal rises with the main skill's crits and speed, as damage does."""
         return bool(re.search(r"dps|hit\b", self.formula.text))

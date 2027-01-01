@@ -106,6 +106,10 @@ class KeptUp(unittest.TestCase):
         self.assertLess(throw(100), throw(100, a_throw=0.2))
         self.assertLess(throw(100, a_throw=0.2), throw(250, a_throw=0.2))   # a search that adds maximum mana gets it back
 
+    def test_defy_uses_the_skill_without_the_mana(self):
+        throw = lambda **more: sim(part(name="Slam Grenade", stored=3, mana=50), m={**BASE, "mana": 100, "mana_regen": 1}, main="Slam Grenade", **more)["cases"]["likely"]["dps"]  # noqa: E731
+        self.assertLess(throw(), throw(without_mana={"Slam Grenade"}))
+
     def test_with_nothing_else_to_press_it_waits_and_mana_comes_back(self):
         cycle = [step("tornado", keep=2, lasts=10.0, cost=50.0)]
         self.assertEqual([t for t, _, _ in fp.press_times(cycle, 15)], [0.0, 1.0, 10.0, 11.0])
@@ -444,6 +448,33 @@ class Searching(unittest.TestCase):
         with mock.patch.object(fights, "simulate", side_effect=mana_fight.NoSuchSkill("the loadout has no skill 'Sigil of Power'")):
             got = score.put_on(m)
         self.assertEqual((got["dps"], got["peak_dps"], got["sim_high"]), (0.0, 5.0, 0.0))
+
+
+class ScoreOfAChangedBuild(unittest.TestCase):
+    """try_out.py --average sim said +0% for a rune whose Remnants' mana paid for half the damage: the fight was the unchanged build's."""
+
+    def test_the_fight_is_worked_out_again_and_played_as_before(self):
+        asked = []
+
+        class Bench:
+            rule = None
+
+            def watch(self):
+                asked.append(self.rule.fighters)
+
+        def work_out(pob, build, loadout, plan):
+            self.assertIsNone(pob.rule, "worked out by PoB's own numbers")
+            if loadout == "broken":
+                raise ValueError("it no longer has that skill")
+            return {"told": {"plan": plan, "runs_itself": 7.0}, "fighters": [[1, 1, "Spark"]]}
+
+        bench, score = Bench(), fights.Score({"told": {"plan": {"cycle": "Spark"}, "runs_itself": 300.0}, "fighters": []})
+        score.known = {"old": {}}
+        bench.rule, score.work_out = score, work_out
+        for loadout in ("Endgame", "broken"):
+            score.renew(bench, None, loadout)
+            self.assertEqual((score.constants["told"], score.known, bench.rule), ({"plan": {"cycle": "Spark"}, "runs_itself": 7.0}, {}, score))
+        self.assertEqual(asked, [[[1, 1, "Spark"]]] * 2)
 
 
 if __name__ == "__main__":

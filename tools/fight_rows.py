@@ -34,6 +34,12 @@ def setting(name: str) -> float:
     return settings()[name]
 
 
+def close(tags: set[str]) -> tuple[float, str]:
+    """(how much of a fight a player of a skill with these tags stands within a few metres of the enemy, why), from the table "close_play"."""
+    r = max((r for r in _table("close_play") if r["label"] is None or r["label"] in tags), key=lambda r: r["share"])
+    return r["share"], r["why"]
+
+
 def lands(row: dict) -> float:
     """When in its use this skill of Pob.parts or Pob.costs takes effect, as a share of the use: from then its cooldown runs."""
     return setting(f"lands_{row.get('lands') or 'middle'}")

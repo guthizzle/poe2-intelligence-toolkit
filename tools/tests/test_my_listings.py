@@ -157,6 +157,22 @@ class MyListings(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.run_it("advise", *wrong, "--why", "x")
 
+    def test_a_price_moves_by_more_than_a_third_only_on_a_fresh_search_with_the_reason(self):
+        import listings
+        self.check("20261230T1000Z", "- 9 divine ; Oak Staff ; 80 ; ; a")
+        self.run_it("advise", "oak", "7 divine", "--why", "slow")
+        ago = lambda h: ml.stamp(ml.datetime.now(ml.timezone.utc) - ml.timedelta(hours=h))  # noqa: E731
+        seen = lambda visit, base, h: {"source": f"visit-{visit}", "state": "listed", "time": ago(h), "base": base}  # noqa: E731
+        rows = [seen("new", "Oak Staff", 1), seen("old", "Oak Staff", 9), seen("hat", "Oak Hat", 1), {**seen("", "Oak Staff", 2), "source": "browsed"}]
+        with mock.patch.object(listings, "saved_rows", lambda: rows), mock.patch.object(ml.sold_items, "kind", lambda b: b.split()[-1]):
+            for more in ((), ("--search", "new"), ("--changed", "x"), ("--search", "gone", "--changed", "x"), ("--search", "old", "--changed", "x"), ("--search", "hat", "--changed", "x")):
+                with self.assertRaises(SystemExit):
+                    self.run_it("advise", "oak", "4 divine", "--why", "asks", *more)
+            self.assertEqual(next(iter(self.page()["advice"].values()))["price"]["amount"], 7.0)
+            self.run_it("advise", "oak", "4 divine", "--why", "asks", "--search", "new", "--changed", "two like it went up at 4")
+            self.assertIn("asks. Changed from 7 divine: two like it went up at 4", self.run_it("now"))
+            self.run_it("advise", "oak", "9 divine", "--why", "asks", "--search", "browsed", "--changed", "they went")
+
     def test_every_item_for_sale_stands_beside_our_estimate_and_the_like_sales(self):
         mods = ["+100 to maximum Life", "+30% to Fire Resistance", "+32% to Cold Resistance"]
         item = lambda i, base, mods: {"id": i, "name": i, "base": base, "stats": "es=300", "mods": mods, "price": {"text": "40 chaos", "amount": 40.0, "unit": "chaos"}, "first": "2026-12-20T10:00Z",   # noqa: E731

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import craft_rules  # noqa: E402
 import affix_check  # noqa: E402
 import aims  # noqa: E402
 import gear_search as gs  # noqa: E402
@@ -116,19 +117,25 @@ class Judging(unittest.TestCase):
         self.assertFalse(jewel.room(mod("prefix", "c")))
 
     def test_runes_fit_their_slot_and_share_their_limit(self):
-        self.assertIn("Rabbit Idol", gs.rune_names("Body Armour", {"class_name": "Body Armours", "item_class": "Body Armour"}))
-        self.assertNotIn("Rabbit Idol", gs.rune_names("Boots", {"class_name": "Boots", "item_class": "Boots"}))
-        self.assertNotIn("Amanamu's Gaze", gs.rune_names("Boots", {"class_name": "Boots", "item_class": "Boots"}), "PoB doesn't count its drawback")
-        self.assertIn("Amanamu's Gaze", gs.rune_names("Helmet", {"class_name": "Helmets", "item_class": "Helmet"}))
+        self.assertIn("Rabbit Idol", gs.rune_names({"class_name": "Body Armours", "item_class": "Body Armour"}))
+        self.assertNotIn("Rabbit Idol", gs.rune_names({"class_name": "Boots", "item_class": "Boots"}))
+        self.assertNotIn("Amanamu's Gaze", gs.rune_names({"class_name": "Boots", "item_class": "Boots"}), "PoB doesn't count its drawback")
+        self.assertIn("Amanamu's Gaze", gs.rune_names({"class_name": "Helmets", "item_class": "Helmet"}))
         self.assertEqual(gs.limits()["Rabbit Idol"], "Rabbit Idol")
         self.assertEqual(gs.limits()["Kurgal's Gaze"], gs.limits()["Tecrod's Gaze"])
         self.assertNotIn("Perfect Body Rune", gs.limits())
 
     def test_a_rune_needs_its_level_and_an_anoint_its_recipe(self):
         boots = {"class_name": "Boots", "item_class": "Boots"}
-        self.assertIn("Perfect Body Rune", gs.rune_names("Boots", boots, 50))
-        self.assertNotIn("Perfect Body Rune", gs.rune_names("Boots", boots, 49))
-        self.assertNotIn("Aldur's Legacy", gs.rune_names("Boots", boots), "it destroys the item")
+        self.assertIn("Perfect Body Rune", gs.rune_names(boots, 50))
+        self.assertNotIn("Perfect Body Rune", gs.rune_names(boots, 49))
+        fits = lambda target, *kind: craft_rules.socket_fits(target, *kind)  # noqa: E731
+        for target, yes, no in (("Crossbow, Bow or Spear", ("Spear", "Spears"), ("Dagger", "Daggers")), ("Quarterstaff or Spear", ("Warstaff", "Quarterstaves"), ("Staff", "Staves")),
+                                ("Armour", ("Focus", "Foci"), ("Wand", "Wands")), ("Armour", ("TowerShield", "Tower Shields"), ("Bow", "Bows")), ("Sword", ("Two Hand Sword", "Two Hand Swords"), ("Flail", "Flails")),
+                                ("Martial Weapon, Wand or Staff", ("Staff", "Staves"), ("Sceptre", "Sceptres")), ("Caster Weapon", ("Sceptre", "Sceptres"), ("Bow", "Bows")), ("Weapon", ("Sceptre", "Sceptres"), ("Focus", "Foci"))):
+            self.assertTrue(fits(target, *yes), (target, yes))
+            self.assertFalse(fits(target, *no), (target, no))
+        self.assertNotIn("Aldur's Legacy", gs.rune_names(boots), "it destroys the item")
         self.assertNotIn("Pure Energy", gs.anointable())
         self.assertGreater(len(gs.anointable()), 800)
 
@@ -156,6 +163,10 @@ class Judging(unittest.TestCase):
         s.worn["Weapon 1"] = first
         self.assertEqual(s.start("Weapon 2").runes[0], "Fenumus' Rune of Agony")
 
+    def test_an_amulet_whose_base_gives_one_of_several_skills_is_told_apart(self):
+        """The search swapped an Absent Amulet with Archmage for a new one, and then said Archmage lacked Spirit."""
+        self.assertEqual([gs.one_of_many(f"Rarity: RARE\nX\n{base}\nImplicits: 0") for base in ("Absent Amulet", "Gold Amulet", "Greatsword")], [True, False, False])
+
     def test_a_rare_typed_without_sockets_gets_them(self):
         s = gs.Search.__new__(gs.Search)
         s.gear, s.illegal, s.a, s.aims, s.w, s.cheap = gs.Rares(82), set(), mock.Mock(no_corrupted=False), aims.Aims(), SimpleNamespace(level=90), lambda *_: True
@@ -164,6 +175,9 @@ class Judging(unittest.TestCase):
         self.assertEqual((len(got), got[0]), (2, "Adept Rune"))
         s.aims = aims.Aims(keep=["rune: Weapon 1"])
         self.assertEqual(s.start("Weapon 1").runes, ("Adept Rune",))
+        s.worn = {"Weapon 1": gs.Worn("Rarity: RARE\nSearched\nReflecting Staff\nItem Level: 82\nImplicits: 0")}
+        got = s.start("Weapon 1").base
+        self.assertEqual((got["item_class"], got["mod_pool"], got["name"] == "Reflecting Staff", s.illegal), ("Staff", "staves-plain", False, {"Weapon 1"}), "only a unique has that base")
 
 
 MAGEBLOOD = """Rarity: UNIQUE
@@ -476,6 +490,24 @@ class Words(unittest.TestCase):
         with self.assertRaises(try_out.BadChange):
             try_out.change_level(y, "Sunder = high")
 
+    def test_new_passives_are_paid_with_the_worst_branches(self):
+        """What a cluster is worth was judged by dropping notables by hand."""
+        nodes = try_out.tree_path.load_tree()
+        big = [i for i, n in nodes.items() if isinstance(n, dict) and n.get("isNotable") and not n.get("ascendancyName")][:3]
+        one, two, three, nine = [i for i, n in nodes.items() if isinstance(n, dict) and try_out.tree_path.kind(n) == "small"][:4]
+        on = mock.Mock(tree={*big, one, two, three}, big=lambda gone: f"branch of {len(gone)}")
+        order = [[(0.1, {big[0], one}, big[0]), (0.5, {big[1], two}, big[1]), (0.0, {big[2], three}, big[2])]]
+        pob = mock.Mock(loadout=lambda name: {"context": {"class": "Monk"}}, view=lambda: {"nodes": []})
+        plan = {"loadouts": [{"name": "A", "passives": [*big, nodes[big[0]]["name"], two], "attributes": {"str": [one, nine]}}], "pay": "dps", "said": ["old"], "spent": (10, {*big[:2], one, two})}
+        rows = lambda scores, graph, start, tree, ends, offers: (sorted((b for b in order[0] if b[1] <= tree), key=lambda b: b[0]), [])  # noqa: E731
+        with mock.patch("small_passives.OnBuild", return_value=on), mock.patch("small_passives.weakest", rows), mock.patch.object(try_out, "measure", return_value={"points": 9}):
+            try_out.paid(pob, plan, {"points": 11}, "")
+            self.assertEqual(plan["loadouts"][0]["passives"], [big[1], big[2], two], "the new branch stays although it gives least")
+            self.assertEqual(plan["loadouts"][0]["attributes"], {"str": [nine]})
+            self.assertEqual(plan["said"], ["Paid with the branches that give a point least: branch of 2 (2). 1 points are left over"])
+            with self.assertRaisesRegex(try_out.BadChange, "no branch without the new"):
+                try_out.paid(pob, plan, {"points": 30}, "")
+
     def test_skill_groups(self):
         def x(*groups):
             return {"items": {}, "skills": [{"gems": list(g), "full_dps": i == 0, "level": 19, "quality": 5} for i, g in enumerate(groups)]}
@@ -485,6 +517,10 @@ class Words(unittest.TestCase):
         self.assertEqual([try_out.name_of(g) for g in y["skills"][1]["gems"]], ["Blasphemy", "Enfeeble", "Despair", "Clarity II"])
         self.assertEqual(y["skills"][1]["gems"][2], {"name": "Despair", "level": 19, "quality": 5})
         self.assertEqual(len(y["skills"]), 3)
+        try_out.change_socket(y, "Despair again in Cast on Critical")
+        self.assertEqual([[try_out.name_of(g) for g in s["gems"]] for s in y["skills"] if "Despair" in map(try_out.name_of, s["gems"])],
+                         [["Blasphemy", "Enfeeble", "Despair", "Clarity II"], ["Cast on Critical", "Despair"]])
+        y["skills"].pop()
         try_out.change_gem(y, "+Clarity I on Enfeeble")
         self.assertEqual(try_out.name_of(y["skills"][1]["gems"][-1]), "Clarity I")
         try_out.change_skill(y, "-Enfeeble")

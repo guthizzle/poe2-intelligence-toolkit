@@ -64,6 +64,11 @@ class Parts(unittest.TestCase):
         with mock.patch.object(qb.obtainable, "check_xml", return_value={}):
             self.assertEqual([qb.not_in_game(Path("x"), plan, k) for k in (set(), {"Belt", "Helmet"})], [[], ["Perfect Vision Rune"]])
 
+    def test_new_ascendancy_passives_name_what_they_replaced(self):
+        nodes = {i: {"name": n, "isNotable": True} for i, n in ((1, "Whispers of the Flesh"), (2, "Sunder the Flesh"), (3, "Vitality Siphon"))}
+        self.assertEqual(qb.taken(nodes, [1], [1, 3]), "now Whispers of the Flesh, Vitality Siphon")
+        self.assertIn("now Sunder the Flesh. It gave up Whispers of the Flesh:", qb.taken(nodes, [1], [2]))
+
     def test_a_mount_needs_its_weapon(self):
         fits = lambda held, buff: qb.Work.fits_weapon(SimpleNamespace(weapons=held), buff)
         self.assertEqual([fits("two handed mace", "Rhoa Mount"), fits("bow", "Rhoa Mount"), fits("two handed mace", "Herald of Ash")], [False, True, True])
@@ -150,6 +155,8 @@ class Parts(unittest.TestCase):
 
     def test_forms_and_counts_in_try_out(self):
         x = {"skills": [{"gems": ["Cyclone", "Rage III"]}], "items": {"Weapon 1": "sword"}, "jewels": {}}
+        try_out.change_form(x, "Cyclone = 2")
+        self.assertEqual((len(x["skills"]), x["skills"][0].pop("stat_set")), (1, 2))
         try_out.change_also(x, "Cyclone, form 3, times 2")
         try_out.change_times(x, "Cyclone = 2")
         try_out.change_item(x, "Weapon 2 = copy of Weapon 1", None)
@@ -266,6 +273,25 @@ class Whole(unittest.TestCase):
             self.assertFalse(list(folder.glob("* - so far.xml")))
             with self.assertRaises(qb.CantBuild):
                 qb.search(a, folder)  # never over a file
+
+    def test_an_enabler_stays_only_when_the_whole_build_is_better_for_it(self):
+        """Each gets gear and tree of its own on a copy: a loser leaves the build as it was, a winner is what the search ends with."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for gives, stays in ((0.8, False), (1.3, True)):
+                p = mock.Mock(state={"id": "s", "name": "Surrounded", "who": "player"}, slots=set(), gems=[], back=[], keeps=["item: Helmet"], shares={"boss": (0.9, None)}, deep=True, adds=0.1, skill="", rows=[])
+                p.name = "Hat"
+                rank = mock.MagicMock()
+                rank.__enter__.return_value = mock.Mock(run=lambda: [p], worth_trying=lambda found: found, put_on=lambda plan, p: {**plan, "hat": True})
+                plain, m = plan(), {"dps": 100.0, "ehp": 10.0}
+                w = SimpleNamespace(plan=plain, now=m, best=(plain, m), title="x (lvl 95)", skill="s", need={}, aims=qb.aims.Aims(), rest=lambda: None, over=lambda: 0, score=lambda m: m["dps"],
+                                    file=lambda: Path(tmp) / f"{gives}.xml", measure=lambda plans: [{**m, "dps": 100.0 * gives}] * len(plans), gear=lambda share: "", new_tree=lambda share: "")
+                w.whole_fight = lambda plan, p: w.measure([plan])[0]
+                with mock.patch.object(qb.packages, "Rank", return_value=rank), mock.patch.object(qb.packages, "save") as save, mock.patch.object(qb.packages, "missing", return_value=""), mock.patch.object(qb.gear_search, "lacks", return_value=[]):
+                    qb.Work.packages(w, 2, Path("out.xml"))
+                self.assertEqual("hat" in w.plan, stays)
+                self.assertEqual("hat" in w.best[0], stays)
+                self.assertEqual("item: Helmet" in w.aims.said.get("keep", []), stays, "a later step keeps what won, and is free of what lost")
+                self.assertIs(save.call_args[0][6], stays)
 
     def test_mana_that_costs_too_much_damage_is_not_bought(self):
         for left, kept in ((0.5, True), (0.9, False)):

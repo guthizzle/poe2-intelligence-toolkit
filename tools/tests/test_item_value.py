@@ -57,6 +57,19 @@ class Value(test_listings.Case):
     def factor(self, v, name) -> dict:
         return next(f for f in v["factors"] if f["name"] == name)
 
+    def test_a_quick_price_far_under_any_real_sale_is_left_out(self):
+        """A talisman of 36 divines was told to sell quickly at 1.4."""
+        self.market()
+        for share, said in ((0.3, True), (0.04, False)):
+            low = {"middle_share": share, "low_share": share / 2, "high_share": share * 2, "sales": 145, "of": "gear"}
+            with mock.patch.object(item_value.quick_sale, "saved", return_value={"most": 187}), mock.patch.object(item_value.quick_sale, "sells", return_value=low):
+                self.assertEqual("TO SELL QUICKLY" in self.tool(), said, share)
+
+    def test_a_white_base_is_not_learned_from(self):
+        """Eighty white bases bought for crafts, at up to 55 divines, taught the price of a rare with few modifiers."""
+        self.add(self.sword(60, 80, MELEE), row(61, base="Greatsword", price="30 divine", mods=" ", stats="corrupted=0"))
+        self.assertEqual([i["div"] for i in item_value.saved(None)], [80.0])
+
     def test_a_line_seen_only_on_other_items_still_raises_the_price(self):
         self.market()
         v = self.answer()
@@ -231,6 +244,18 @@ class Unique(unittest.TestCase):
         self.assertIn("Legacies decide", item_value.not_a_rare("Rarity: Unique\nMageblood\nUtility Belt\n--------\nLegacy of Gold\nLegacy of Ruby"))
         self.assertEqual(item_value.not_a_rare("Item Class: Belts\nRarity: Rare\nFoe Eye\nHeavy Belt"), "")
 
+    def test_a_unique_is_held_against_its_own_rolls_and_the_copies_saved(self):
+        """A price for a unique with a line past its range could not be finished, because this tool only stopped (2026-12-31)."""
+        own = lambda fewer, life=100: [f"+{life} to maximum Life", "+12 to all Attributes", "9 Life Regeneration per second", f"Require {fewer} fewer enemies to be Surrounded"]  # noqa: E731
+        row = lambda fewer, div: {"base": "Viper Cap", "mods": " | ".join(own(fewer, 110)), "div": div, "gone": None, "time": item_value.prices.when("2026-12-29T12:00Z")}  # noqa: E731
+        with mock.patch.object(item_value.listings, "saved", return_value=[row(3, 2.0), row(4, 30.0)]):
+            said = {n: item_value.unique_copies.beside("Constricting Command", "Viper Cap", own(n), 0.2) for n in (4, 5)}
+        self.assertIn("about 30 div", said[4][-1], "the copy with a lower roll doesn't count")
+        self.assertIn("2 saved copies ask 2 to 30 div; 1 of them", said[4][-2])
+        self.assertIn("made with 2 to 4, so this is past the best", "\n".join(said[5]))
+        self.assertTrue(said[5][-1].startswith("NO ESTIMATE"))
+        self.assertIn("0.2 div", said[5][-1])
+
 
 class Lines(unittest.TestCase):
     """Which lines are worth money comes from the listings, whatever the line is called."""
@@ -307,6 +332,17 @@ class Top(unittest.TestCase):
         self.assertIsNone(item_value.top_of_kind(self.bow(), self.asks(self.bow(), 4000, 8590)))
         self.assertEqual(item_value.top_of_kind(self.bow(), [])["times"], 1, "its damage is in the estimate already")
 
+    def test_physical_damage_is_told_from_as_much_fire_and_cold(self):
+        """Both kinds came to one total, so a purely physical greatsword was priced from fire and lightning ones (2026-12-30)."""
+        kinds = {"physical": ["Adds 39 to 66 Physical Damage", "179% increased Physical Damage"], "fire": ["Adds 200 to 300 Fire Damage", "+181 to Accuracy Rating"]}
+        ready = {k: item_value.prepared("Warmonger Bow", own, item_value.price_match.features(own, {"pdps": 500, "quality": 20}), False) for k, own in kinds.items()}
+        self.assertEqual(ready["physical"]["physical"], 1.0)
+        self.assertLess(ready["fire"]["physical"], 0.4)
+        model = item_value.value_model.Model([x for k, div in (("physical", 60), ("fire", 20)) for x in self.asks(ready[k], *[div * (1 + n / 20) for n in range(8)])])
+        self.assertGreater(model.estimate(ready["physical"]), 1.8 * model.estimate(ready["fire"]))
+        self.assertIn("physical share", model.place(ready["fire"])[0])
+        self.assertIsNone(self.robe()["physical"], "not a weapon")
+
     def test_defence_past_what_its_base_can_roll_raises_the_price(self):
         """A sanctified robe with more energy shield than its base can roll was priced at 28 divines by the ordinary robes saved, then only called one of a kind. Every item gets a price (2026-12-30)."""
         robe = self.robe()
@@ -340,6 +376,10 @@ class Top(unittest.TestCase):
         self.assertAlmostEqual(listings.shown_stats(head + "+20 to maximum Energy Shield\n100% increased Energy Shield\n")["es"], 1.2 * 71 * 2, places=3)
         self.assertEqual(listings.shown_stats(head + "Energy Shield: 90\n--------\n+20 to maximum Energy Shield\n"), {"es": 90})
         self.assertAlmostEqual(value_model.unshown("Warmonger Bow", self.BOW)["pdps"], 752, delta=1)
+        staff = "Item Class: Quarterstaves\nRarity: Rare\nCorpse Goad\nDreaming Quarterstaff\n--------\n%s67% increased Physical Damage\nAdds 9 to 251 Lightning Damage\n120% increased Physical Damage\n24% increased Attack Speed\n"
+        dps = lambda runes: sum(listings.shown_stats(staff.replace("%s", runes))[k] for k in ("pdps", "edps"))  # noqa: E731
+        self.assertAlmostEqual(dps(""), 908, delta=1)
+        self.assertAlmostEqual(dps("36% increased Physical Damage (rune)\nBonded: 40% increased effect of Fully Broken Armour (rune)\n--------\n"), 994, delta=1)   # as the trade site counted it on 2026-12-31
 
     def test_rune_lines_without_their_tags_are_not_its_own(self):
         item, _ = listings.read_item("Item Class: Body Armours\nRarity: Rare\nDoom Shell\nVile Robe\n--------\nQuality: +30%\n--------\n60% increased Armour, Evasion and Energy Shield\n"

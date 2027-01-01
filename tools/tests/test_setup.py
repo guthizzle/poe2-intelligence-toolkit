@@ -130,7 +130,7 @@ class Setup(unittest.TestCase):
     def test_empty_copy_is_not_ready(self):
         with tempfile.TemporaryDirectory() as tmp:
             bad = "\n".join(self.check(Path(tmp)))
-        for name in (*setup_toolkit.TABLES, "filters.json", "private data folder"):
+        for name in ({*setup_toolkit.TABLES} - ({"conditions"} if os.name == "nt" else set())) | {"filters.json", "private data folder"}:      # Windows can't make that table
             self.assertIn(name, bad)
 
     def test_full_copy_is_ready_and_a_short_table_is_not(self):

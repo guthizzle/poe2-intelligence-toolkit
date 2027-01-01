@@ -134,14 +134,12 @@ def saved(name: str) -> Path:
 
 def note(name: str) -> dict:
     """What is known about a saved character besides its build."""
-    file = saved(name).with_suffix(".json")
-    return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+    return next(iter(records.rows("characters", name=saved(name).stem)), {})
 
 
 def of_class(kind: str) -> dict:
     """The saved character of this class or ascendancy that was read last, or {}."""
-    found = [json.loads(f.read_text(encoding="utf-8")) for f in folder().glob("*.json") if f.stem != "account"]
-    return max((n for n in found if kind and n.get("class") == kind), key=lambda n: when(n.get("updated")) or datetime.min.replace(tzinfo=timezone.utc), default={})
+    return max((n for n in records.rows("characters") if kind and n.get("class") == kind), key=lambda n: when(n.get("updated")) or datetime.min.replace(tzinfo=timezone.utc), default={})
 
 
 def starting_point(cls: str) -> tuple[str, bool]:
@@ -158,7 +156,7 @@ def starting_point(cls: str) -> tuple[str, bool]:
 
 def account_of_profile() -> str:
     """The account the other characters from the connected profile belong to. One profile is one account, so it is no guess; unknown when they don't agree."""
-    found = {accounts.of(n) for f in folder().glob("*.json") if f.stem != "account" and not (n := json.loads(f.read_text(encoding="utf-8"))).get("from")} - {accounts.UNKNOWN}
+    found = {accounts.of(n) for n in records.rows("characters") if not n.get("from")} - {accounts.UNKNOWN}
     return found.pop() if len(found) == 1 else accounts.new()
 
 

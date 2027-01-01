@@ -26,6 +26,14 @@ class Words(unittest.TestCase):
         self.assertEqual([a.names_passive(12, ""), a.names_passive(5, "x resonance"), a.names_passive(5, "12% more")], [True, True, False])
         self.assertEqual(a.trees(), ["Act 4"])
 
+    def test_a_goal_that_names_life_weighs_it_alone(self):
+        """Asked for dps * min(ehp, 25000) ** 0.6, a tree search still charged for every percent of life lost and stayed at 41k (+5% damage); now 27k and +21%."""
+        import tree_search
+        for goal, costs in (("dps * min(ehp, 25000) ** 0.6", 0.0), ("dps", 0.2), ("dps * ehp_hit", 0.2)):
+            search = tree_search.Search.__new__(tree_search.Search)
+            search.aims, search.base, search.life_goal, search.ehp_weight = Aims(goal=goal), {"ehp": 40000.0}, 0, tree_search.LOSS_WEIGHT - 0.2
+            self.assertAlmostEqual(search.life_wanted()[1], costs, msg=goal)
+
     def test_a_rune_banned_by_name_is_a_rune_and_not_a_slot(self):
         a = Aims([], ["rune: Farrul's Rune of the Hunt, Iron Rune"])
         self.assertTrue(a.no("rune", "Farrul's Rune of the Hunt") and a.no("rune", "Iron Rune"))
