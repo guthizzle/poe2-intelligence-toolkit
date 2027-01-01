@@ -8,6 +8,7 @@
   python tools/review_causes.py mend <id> [--kind <kind>] --what "<what was changed at the source>" --proof "<tool and words, {} where the failed one goes>" --gone|--caught "<words>" [--without "<review>=<why>"]
   python tools/review_causes.py mend <id> --what "..." --reader <fresh agent> --saw "<review>=<what they saw there now>" ...
 
+An answer on the way, corrected, may always go to a fresh reader; a cause named in the answers to two requests stops a new third one until it is mended.
 An answer on the way (something to add, choose, buy) and a draft's idea are kinds of their own beside the build: a fail on one never holds up the others, whose checks it says nothing about. A cause keeps one name in
 all three, and a mend counts only for the kinds it was shown on: a check that runs on builds alone has mended no answer.
 
@@ -15,7 +16,7 @@ Two sorts. A `bug` has no deeper cause and takes a couple of lines: fix it with 
 where it comes from, and holds up the next review of that work until `mend` shows it. A bug that a later review names again counts as `source`. Whatever came back holds up EVERY review of its kind, as
 the next one would only name it again.
 mend runs the proof on every earlier failure, not only the newest one: --gone "<words>": made anew, none of them prints these words; --caught "<words>|<or these>": a check prints them for each, so that no reader is needed for it
-again, and last_read.py has to run that check for that kind of work. {} is the failed build as its reader had it, the craft's name, whose newest run is taken, or the round's name; {reply} the reply's text, {asked} what was asked. No command can see it? Then a fresh agent looks at each of them as they are now.
+again, and last_read.py has to run that check for that kind of work. {} is the failed build as its reader had it, the craft's name, whose newest run is taken, or the round's name; {reply} the reply's text, {asked} what was asked, {read} its LR number, as in "last_read.py again {read}". No command can see it? Then a fresh agent looks at each of them as they are now.
 The reader names the cause, not the maker: they get the known ones after their verdict. Rows of the table review_cause, in the private folder. Stdlib only.
 """
 from __future__ import annotations
@@ -160,8 +161,8 @@ def saw(kind: str, subject: str, review: str, found: list[tuple[str, str, str]],
     have, all_ = causes(kind), causes()
     mine = [have[n] for n in dict.fromkeys(n for _, n, _ in found)]
     out = [f"CAME BACK, {c.id}: also in {', '.join(dict.fromkeys(r['review'] for r in c.seen if r['review'] != review))}" + (f". Mended on {c.mended['at'][:10]}, and it didn't hold: {c.mended['said']}" if c.mended else "")
-           + (f". No {kind} is reviewed until it is mended at its source" if kind not in OF else ". This work is read again when it is mended at its source; builds aren't held up by it") for c in mine if c.back]
-    out += [f"AT THE SOURCE, {c.id}: fix what made it, not this example. This work is reviewed again when review_causes.py mend shows it" for c in mine if c.open and not c.back]
+           + (f". No {kind} is reviewed until it is mended at its source" if kind not in OF else ". Mend it where such things are made" + " (the owner of the tools does: gaps.py tool last_read.py); this answer, corrected, may go to a fresh reader now" * (kind == "answer")) for c in mine if c.back]
+    out += [f"AT THE SOURCE, {c.id}: fix what made it, not this example. " + ("This answer, corrected, may go to a fresh reader now" if kind == "answer" else "This work is reviewed again when review_causes.py mend shows it") for c in mine if c.open and not c.back]
     out += [f"MENDED ELSEWHERE ONLY, {c.id}: {all_[c.id].mended['said']}. That was never shown on a kind {c.kind}: make the same check run here" for c in mine if c.open and not c.mended and all_[c.id].mended]
     out += [f"a bug, {c.id}: fix it with its test" for c in mine if not c.open]
     return "\n".join(out)
@@ -171,13 +172,29 @@ def keep(cause: str, review: str, why: str) -> None:
     records.save("review-causes", {"id": secrets.token_hex(5), "at": now(), "job_id": job_id(), "kind": causes()[cause].kind, "cause": cause, "event": "kept", "said": why, "review": review})
 
 
-def holds_up(kind: str, subject: str = "", job: str | None = None, own: bool = False) -> list[Cause]:
+def request_of(asked: str) -> str:
+    """A request as the key of its answers: the same words begin every corrected one, whatever it is called and whichever job it is packed in."""
+    return re.sub(r"\W+", " ", asked.lower()).strip()[:40]
+
+
+def keeps_coming(c: Cause, asked: str) -> bool:
+    """Whether a cause was named in the answers to two different requests since its last mend, and this is another one again."""
+    told = {r["id"]: request_of(r.get("asked") or "") for r in records.kept("last-reads")}
+    there = {told.get(r["review"]) or r["review"] for r in c.since}
+    return len(there) > 1 and request_of(asked) not in there
+
+
+def holds_up(kind: str, subject: str = "", job: str | None = None, own: bool = False, asked: str = "") -> list[Cause]:
+    """An answer on the way is short and waited for: corrected, it may always go to a fresh reader, who is as strict as the last. Its causes stay open until they are mended, and one that comes back in the answers to
+    other requests as well stops the next new one."""
+    if kind == "answer":
+        return [c for c in causes(kind).values() if c.open and keeps_coming(c, asked)]
     return [c for c in causes(kind).values() if c.back and not own or c.open and (kind in SHARED or any(subject and r["subject"] == subject or job and r.get("job_id") == job for r in c.since))]
 
 
-def gate(kind: str, subject: str = "", job: str | None = None, own: bool = False) -> str:
+def gate(kind: str, subject: str = "", job: str | None = None, own: bool = False, asked: str = "") -> str:
     """Why the next review can't start, or nothing. own: only what was found in this very work."""
-    held = holds_up(kind, subject, job, own)
+    held = holds_up(kind, subject, job, own, asked)
     if not held:
         return ""
     return ("Not yet: a reader would only name these again. Fix each where it comes from, for everything that is made the same way, and show it on the earlier failures: python tools/review_causes.py mend <id> ...\n"
@@ -225,7 +242,7 @@ def handle(review: str, folder: Path) -> tuple[str, str, str]:
 def run_on(proof: str, review: str, folder: Path) -> str:
     """What the proof prints for one earlier failure. A command that broke proves nothing."""
     at, reply, asked = handle(review, folder)
-    words = [w.replace("{reply}", reply).replace("{asked}", asked).replace("{}", at) for w in shlex.split(proof)]
+    words = [w.replace("{read}", review).replace("{reply}", reply).replace("{asked}", asked).replace("{}", at) for w in shlex.split(proof)]
     if words and words[0].startswith("python"):
         words = words[1:]
     tool = words and next((p for p in (TOOLS / Path(words[0]).name, Path(words[0])) if p.is_file()), None)

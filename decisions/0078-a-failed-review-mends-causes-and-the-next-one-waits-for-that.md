@@ -26,7 +26,8 @@ Readers were asked for causes since decision 0075, and named them. Then they got
 - **A build's idea is read before its stages are made.** One fresh agent plays the draft second by second, in a pack, between packs and on a boss (`last_read.py pack concept`). `make_build.py` makes no stages in a build job before that passed.
 - **One more reader of a craft's page only uses it** (`--part use`), apart from those who look for faults: choosing, buying, going to the game and back, a reveal, five at once, mistakes, tomorrow, selling. One left unanswered, and the verdict
   isn't saved; one that fails is no pass. The craft itself is read before its page.
-- **An answer on the way and an idea** are kinds of their own. They wait only for causes found in their own work, and a fail on one holds up no build. They share the causes' names with builds, so one mend can cover all three.
+- **An answer on the way and an idea** are kinds of their own. A fail on one holds up no build. An idea waits for its own causes. An answer, corrected, may always go to a fresh
+  reader, who is as strict as the last one: it is short and somebody waits for it. Its causes stay open until they are mended, and one named in the answers to two different requests stops the next new one. They share the causes' names with builds, so one mend can cover all three.
 - **A mend counts for the kinds of work it was shown on,** and only when `last_read.py` runs that check before such a thing goes to a reader (`last_read.py again <id>`). On the first evening two causes came back in an answer: their checks had been
   tried on old answers, but ran before finished builds only.
 
