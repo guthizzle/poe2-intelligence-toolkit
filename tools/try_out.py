@@ -15,6 +15,7 @@ Each quoted text is one variant. Parts of a variant are separated by "; ":
                              A new one is shown by itself too: hit, reach, uses a second and Mana, for a map skill beside the boss skill
   skill: +SKILL again, SUPPORT..   a second copy with its own supports. Name it "SKILL #2" afterwards
   socket: SKILL in META      into that meta gem (a curse into Blasphemy), out of its own place with its supports; adds what isn't there yet
+  socket: SKILL again in META    a second copy of it in another meta gem, without supports of its own
   also: SKILL, form 3, times 2   count another form of the skill beside it (Cyclone's blood waves), or the same hit more than once
   form: SKILL = 2            count this form instead: one that already has the first one's damage in it, as Comet's Fire-Infused form has the cold hit
   times: SKILL = 2           how often its damage counts, such as 2 for two waves that both hit (PoB counts both weapons itself)
@@ -179,6 +180,7 @@ def change_skill(x: dict, what: str) -> None:
 def change_socket(x: dict, what: str) -> str:
     """Put a skill into a meta gem's group, where its own supports go along: a curse into Blasphemy."""
     name, meta = parted(what, " in ")
+    again, name = name.endswith(" again"), name.removesuffix(" again").strip()
     if not meta:
         raise BadChange("socket: SKILL in META, such as socket: Despair in Blasphemy")
     try:
@@ -189,7 +191,7 @@ def change_socket(x: dict, what: str) -> str:
     if name.lower() in skills_in(holder):
         raise BadChange(f"{name} is in {meta} already")
     try:
-        old = find_skill(x, name)
+        old = None if again else find_skill(x, name)
     except BadChange:
         old = None
     if old and (old.get("from") or len(skills_in(old)) > 1):

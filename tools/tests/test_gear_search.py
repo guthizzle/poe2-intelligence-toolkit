@@ -492,6 +492,10 @@ class Words(unittest.TestCase):
         self.assertEqual([try_out.name_of(g) for g in y["skills"][1]["gems"]], ["Blasphemy", "Enfeeble", "Despair", "Clarity II"])
         self.assertEqual(y["skills"][1]["gems"][2], {"name": "Despair", "level": 19, "quality": 5})
         self.assertEqual(len(y["skills"]), 3)
+        try_out.change_socket(y, "Despair again in Cast on Critical")
+        self.assertEqual([[try_out.name_of(g) for g in s["gems"]] for s in y["skills"] if "Despair" in map(try_out.name_of, s["gems"])],
+                         [["Blasphemy", "Enfeeble", "Despair", "Clarity II"], ["Cast on Critical", "Despair"]])
+        y["skills"].pop()
         try_out.change_gem(y, "+Clarity I on Enfeeble")
         self.assertEqual(try_out.name_of(y["skills"][1]["gems"][-1]), "Clarity I")
         try_out.change_skill(y, "-Enfeeble")
