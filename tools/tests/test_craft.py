@@ -273,6 +273,11 @@ class Market(unittest.TestCase):
             got = Counter(s["rarity"] for s in market.starts(look, rows, "Oak Stick", 50))
         self.assertEqual((got["magic"], got["rare"]), (1, market.NEAR))
 
+    def test_a_start_in_words_says_which_line_is_crafted(self):
+        f = types.SimpleNamespace(lines=[{"side": "prefix", "text": "(50-60)% increased Test", "src": "roll"}, {"side": "suffix", "text": "+(1-9) to Test", "src": "roll"}], base="Oak Stick", level=82, rows=[], places={"prefix": 3, "suffix": 3}, pairs=[])
+        got = route_finder.Finder.named(f, "55% increased Test (crafted); +5 to Test (locked)", 1.0)["lines"]
+        self.assertEqual([(x["text"], x["made"], x["locked"]) for x in got], [("55% increased Test", "craft", False), ("+5 to Test", "roll", True)])
+
     def test_a_lucky_find_has_to_be_for_sale_today(self):
         """The two best crafts started from items seen 2.5 days before: a search found neither."""
         row = lambda div, day, power: {"base": "Oak Stick", "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, day), "features": {}, "mods": f"+{power} to Strength {{S1}} | +{power} to Dexterity {{S2}} | +{power} to Intelligence {{S3}}"}  # noqa: E731

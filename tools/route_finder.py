@@ -443,13 +443,14 @@ class Finder:
         out, (rarity, _, rest) = [], lines.partition(":")
         rarity = {"white": "normal", "magic": "magic"}.get(rarity.strip().lower(), "rare")
         for part in filter(None, map(str.strip, (rest if rarity != "rare" else lines).split(";"))):
-            text, held = part.removesuffix("(locked)").strip().replace(" / ", "\n"), part.endswith("(locked)")
+            held, made = "(locked)" in part, "(crafted)" in part   # an item holds one crafted line, so what it has decides if an essence still fits
+            text = part.replace("(locked)", "").replace("(crafted)", "").strip().replace(" / ", "\n")
             fits = [m for m in self.lines if m["side"] in ("prefix", "suffix") and market.shape(m["text"]).lower() == market.shape(text).lower()]
             if not fits:
                 raise SystemExit(f"{self.base} can't have {text!r}. Word it as the game does")
             rolls = [a for a, _ in market.spans(text)]
             m = next((m for m in fits if all(lo <= x <= hi for x, (lo, hi) in zip(rolls, market.spans(m["text"])))), fits[0])
-            out.append({"text": text, "side": m["side"], "made": {"abyss": "abyss", "essence": "craft"}.get(m["src"], "roll"), "locked": held})
+            out.append({"text": text, "side": m["side"], "made": "craft" if made else {"abyss": "abyss", "essence": "craft"}.get(m["src"], "roll"), "locked": held})
         if any(sum(x["side"] == s for x in out) > (n if rarity == "rare" else rarity == "magic") for s, n in self.places.items()):
             raise SystemExit(f"more lines of one side than a {rarity} item of this base holds: " + ", ".join(f"{x['text']} ({x['side']})" for x in out))
         newest = max((r["time"] for r in self.rows), default=None)

@@ -1165,7 +1165,7 @@ def main() -> int:
     f.add_argument("--places", type=int, default=1500, help="how many places to look at; more takes longer and finds longer routes")
     f.add_argument("--rarity", choices=("normal", "magic", "rare"), default="", help="only from starts of this kind: rare ones after a new search for them (craft_starts.py), as the others cost the same as before")
     f.add_argument("--deep", type=int, default=0, metavar="N", help="search the N best starts once more, each alone with as many places as all had together: twice as good a plan for a craft whose misses can be worked on")
-    f.add_argument("--start", help="start from this and nothing else: a rare's lines with their rolls, ; between them, (locked) after a fractured one; \"magic: <lines>\" or \"white\"")
+    f.add_argument("--start", help="start from this and nothing else: a rare's lines with their rolls, ; between them, (locked) after a fractured one, (crafted) after a crafted one; \"magic: <lines>\" or \"white\"")
     f.add_argument("--start-cost", type=float)
     f.add_argument("--account", default="main")
     f.add_argument("--dry", action="store_true", help="don't save")
