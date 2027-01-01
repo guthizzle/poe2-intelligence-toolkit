@@ -722,7 +722,7 @@ def cmd_sweep(a) -> int:
         with turn:
             rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(aim or "")] if not got.returncode else []
             r = max(rows, key=gain, default=None)
-            print(f"{base}{f' with {aim}' if aim else ''}: " + (f"{money(r['profit'])} div each, {length(r)}, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
+            print(f"{base}{f' with {aim}' if aim else ''}: " + (f"{money(r['profit'])} div each, {length(r)}, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + ([x for x in got.stderr.strip().splitlines() if not x.startswith("WARNING: this copy")] or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
         return base, r
 
     def known(base: str) -> tuple[str, dict | None]:
