@@ -362,6 +362,7 @@ def told(r: dict) -> str:
 
 
 def main() -> int:
+    import craft
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("craft")
     p.add_argument("--item", type=Path, help="a file with the copied item")
@@ -386,7 +387,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    import craft
     import toolkit
     with toolkit.command():
         sys.exit(main())
