@@ -59,6 +59,12 @@ class Parts(unittest.TestCase):
         t.items["Boots"] = "old"
         self.assertEqual((t.ask([a]), len(asked)), (first[:1], 2))
 
+    def test_new_modifiers_can_be_worn_at_the_loadouts_level(self):
+        """A level 20 crossbow got a modifier that asks for level 60: nine times the damage, for nobody."""
+        got = {n: gear_tune.wearable(n) for n in ("Levels 1-20 (lvl 20)", "Levels 40-60 (lvl 60)", "Full juice (lvl 97)", "")}
+        self.assertEqual(list(got.values()), [26, 76, 82, 82])
+        self.assertEqual([n * 4 // 5 for n in list(got.values())[:2]], [20, 60])
+
     def test_a_jewel_with_four_modifiers_gets_no_fifth(self):
         """Three suffixes and a prefix left "room" for a second prefix."""
         t = gear_tune.Tune.__new__(gear_tune.Tune)

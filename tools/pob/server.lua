@@ -205,6 +205,18 @@ local function shards_due(actor, skill)
 	end
 	return shards / each
 end
+-- Explosive Spear: "Limit 3 lodged Spears" at level 20, each going off when its detonation time is over (gem/explosive-spear), and one thrown past
+-- the limit takes the oldest away (keyword/limit). PoB has every throw explode. Its own cap for Earthquake's ground does the rest here. Something
+-- that detonates them sooner isn't counted; the Frenzy-Charged explosion is immediate and has no cap.
+local function lodged(skill)
+	local effect, list, set = skill.activeEffect.grantedEffect, skill.skillModList, skill.activeEffect.statSet
+	set = set and set.statSet
+	if effect.id ~= "ExplosiveSpearPlayer" or not (list and set) or set.label ~= "Explosion" or skill.skillData.hitRateLimitedByDetonation then return end
+	local got = calcLib.buildSkillInstanceStats(skill.activeEffect, effect, effect.statSets[1])
+	skill.skillData.hitRateLimitedByDetonation = true
+	list:NewMod("ActiveEarthquakeLimit", "BASE", got["base_number_of_remote_spear_mines_allowed"] or 1, "Lodged Spears")
+	if list:Sum("BASE", skill.skillCfg, "DetonationTime") == 0 then list:NewMod("DetonationTime", "BASE", (got["base_skill_detonation_time"] or 2500) / 1000, "Explosive Spear") end
+end
 -- Thunderous Impact goes off once for every landing of a skill that leaps (unique/thunderstep). PoB hits with it once in its own cast time.
 local function once_a_landing(calcs)
 	for i = 1, 60 do
@@ -234,6 +246,7 @@ corrected["Modules/Calcs"] = function(calcs)
 	local inner = calcs.offence
 	local offence = function(env, actor, activeSkill)
 		least_use_time(actor, activeSkill)
+		lodged(activeSkill)
 		local apart, bolts = rain_hits(actor, activeSkill), shards_due(actor, activeSkill)
 		local done = inner(env, actor, activeSkill)
 		local o = actor.output
@@ -669,7 +682,7 @@ local function fight_part(o, ms, env)
 	local plain = average / (1 + c * (multi - 1))
 	local row = { name = effect.name:gsub(" %(<<.*>>%)", ""), id = effect.id, set = set.index or 1, part = set.statSet and set.statSet.label or "", skill_part = ms.skillPartName, plain = plain, crit_hit = plain * multi, crit = c * 100,
 		lo = mean > 0 and lo / mean or 1, hi = mean > 0 and hi / mean or 1, speed = num(by.Speed), hits_ps = num(by.HitSpeed or by.Speed) * num(by.DpsMultiplier or 1),
-		dot_dps = math.max(0, num(by.TotalDotDPS) - num(by.BleedDPS) - num(by.PoisonDPS) - num(by.IgniteDPS)), cooldown = num(by.Cooldown), stored = num(ms.skillData.storedUses), duration = num(by.Duration), projectiles = num(by.ProjectileCount), in_turn = thrown[ms] or 1, shotgun = shotgun,
+		dot_dps = math.max(0, num(by.TotalDotDPS) - num(by.BleedDPS) - num(by.PoisonDPS) - num(by.IgniteDPS)), cooldown = num(by.Cooldown), stored = num(ms.skillData.storedUses), duration = num(by.Duration), chains = num(by.ChainMax), pierces = num(by.PierceCount), projectiles = num(by.ProjectileCount), in_turn = thrown[ms] or 1, shotgun = shotgun,
 		triggered = (ms.skillTypes[SkillType.Triggered] or ms.triggeredBy ~= nil) and true or false, triggers_ps = num(by.SkillTriggerRate), minion = ms.minion and true or false,
 		held = ms.skillTypes[SkillType.Channel] and true or false, ailments = {},
 		mult = num(by.DpsMultiplier or 1), detonation = num(o.DetonationTime), limit = num(o.ActiveEarthquakeLimit) }
@@ -891,7 +904,7 @@ local function metrics(o, override)
 		fire_res_total = num(o.FireResistTotal), cold_res_total = num(o.ColdResistTotal),
 		lightning_res_total = num(o.LightningResistTotal),
 		stun_threshold = num(o.StunThreshold), ailment_threshold = num(o.AilmentThreshold),
-		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed), roll = num(o.RollPace) * (num(o.EffectiveMovementSpeedMod) or 0),
+		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed), move_using = num(o.MovementSpeedWhileUsingSkillPercent) / 100, roll = num(o.RollPace) * (num(o.EffectiveMovementSpeedMod) or 0),
 		crit = num(o.CritChance), crit_multi = num(o.CritMultiplier), hit = num(o.AccuracyHitChance),
 		accuracy = num(o.Accuracy or o.MainHand and o.MainHand.Accuracy), ignite_s = num(o.GlobalIgniteDuration or o.IgniteDuration),
 		-- one Poison of average roll, for skills whose Poisons PoB can't stack the way the game does: its damage a second on this

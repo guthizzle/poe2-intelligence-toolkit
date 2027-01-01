@@ -31,6 +31,20 @@ class Play(unittest.TestCase):
         self.assertEqual(go(Skill(**HIT))["uses"], 5)
         self.assertEqual(go(Skill(**HIT, radius=4.0, reach=6.0))["uses"], 1)
 
+    def test_shards_go_off_at_the_next_hit_and_set_off_those_beside_them(self):
+        palm = {"seconds": 1.0, "hit": 1.0, "crit_hit": 1.0, "crit": 0.0, "reach": 6.5, "coat": 3.8, "shard_radius": 1.1, "shard_hit": 100.0, "shard_crit_hit": 100.0}
+        self.assertEqual(go(Skill(**palm))["uses"], 2)                                      # the first only coats, the second runs through all five
+        self.assertGreater(go(Skill(**{**palm, "shard_radius": 0.1}))["uses"], 2)           # no blast reaches the next one
+        self.assertEqual(go(Skill(**{**palm, "hit": 200.0}), monsters=row(1))["uses"], 1)   # the palm itself kills
+
+    def test_a_bolt_goes_on_through_those_behind_and_jumps_to_those_nearby(self):
+        bolt = {**HIT, "hit": 100.0, "crit_hit": 100.0, "reach": 12.0}
+        self.assertEqual(go(Skill(**bolt))["uses"], 5)
+        self.assertEqual(go(Skill(**bolt, pierces=4.0))["uses"], 1)
+        self.assertEqual(go(Skill(**bolt, chains=4.0, chain_reach=2.0))["uses"], 1)
+        self.assertEqual(go(Skill(**bolt, chains=4.0, chain_reach=0.2))["uses"], 5)                       # nobody that near
+        self.assertGreater(go(Skill(**bolt, chains=4.0, chain_reach=2.0, chain_share=0.5))["uses"], 1)    # too weak after it jumped
+
     def test_poison_kills_after_you_are_done(self):
         r = go(Skill(**{**HIT, "hit": 1.0}, radius=4.0, reach=6.0, poison=30.0, poison_chance=1.0, poison_s=5.0))
         self.assertEqual((r["uses"], r["left"]), (1, 0))

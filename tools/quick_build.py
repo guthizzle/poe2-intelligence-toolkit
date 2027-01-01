@@ -947,6 +947,7 @@ def beyond(build: Path, title: str, skill: str, boss: str = "") -> list[str]:
     """What Full DPS doesn't show and a search doesn't look for: the ailments on the boss, which something could spend or wait for, and the uses a pack takes."""
     import ailments
     import pack_clear
+    import review_checks
     out = []
     with Pob() as pob:
         pob.load(build)
@@ -967,6 +968,7 @@ def beyond(build: Path, title: str, skill: str, boss: str = "") -> list[str]:
             fast, how = map_speed.fastest(map_speed.travel(info["base"], pob.costs(), pob.gem_text()["groups"]), pob.describe()["items"])
             asked = builds.least("travel speed")
             out.append(f"Travel: {fast:.1f} m/s, {how}" + (f". The owner asks for {asked:g}: it comes from gear, so wear it from the start and hold it in the search (--hold \"move >= ...\")" if asked and fast < asked else ""))
+            out.append(f"Held: {review_checks.while_using(info['base'], info['context']['main_skill'])}. Say so wherever the build is described")
         except (PobError, KeyError, ValueError) as e:
             out.append(f"Travel couldn't be worked out ({e})")
     return out

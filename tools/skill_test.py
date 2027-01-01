@@ -408,11 +408,23 @@ def careful(d: Draft, skill: str) -> list[str]:
     lasts, share = paid_for(d.best)
     if share < 1:
         out.append(f"mana runs out after {lasts:.0f} s ({-mana_fix.mana_net(d.best):,.0f} a second short), and PoB counts on: over {FIGHT} s it pays for {share:.0%} of the uses, {d.best['dps'] * share:,.0f} a second")
+    if d.crowded:
+        out.append(d.crowded)
     if d.waits < 1:
         out.append(f"PoB counts it more often than its cooldown lets you use it: at the cooldown it does {d.best['dps'] * d.waits:,.0f} a second. Traps are like that")
+    if 0 < (d.best.get("move_using") or 0) < 1:
+        out.append(f"held, it lets you move at {d.best['move_using']:.0%} of normal speed with these supports")
     for name, dps in d.others:
         out.append(f"its {name} would be {dps:,.0f} a second, and isn't in the number: " + ("only while its condition holds" if UNSURE.search(name) else "add it where both hit the same enemy"))
     return out
+
+
+def crowded(parts: list[dict]) -> str:
+    """Whether the button held pushes its own effects out before they go off, in the words of the build check, which fails a finished build for it."""
+    import review_checks
+    said = []
+    review_checks.too_fast("", [{**r, "counted": r.get("counted") or r.get("picked")} for r in parts], type("Found", (), {"add": lambda self, i, level, name, what, *rest: said.append(what)})())
+    return said[0] if said else ""
 
 
 def cooled(parts: list[dict]) -> float:
@@ -464,6 +476,7 @@ class Draft:
         self.at = getattr(a, "at", 0) or None    # the character level it is judged at, else the one in its title
         self.donor, self.tries, self.part, self.stat_set, self.hands, self.why = donor, 0, 1, "", armed, ""
         self.base: dict = {"dps": 0.0}
+        self.crowded = ""   # what its own limit takes away while the button is held
         self.waits = 1.0    # the share of its uses that its cooldown allows
         self.asc = self.plan = self.file = self.loaded = None
         self.one_part = False   # PoB gave the same number for a second part, so the skill has none
@@ -833,7 +846,8 @@ def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
             d.open(p)
             p.apply(items=[c for u in d.worn for c in u["change"]])
             d.others = other_sets(p, a.skill)
-            d.waits = cooled(p.parts([a.skill]))
+            parts = p.parts([a.skill])
+            d.waits, d.crowded = cooled(parts), crowded(parts)
         crew.each(rest, deep)
         return sorted(deep, key=lambda d: -d.best["dps"]), drafts
     finally:

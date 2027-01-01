@@ -77,6 +77,10 @@ What each check looks at:
                              costs, in the words of the finding ("costs 1 point"), or it doesn't count
   refund                     campaign trees that take passives back (levelling_tree.py)
   respec-order               the same trees, where no order of giving back and taking keeps the attributes of the worn gear (respec_order.py)
+  slow-while-using           how fast you move while the main skill is held, and notes that leave it out
+  crit-unpaid                passives that pay only on a Critical Hit, without one for the chance, where they give less than others
+  half-used                  passives of which a line waits for what this build doesn't do, such as Combo or a Mark
+  late-gear                  gear that can first be worn near the end of its stage
   weapon-sets                both weapon sets in use, and passives of their own that one or both could still have (tree_sets.py)
   owned-better               gear the player owns that clearly beats what is worn, measured in PoB (owned_better.py)
   character, worn-replaced   a build that is being played: a fresh look at the character, and what each new piece gives over the one worn now
@@ -1448,6 +1452,9 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         empty_supports(name, view, out)
         review_checks.spare_spirit(name, view, base, out)
         review_checks.shield_mana(name, view, base, out)
+        review_checks.crit_unpaid(pob, name, view, base, out)
+        review_checks.half_used(pob, name, view, out)
+    review_checks.slow_while_using(name, info["context"]["main_skill"], base, out)
     if when != "campaign":
         review_checks.left_empty(name, view, base, out)
         review_checks.no_recovery(name, base, out)
@@ -1800,6 +1807,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "", reuse:
                 one["worn"] = title, info["context"]["level"], view
             if row["stage"] != "campaign":
                 one["dressed"] = title, info["context"]["level"], view
+            one["needs"] = title, info["context"]["level"] or 999, review_checks.wear_levels(pob.describe()["items"] or {})
+            one["speed"] = {k: info["base"].get(k) for k in ("move", "move_using")}
             one["stood"] = title, info["context"]["level"] or 999, info["context"]["main_skill"]
             if (info["context"]["level"] or 0) >= ENDGAME_LEVEL and row["stage"] != "campaign":
                 one["finished"] = info["context"]["main_skill"]
@@ -1845,6 +1854,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "", reuse:
         review_checks.respecs(first, path, giving, level_in, out)
         review_checks.gear_changes(worn, out)
         review_checks.bought_twice(dressed, out)
+        review_checks.late_gear([one["needs"] for one in judged], out)
+        review_checks.walks({one["stood"][0]: one["speed"] for one in judged}, root.findtext("Notes") or "", out)
         review_checks.stage_gaps(stood, root.findtext("Notes") or "", out)
         review_checks.enablers(path, finished, out)
         review_checks.played(path, tried, out)

@@ -31,10 +31,13 @@ from pack_play import Burst, Skill, Store, clears  # noqa: E402
 
 SERPENT = re.compile(r"([\d.]+)% chance to create an additional serpent to attack a different target at least ([\d.]+) metres")
 STORES = re.compile(r"Stores ([\d.]+)% of damage per second of Poisons, up to ([\d,]+)")
+SHARDS = "ShatteringPalmExplosionPlayer"
 FISSURES = re.compile(r"creates? (an|\d+) additional fissures?\b", re.I)
 MORE_FISSURES = re.compile(r"([\d.]+)% (?:surpassing )?chance to create an additional fissure", re.I)
 BURNS = re.compile(r"Ignites as though dealing \+?([\d.]+)% of\s+Overkill damage")
 WILDFIRE = re.compile(r"Ignites inflicted by Supported Skills Spread to other\s+enemies that stay within ([\d.]+) metres")
+CHAINED = re.compile(r"deal (\d+)% less (?:Hit )?damage after Chaining", re.I)
+PIERCED = re.compile(r"deal (\d+)% less Damage (?:if they've Pierced|for each Enemy they Pierce)", re.I)
 WAITS = re.compile(r"Explodes after enemy is dealt damage equal to \d+% of its Ailment Threshold")
 STORE = "PlagueBearerNovaPlayer"
 DEBUFFS = re.compile(r"^(conditionEnemy|multiplier.*(Enemy|Wither)|.*OnEnemy)", re.I)
@@ -174,6 +177,10 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
               necrotic="Poison inflicted is Necrotic" in mine, first=known.get("first") or 0, extra=float(extra[1]) / 100 if extra else 0.0, extra_gap=float(extra[2]) if extra else 2.0,
               grows=known.get("grows") or 0.0, grows_most=known.get("grows_most") or 0.0,
               fuse=(r.get("detonation") or 0.0) if {"Grenade", "Hazard"} & set(types["skill_types"]) else 0.0)
+    if "Projectile" in types["skill_types"] and not radius:
+        kept = lambda rx: 1 - float(m[1]) / 100 if (m := rx.search("\n".join(lines))) else 1.0  # noqa: E731
+        s.chains, s.chain_reach, s.chain_share = r.get("chains") or 0.0, fight_rows.setting("chain_reach"), kept(CHAINED)
+        s.pierces, s.pierce_share = r.get("pierces") or 0.0, kept(PIERCED)
     strikes, waited = r.get("strikes") or 1, ""
     if known.get("shape") == "jumps":
         s.jumps, s.per_kill, s.per_magic, s.climbs = strikes, known["per_kill"], known["per_magic"], known["climbs"]
@@ -184,6 +191,12 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
         s.thrown, s.hits = each, 1.0
     if known.get("shape") == "ring":
         ring(s, known, [x for x in pob.parts([name], every=True) if x["name"] == name], k)
+    if known.get("shape") == "shards":
+        blast = max((x for x in pob.parts() if x["id"] == SHARDS), key=lambda x: x["plain"], default=None)
+        if not blast:
+            raise ValueError(f"PoB shows no Explosion beside {name}, so its shards can't be counted")
+        wide = s.radius / known["base_m"] if s.radius else 1.0
+        s.coat, s.shard_radius, s.shard_hit, s.shard_crit_hit, s.radius, s.splash = known["base_m"] * wide, known["beside_m"] * wide, blast["plain"] * k, blast["crit_hit"] * k, 0.0, 0.0
     s.before, s.before_reach, waited = needed_first(pob, info, name, types["skill_types"])
     store = store_of(pob, k)
     if store and store.name.lower() in {n.lower() for n in less}:
@@ -222,7 +235,9 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     if known:
         assumed.append(f"{name}: {known['why']} [{known['source']}]")
     if not radius and not splash and not known.get("shape"):
-        assumed.append(f"PoB gives {name} no area, so one use hits {s.targets} at most: piercing isn't in it")
+        assumed.append(f"PoB gives {name} no area, so one use hits {s.targets} at most, one for each projectile")
+        if s.chains or s.pierces:
+            assumed.append(f"each goes on through {s.pierces:g} behind it and jumps {s.chains:g} times to one within {s.chain_reach:g} m (our estimate); forks aren't in it")
     if waited:
         assumed.append(waited)
     if s.fuse:
@@ -230,7 +245,7 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     others = [a for a in r["ailments"] if a != "poison"]
     if others:
         assumed.append(f"{', '.join(others)} isn't in it, so this is too slow if that does the killing")
-    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "lines": s.lines, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.before + s.seconds * max(1.0, got["strikes"]), "ring": s.ring, "ring_m": s.ring_radius, "ring_far": s.ring_far, "strikes": got["strikes"], **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
+    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "lines": s.lines, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.before + s.seconds * max(1.0, got["strikes"]), "coat_m": s.coat, "shard_m": s.shard_radius, "ring": s.ring, "ring_m": s.ring_radius, "ring_far": s.ring_far, "strikes": got["strikes"], **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
             "bursts": [b["name"] for b in found] + ([store.name] if store else []), "assumed": assumed}
 
 
@@ -238,6 +253,8 @@ def covers(r: dict) -> str:
     beside = f", and {r['beside_m']:.1f} m around each it hits" if r["beside_m"] else ""
     if r["strikes"]:
         return f"{r['strikes']:.0f} strikes on one enemy after another within {r['radius_m']:g} m"
+    if r["coat_m"]:
+        return f"{r['coat_m']:.1f} m around the target with shards that blow up over {r['shard_m']:.1f} m at the next damage, from {r['reach_m']:g} m away"
     if r["ring"]:
         return f"{r['radius_m']:.1f} m around the target and {r['ring']} blasts of {r['ring_m']:.1f} m up to {r['ring_far']:g} m from it, from {r['reach_m']:g} m away"
     if r["walking"]:

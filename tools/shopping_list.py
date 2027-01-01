@@ -829,6 +829,9 @@ def needed(e: dict, planner: Planner) -> list[list]:
     return [[ids, {"max": tl.number(-abs(value))}] for ids, value in filter(None, hits)]
 
 
+MOVES = re.compile(r"increased Movement Speed$")
+
+
 def rare_links(e: dict, planner: Planner) -> None:
     """Two searches: a good copy, and the loosest one that still keeps the stage capped."""
     job, cap = e["job"], e["cap"]
@@ -838,7 +841,8 @@ def rare_links(e: dict, planner: Planner) -> None:
     must = [[["implicit.stat_3981240776" if k == "spirit" and of_base else EXPLICIT[k] if socketed and k in EXPLICIT else PSEUDO[k]], v] for k, v in e["floor"].items()]
     must += e.get("counted", [])
     must += needed(e, planner)
-    asked = {i for ids, _ in must for i in ids}
+    moving = [[ids, tl.number(max(10, value[0] - 5))] for ids, value in e["job"]["m"] if e["slot"] == "Boots" and value and any(i == ids[0] and MOVES.search(t) for t, i in e["texts"])]   # never one of several: a tier less at most
+    asked = {i for ids, _ in (*must, *moving) for i in ids}
     some, kinds = [], []
     for ids, value in job["m"]:
         if asked & {ids[0], "explicit.stat_" + ids[0]}:
@@ -871,7 +875,7 @@ def rare_links(e: dict, planner: Planner) -> None:
 
     def take(count: int, share: float, defence: float, base: bool) -> dict:
         mods = [[ids, None if v is None else tl.number(round(v * share, 1 if v < 20 else 0))] for ids, v in some]
-        return search(job, planner.filters, defence=1 if e.get("whole") else defence, must=must, some=mods, at_least=min(count, possible), base=base)
+        return search(job, planner.filters, defence=1 if e.get("whole") else defence, must=must + moving, some=mods, at_least=min(count, possible), base=base)
     half = math.ceil(len(some) / 2)
     # a weapon's other lines are its damage: half of them, also beside two that every copy needs
     count = half if e["slot"].startswith("Weapon") and some else 1 if len(must) >= 2 else max(1, half - 1) if must else max(min(2, len(some)), half)
@@ -1052,6 +1056,20 @@ def second_copy(name: str, league: str) -> str:
     return tl.link(tl.build(tl.parser().parse_args([name, "--any-roll", "--league", league]))[0], league)
 
 
+UNCHECKED = "**This build has not been checked:"
+
+
+def now_checked(folder: Path) -> list[str]:
+    """Takes that line out of the lists beside a build that has its receipt now, and names them."""
+    done = []
+    for file in folder.glob("*.md"):
+        text = file.read_text(encoding="utf-8")
+        if text.startswith("# Shopping list: ") and UNCHECKED in text:
+            file.write_text("\n".join(x for x in text.split("\n") if not x.startswith(UNCHECKED)).replace("\n\n\n", "\n\n", 1), encoding="utf-8")
+            done.append(file.name)
+    return done
+
+
 def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: list[dict], planner: Planner,
                unchecked: str | None = None, sets: dict[str, tuple[dict, list[dict]]] | None = None) -> int:
     """sets: {loadout: (it as a plan, set_price.whole() of it)} of those whose cost and gems the list names."""
@@ -1066,7 +1084,7 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
            "The links ask for about two thirds of the plan's damage rolls, so a set of the cheapest copies does less damage than the plan. Put what you find in Path of Building before you buy it.",
            "A link can ask a rare for a resistance the plan has on another piece: that is what keeps the poorest set at the resistance named below.", ""]
     if unchecked:
-        out[2:2] = [f"**This build has not been checked: {unchecked}.**", ""]
+        out[2:2] = [f"{UNCHECKED} {unchecked}.**", ""]
     for s in todo:
         out += [f"## {s['title']}", ""]
         if s.get("got"):
