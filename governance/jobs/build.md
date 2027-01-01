@@ -44,6 +44,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
 | `stonefist.py worn <build.xml>` | Martial Artist gloves | No uniques |
 | `ingame_build.py` | The in-game file | Shows no jewels |
+| `build_place.py live "<their - Live.xml>"` | **Which build their import belongs to**; a copy beside that build. Hold yours against it: `build_numbers.py compare` | Not which one they play |
 | `build_place.py where "<build>"`, `check --pc <list>` | **Folder and name of each file**, here, in Path of Building, in the game; files in the wrong place | Moves nothing |
 | `shopping_list.py`, `build_view.py`; `set_price.py`, `campaign_kit.py`, `loot_filter.py` | Links, page; cost, stash, filter | Receipts of the last three: a price or research job |
 

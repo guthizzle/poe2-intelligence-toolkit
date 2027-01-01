@@ -3,7 +3,7 @@
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -39,7 +39,7 @@ class Place(unittest.TestCase):
         x = "Toad - dev.xml"
         moves, leave = self.moved([f"{B}  {PILE}/Witch/{x}", f"{C}  {PILE}/Witch/Toad - Live.xml", f"{PILE}/Witch/my own.xml"], {A: f"builds/Witch/Some Build/{x}"}, known(x, "Witch", "rejected"))
         self.assertEqual(moves, [])
-        self.assertEqual(len(leave), 1)             # changed by the player: named. Their own: not even that
+        self.assertEqual(len(leave), 2)             # one they changed, and an import that no build has. Their other files: not even named
         self.assertIn("changed it", leave[0])
 
     def test_nothing_is_overwritten(self):
@@ -79,6 +79,30 @@ class Place(unittest.TestCase):
             self.assertEqual(bp.wrong(home / "One - dev.xml"), "")
             self.assertIn("builds/<Class>/<Build>/", bp.wrong(Path(tmp, "builds", "One - dev.xml")))
         self.assertEqual(bp.wrong(Path("/elsewhere/One - dev.xml")), "")      # a copy outside the private folder
+
+    def test_ours_stands_beside_their_import(self):
+        live, dev, part = "Toads - Live.xml", "Big Toad - dev.xml", "Big Toad, levels 20 to 40.xml"
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(bp.paths, "data_dir", lambda: Path(tmp)), mock.patch.object(bp.paths, "private", lambda *x: Path(tmp, *x)):
+            home = Path(tmp, "builds", "Witch", "Big Toad")
+            home.mkdir(parents=True)
+            Path(tmp, "archive").mkdir()
+            for n in (dev, part, live, "Big Toad.build"):
+                (home / n).write_text(n)
+            sum_of = {n: bp.hashlib.md5((home / n).read_bytes()).hexdigest() for n in (dev, part, live, "Big Toad.build")}
+            at = [f"{PILE}/Witch/Toads - Live.xml", f"{PILE}/Witch/{dev}", f"Game/{bp.PLANNER}/Big Toad.build"]
+            lines = [f"{sum_of[PurePosixPath(a).name]}  {a}" for a in at]
+            states = {f"builds/Witch/Big Toad/{dev}": {"status": "waiting"}}
+            with mock.patch.object(bp.builds, "standing", lambda: states):
+                moves, leave = self.moved(lines, *bp.ours())
+                self.assertEqual((moves, leave), ([(at[1], f"{PILE}/Witch/Toads - dev.xml")], []))     # also while it waits for a verdict
+                done = [lines[0], f"{sum_of[dev]}  {PILE}/Witch/Toads - dev.xml", lines[2]]
+                self.assertEqual(self.moved(done, *bp.ours()), ([], []))
+                moves, leave = self.moved([f"{D}  {at[0]}", f"{D}  {PILE}/Witch/Other - Live.xml"], *bp.ours())
+                self.assertEqual(moves, [])
+                self.assertIn("newer than our copy", leave[0])
+                self.assertIn("joined to no build", leave[1])
+            states["builds/Witch/Toads/Toads - dev.xml"] = {"status": "playing"}      # another build has that name
+            self.assertEqual(bp.called(f"builds/Witch/Big Toad/{dev}", states), "")
 
 
 if __name__ == "__main__":

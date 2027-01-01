@@ -111,6 +111,7 @@ resistance. The next point goes to the smallest one that truly applies.
 <!-- step: finish -->
 **Files have one place each.** Ask `build_place.py where "<build>"` before you save or copy one, here or to the player's computer. One
 dev file a build: levels, budgets and versions are loadouts in it, never files beside it. A newer copy replaces the older one, no backups. The player's own files are never moved, renamed or changed.
+Their `- Live` file is the character itself: ours stands beside it under its name, and a new one goes to `build_place.py live` first.
 
 ## What kills most builds
 

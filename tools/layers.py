@@ -132,6 +132,7 @@ FINE: dict[str, str] = {
     "tools/app_menu.py:take": "a file that people change by hand, taken in as rows",
     "tools/blind_pick.py:pack": "the build itself is a file",
     "tools/build_data.py:refresh": "writes a page's file and compares it with the one there",
+    "tools/build_place.py:cmd_live": "the build files themselves, copied whole",
     "tools/build_place.py:ours": "the build files themselves, compared whole",
     "tools/build_view.py:read_file": "a result it worked out itself, with a fingerprint of what it was made from",
     "tools/builds.py:keep": "Path of Building as the calculator: the pin and its settings",
