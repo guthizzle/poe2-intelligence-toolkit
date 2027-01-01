@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import unicodedata
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -209,7 +210,17 @@ def gem_names() -> dict[str, str]:
 @lru_cache(None)
 def skill(name: str, kind: str = "") -> dict | None:
     """The first skill of this name, as PoB lists them. kind: only of that one, such as act."""
-    return next((r for r in rows("skills") if r["name"] == name and (not kind or r["kind"] == kind)), None)
+    found = next((r for r in rows("skills") if r["name"] == name and (not kind or r["kind"] == kind)), None)
+    if found and len(found["levels"]) >= 20 and not any(r["needs"] for r in found["levels"]):    # a crossbow's bolts: PoB has the levels of their gem at 0
+        return {**found, "levels": [{**r, "needs": usual_levels().get(r["level"], r["needs"])} for r in found["levels"]]}
+    return found
+
+
+@lru_cache(None)
+def usual_levels() -> dict[int, int]:
+    """{gem level: the character level it takes}, the same for every skill gem that PoB has it for."""
+    known = Counter(tuple((r["level"], r["needs"]) for r in s["levels"]) for s in rows("skills") if len(s["levels"]) >= 20 and s["levels"][19]["needs"])
+    return dict(known.most_common(1)[0][0])
 
 
 @lru_cache(None)

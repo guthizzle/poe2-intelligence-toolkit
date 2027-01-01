@@ -202,6 +202,10 @@ class Order(unittest.TestCase):
         self.assertIn("-54% at 3.5 m", found[0][1])
         self.assertNotIn("9 m", found[0][1])
         found.clear()
+        pob.settings = lambda: []
+        rc.rests_on(pob, "x", base, out)
+        self.assertIn("for an enemy 2 m away: -54% at 3.5 m", found[0][1], "PoB's own distance when the build sets none")
+        found.clear()
         with mock.patch.object(rc.builds, "least", lambda what, gear="", build=None: {"effective life": 40000, "item rarity": 100}.get(what)):
             rc.under_bar("x", base, out)
         self.assertIn("effective life 16,000 of 40,000", found[0][1])

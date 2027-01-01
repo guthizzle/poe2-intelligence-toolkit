@@ -73,6 +73,7 @@ class Piece:
     name: str
     lines: list[str]
     does: str                       # what it is for, in the engine's words
+    fed: bool = field(default=False, kw_only=True)     # a support that takes Glory, Combo, Rage or flask charges for every use
     ways: list[str] = field(default_factory=list)      # the same piece in each place it fits, as try_out.py writes it
     who: str = ""
     way: str = ""
@@ -446,7 +447,10 @@ def worked(b: Bench, name: str, ways: list[list[str]], found: list[Piece], say) 
     b.test(plan, now, todo)
     conditioned(b, plan, now, todo)
     typed_in(b, plan, now, todo)
-    ranked = sorted((p for p in todo if p.m), key=lambda p: -p.gain)
+    for p in todo:
+        if p.m and p.source == "supports" and (takes := obtainable.fed_by(p.name)):       # PoB counts it as always there: no gain until something pays for it
+            p.fed, p.held = True, (f"something gives it {takes}", b.damage(p.m) / b.damage(now) - 1)
+    ranked = sorted((p for p in todo if p.m and not p.fed), key=lambda p: -p.gain)
     pairs = []
     both = [(p, q) for p, q in itertools.combinations(ranked[:PAIRS], 2) if not slot_of(p.way) or slot_of(p.way) != slot_of(q.way)]
     for (p, q), (_, m) in zip(both, b.each(plan, [f"{p.way}; {q.way}" for p, q in both])):
@@ -526,10 +530,10 @@ def said(b: Bench, r: Result, most: int) -> list[str]:
     place = lambda p: f" in place of {m[1]}" if (m := re.match(r"gem: (?!\+)(.+?) > ", p.way)) else ""  # noqa: E731
     line = lambda p: f"  {p}{place(p)}: {b.told(p.m, now)}" + (f". PoB leaves out: {'; '.join(p.unread)[:160]}" if p.unread else "") + (f". {p.held[1]:+.0%} damage if {p.held[0].removeprefix('condition')} holds" if p.held and abs(p.held[1]) >= FELT else "")  # noqa: E731
     same = lambda x, y: re.sub(r"[\d.()\u2013\u2014-]+", "#", x).lower() in re.sub(r"[\d.()\u2013\u2014-]+", "#", y).lower()  # noqa: E731
-    good = sorted((p for p in r.pieces if moved(p) and p.gain > 0), key=lambda p: -p.gain)
+    good = sorted((p for p in r.pieces if moved(p) and p.gain > 0 and not p.fed), key=lambda p: -p.gain)
     held = sorted((p for p in r.pieces if p.held and p.held[1] >= FELT and p not in good[:most]), key=lambda p: -p.held[1])
     more = lambda p: [(what, x) for what, x in (("effective life", p.m["ehp"] / now["ehp"] - 1), (str(b.stat).removeprefix("maximum "), b.pool(p.m) / b.pool(now) - 1 if b.pool(now) else 0), ("area", p.m["area"] / now["area"] - 1)) if x >= (.08 if what in ("effective life", "area") else .03)]  # noqa: E731
-    trade = sorted((p for p in r.pieces if p.m and p not in good[:most] and p not in held[:most] and more(p)), key=lambda p: -max(x for _, x in more(p)))
+    trade = sorted((p for p in r.pieces if p.m and not p.fed and p not in good[:most] and p not in held[:most] and more(p)), key=lambda p: -max(x for _, x in more(p)))
     taken = [p for p in r.pieces if not p.m and "only a rare" in p.why]       # a unique sits in the slot: that says nothing of the base
     for p in taken:
         p.does += ", not tried because a unique is worn in its slot here: judge it against that unique"

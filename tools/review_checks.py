@@ -164,6 +164,7 @@ def detour_price(on: small_passives.OnBuild, spared: int) -> tuple[str, str]:
     return f"keeping it {said}" + (f", worth about {spared * bar:.1f}% damage at the {bar:.1f} a point the best cluster in reach gives ({on.big(cluster)})" if cluster and bar > 0 else ""), said
 
 
+UNSET = 20             # where PoB puts the enemy when a build sets no distance
 NEAR, FAR = 35, 90      # PoB's distances to the enemy that are tried beside the build's own: 3.5 m, a boss that comes to you, and 9 m
 SHARE = 0.10            # of the damage: less than this isn't worth a line
 STACKS = {"multiplierTailwind": "Tailwind, all of which one hit removes"}   # settings a build loses at once, against the way it loses them
@@ -194,13 +195,12 @@ def rests_on(pob: Pob, name: str, base: dict, out) -> None:
         return
     say = lambda m: f"{m['dps'] / base['dps'] - 1:+.0%}"
     known = {s["var"]: s for s in pob.settings()}
-    at = float((known.get("enemyDistance") or {}).get("value") or 0)
-    if at:
-        tried = {d: pob.with_settings({"enemyDistance": d}) for d in (NEAR, FAR) if d != at}
-        worse = {d: m for d, m in tried.items() if m["dps"] < (1 - SHARE) * base["dps"]}
-        if worse:
-            out.add("rests-on", "warn", name, f"the damage is for an enemy {at / 10:g} m away: " + ", ".join(f"{say(m)} at {d / 10:g} m" for d, m in worse.items()) + ". Say where to stand, or count the distance you really keep",
-                    "PoB result", "distance")
+    at = float((known.get("enemyDistance") or {}).get("value") or 0) or UNSET
+    tried = {d: pob.with_settings({"enemyDistance": d}) for d in (NEAR, FAR) if d != at}
+    worse = {d: m for d, m in tried.items() if m["dps"] < (1 - SHARE) * base["dps"]}
+    if worse:
+        out.add("rests-on", "warn", name, f"the damage is for an enemy {at / 10:g} m away: " + ", ".join(f"{say(m)} at {d / 10:g} m" for d, m in worse.items()) + ". Say where to stand, or count the distance you really keep",
+                "PoB result", "distance")
     for var, what in STACKS.items():
         if float((known.get(var) or {}).get("value") or 0) > 0:
             m = pob.with_settings({var: 0})
