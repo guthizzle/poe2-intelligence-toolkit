@@ -25,7 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import craft  # noqa: E402
 import craft_buyers  # noqa: E402
 import craft_links  # noqa: E402
-import craft_rules  # noqa: E402
+import craft_rules
+import craft_weapon  # noqa: E402
 import craft_market as market  # noqa: E402
 import craft_sim  # noqa: E402
 import db  # noqa: E402
@@ -531,6 +532,8 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         need["money"] = sums(r, need["money"])
         need["last"] = [craft_sim.material_prices()["div"].get(n, 0) for n in (rune(r), "Blacksmith's Whetstone")] if rune(r) else None
         crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": left if (left := craft_buyers.spare(r)) and not left["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"length": craft.length(r), "uses": round(r["uses"] or 0), "third": None if r["proof"] == "sales" else round(craft.careful(r), 2), "together": craft.together(r), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "weapon": weapon(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else []) + ([["who wears one", "market", w]] if (w := buyer(r, short=False)) else [])})
+        if craft_weapon.can(r):
+            crafts[-1] = craft_weapon.onto(crafts[-1], r)
     says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}
     return {"openers": sorted(openers()), "tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
 

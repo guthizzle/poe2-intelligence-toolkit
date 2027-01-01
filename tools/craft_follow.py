@@ -147,9 +147,43 @@ def orders(c: dict, reveals: list[dict], price, scale: float, tries: int) -> tup
     return sorted(found.values(), key=lambda f: -f["cost"]), many
 
 
+def weapons(made: dict, starts: list[dict], f: route_finder.Finder, tries: int, say) -> bool:
+    """A weapon craft, whose page works out the item in hand. What the page says an item brings is held beside the next screen, and the money beside the finder's own prices."""
+    c, got, price, good = made["crafts"][0], follow(made, starts, tries, "paste"), Prices(f), True
+    for x in got["faults"]:
+        good = False
+        say(f"  FAULT: {x['kind']}, {x['times']} times. {x['says']}")
+    plays = got["plays"]
+    price.learn([p["item"] for p in plays])
+    page, finder = [p["asks"] - p["spent"] for p in plays], [(price(p["item"]) or 0.0) - p["spent"] for p in plays]
+    mean, error = statistics.fmean(page), statistics.stdev(page) / len(page) ** 0.5
+    say(f"{c['id']}: {len(plays)} crafts made by the page's words alone. By the page's prices {mean:+.1f} div a craft, give or take {error:.1f}; the page says {c['sure']:+.1f}. By the finder's own prices, which look at no cheaper rival, {statistics.fmean(finder):+.1f}.")
+    if abs(mean - c["sure"]) > 2.5 * error + 0.1 * c["sure"]:
+        good = False
+        say("  FAULT: done as the page says, it doesn't come to what the page promises")
+    if statistics.fmean(finder) < 0.9 * mean - 2 * error:
+        good = False
+        say("  FAULT: the finder's own prices bring clearly less than the page's")
+    steps = [m for p in plays for m in p["met"] if m[0] is not None and m[1] is not None]
+    gap, luck = statistics.fmean(b - a for a, b in steps), statistics.stdev(b - a for a, b in steps) / len(steps) ** 0.5
+    say(f"{len(steps)} steps: what a screen promises and what the next one says differ by {gap:+.2f} div on average, give or take {luck:.2f}.")
+    if abs(gap) > 2.5 * luck + 0.05 * c["brings"]:
+        good = False
+        say("  FAULT: the next screen doesn't keep what the one before promised")
+    wrong = [p for p in plays if abs(p["said"] - p["spent"]) > 0.05 * p["spent"] + 0.1]
+    if wrong:
+        good = False
+        say(f"  FAULT: {len(wrong)} times the page counted other costs than were paid, such as {wrong[0]['said']:.2f} for {wrong[0]['spent']:.2f}")
+    say(f"{got['odds']} items made otherwise than the page says (an orb without its omen, a line lost) pasted too.")
+    say("\nFOLLOWED: every item had one clear instruction, and the money came to what the page says." if good else "\nNOT READY for readers: mend the faults above first.")
+    return good
+
+
 def check(made: dict, r: dict, f: route_finder.Finder, tries: int, say=print) -> bool:
     c, start = made["crafts"][0], start_of(r)
     starts, price, good = [start, *f.others(start)], Prices(f), True
+    if c.get("calc"):
+        return weapons(made, [start], f, tries, say)
     got = {way: follow(made, starts, tries, way) for way in ("paste", "press")}
     price.learn([i for g in got.values() for play in g["plays"] for s in play["steps"] for i in (s["item"], *s.get("offers", ()), *(e for x in s.get("further", ()) for e in x["ends"]))])
     price.learn([o for g in got.values() for r in g["reveals"] for x in r["items"] for o in x["ends"]])
