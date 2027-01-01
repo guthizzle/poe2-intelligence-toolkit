@@ -161,6 +161,8 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
     if compared := other_ways(r):
         rows.append((OTHER, "worked out", compared, None, None))
     rows += beside(f, r) + rolled(r) + orders(r)
+    if any("% quality, so that +3 counts as +4" in (p["looks"] or "") for p in r["plan"]):
+        rows.append(("how many catalysts", "assumed", "nobody has published how much quality one adds on an amulet of item level 75 or more. About 1% each, from two guides that say a higher item level gets less. The craft stands or falls with it: use one on such an amulet and read its quality before buying the rest", None, None))
     if f.aim and f.aim.left_out:
         rows.append(("what was left out on purpose", "assumed", f.aim.left_out, None, None))
     if f.aim and f.aim.own:

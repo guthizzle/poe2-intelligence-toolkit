@@ -804,7 +804,7 @@ class Finder:
                 p["rolled"] = by_damage([(market.strength(o).get("dps"), b) for b, o in got])
             p["sells"], p["looks"] = self.sell.get(p["key"], 0.0), words(p["item"], self.places)
             if not p["do"] and (last := market.polished(p["item"], self.cost)[1]) and p["sells"] > 2 * last["cost"]:
-                p["looks"] += f"; then {last['times']} {last['use']}s to {last['quality']}% quality, so that +3 counts as +4 ({last['cost']:.1f} div)"
+                p["looks"] += f"; then about {last['times']} {last['use']}s (a guess) to {last['quality']}% quality, so that +3 counts as +4 ({last['cost']:.1f} div)"
             p.setdefault("worth", p["sells"])   # met only after the plan was made
             p["role"] = "sell" if self.aim and self.aim.own and not p["do"] and self.aim.met(p["item"]) else "salvage" if self.aim and self.aim.own and not p["do"] else "go on" if p["do"] else "sell" if p["sells"] >= paid else "salvage"
         if usually:   # the steps on the way are worth what those ends make them
