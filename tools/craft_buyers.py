@@ -192,9 +192,11 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
             out.append(f"no one buyer wants both {own[i]!r} and {own[j]!r}: top players hardly ever wear them together")
             break
     at = {p["n"]: p for p in r["places"]}
+    asks = market.line_asks(listings.bases().get(r.get("base", ""), ""), r.get("base", ""))
+    lock = lambda n: market.alone(asks, [(x["text"], True) for x in of.get(n, ()) if x["good"] and x.get("locked")])  # noqa: E731   # searches found what the locked line asks with anything or nothing beside it
     for x in r.get("leads", ()):
         was, now = at[x["n"]], at.get(x["to_n"])
-        if now and not now["use"] and was["use"] and was["sells"] and sorted(goods(was["n"])) == sorted(goods(now["n"])) and now["sells"] > max(1.3 * was["sells"], was["sells"] + 1) and now["met"] >= 0.05 and (now.get("dps") or 0) <= (was.get("dps") or 0) * 1.01:   # a line of its own too low to count can still add damage
+        if now and lock(now["n"]) <= lock(was["n"]) and not now["use"] and was["use"] and was["sells"] and sorted(goods(was["n"])) == sorted(goods(now["n"])) and now["sells"] > max(1.3 * was["sells"], was["sells"] + 1) and now["met"] >= 0.05 and (now.get("dps") or 0) <= (was.get("dps") or 0) * 1.01:   # a line of its own too low to count can still add damage
             out.append(f"{was['use']} changes only lines nobody pays for, yet the item then counts as {now['sells']:.1f} div instead of {was['sells']:.1f}")
             break
     if len(worn(slot)) >= READ and sold:
@@ -206,7 +208,7 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
     backed = any(b["what"] == "why it stops with room left" and b["basis"] == "market" for b in r.get("basis", ()))   # going on was worked out as worse, and saved items with as much room ask as much
     income = lambda l: sum(p["met"] * p["sells"] for p in l)  # noqa: E731
     early = top and income(p for p in sold if 0 < len(of[p["n"]]) < full - 1) > HALF_DONE * income(sold)   # one lucky end in a hundred, best of a hundred ends, put a craft out that fills the item in all others (2027-01-01)
-    if top and 0 < len(of[top["n"]]) < full and not backed and (early or not ((left := spare(r)) and not left["more"])):   # with one line open, none of that side is known to raise the price
+    if top and 0 < len(of[top["n"]]) < full and not backed and not lock(top["n"]) and (early or not ((left := spare(r)) and not left["more"])):   # with one line open, none of that side is known to raise the price
         out.append(f"it stops half way: what it sells has {len(of[top['n']])} lines and room for more, and neither going on nor saved items with as much room say that stopping is right")
     if slot == "boots" and top and not any("Movement Speed" in x["text"] for x in of[top["n"]]):
         out.append("boots without movement speed: the owner wants it on every pair (2026-12-26)")

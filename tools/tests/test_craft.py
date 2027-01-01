@@ -13,7 +13,7 @@ import sys
 import tempfile
 import types
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -452,6 +452,45 @@ class Prices(unittest.TestCase):
         strong = [(15 + n, 20) for n in range(12)]
         self.assertEqual(self.price(40, strong)[0], 0.0)
         self.assertEqual(self.price(40, [(2, 4), (1, 3), *strong])[0], 1)
+
+
+class LineAsks(unittest.TestCase):
+    """A half-made item with a rare line locked is worth far more than with it loose, and searches for that line alone say how much."""
+    LINE = "+4 to Level of all Melee Skills"
+
+    def asks(self, pool: str, base: str, specs: list[dict], results: dict[str, list[tuple[str, str]]]) -> dict:
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+        with tempfile.TemporaryDirectory() as home:
+            folder = Path(home) / "profit-crafting" / "market-map"
+            (folder / "results").mkdir(parents=True)
+            (folder / "requests-x.json").write_text(json.dumps(specs), encoding="utf-8")
+            for name, rows in results.items():
+                lines = [f"# {name}: {len(rows)} listed, {len(rows)} read at {now}, tiers on 1 of 1 mods", *("\t".join(["listed", now, name, str(n), ask, now, of, "82", "", ""]) for n, (ask, of) in enumerate(rows))]
+                (folder / "results" / f"0a1b-{name}.tsv").write_text("\n".join(lines), encoding="utf-8")
+            with mock.patch.object(market.paths, "data_dir", lambda: Path(home)):
+                return market.line_asks.__wrapped__(pool, base)
+
+    def test_a_search_for_one_line_alone_gives_its_price_locked_and_loose(self):
+        maces = lambda *asks: [(f"{a} divine", "Crown Mace") for a in asks]  # noqa: E731
+        got = self.asks("one-hand-maces", "Crown Mace", [
+            {"id": "loose", "mods": [self.LINE + " :: 4:", "# Empty Modifiers :: 2:2"], "filters": ["corrupted=no"]}, {"id": "other-locked", "mods": [self.LINE + " :: 4:"]},
+            {"id": "locked", "mods": ["fractured: " + self.LINE + " :: 4:"]}, {"id": "with-more", "mods": ["fractured: " + self.LINE + " :: 4:", "#% increased Physical Damage :: 100:"]},
+            {"id": "strong", "mods": ["fractured: " + self.LINE + " :: 4:"], "filters": ["pdps=300:"]}, {"id": "swords", "mods": ["fractured: " + self.LINE + " :: 4:"]},
+            {"id": "one-base", "item": "Molten Hammer", "mods": ["fractured: " + self.LINE + " :: 4:"]}, {"id": "few", "mods": ["fractured: " + self.LINE + " :: 3:"]}],
+            {"loose": maces(6, 7, 8, 9, 9), "other-locked": maces(4, 5, 6, 6, 7), "locked": maces(40, 45, 50, 55, 60), "with-more": maces(1, 1, 1, 1, 1), "strong": maces(1, 1, 1, 1, 1),
+             "swords": [("2 divine", "Molten Shortsword")] * 5, "one-base": maces(1, 1, 1, 1, 1), "few": maces(1, 1)})
+        line = market.shape(self.LINE)
+        self.assertEqual(got, {(line, False): [(4.0, 5.0)], (line, True): [(4.0, 45.0)]}, "the cheaper of two loose ones; nothing from a search that asked for more, another kind, another base or too few")
+
+    def test_a_locked_line_counts_only_from_the_roll_asked_for(self):
+        asks = {(market.shape(self.LINE), True): [(4.0, 45.0)], (market.shape(self.LINE), False): [(4.0, 6.0)]}
+        told = [market.alone(asks, marks) for marks in ([(self.LINE, True)], [(self.LINE, False)], [("+3 to Level of all Melee Skills", True)], [])]
+        self.assertEqual(told, [45.0, 6.0, 0.0, 0.0])
+
+    def test_places_with_a_good_line_locked_stay_apart_where_a_lock_is_worth_something(self):
+        locked, loose, junk = "r|x|S05.4!,x", "r|x|S05.4,x", "r|x!|S05.4,x"
+        self.assertEqual([route_finder.twin(k) for k in (locked, junk)], [loose, loose])
+        self.assertEqual([route_finder.twin(k, True) for k in (locked, junk)], [locked, loose])
 
 
 class Asks(unittest.TestCase):

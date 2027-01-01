@@ -288,10 +288,10 @@ def words(shown: dict, most: market.Places | None = None) -> str:
 
 
 @functools.lru_cache(maxsize=None)
-def twin(key: str) -> str:
-    """A place's key without what changes only what can still be done to the item: locks, and what made a line."""
+def twin(key: str, locks: bool = False) -> str:
+    """A place's key without what changes only what can still be done to the item: locks, and what made a line. locks: a good line's lock stays, where searches found what it adds (craft_market.line_asks)."""
     head, *sides = key.split("|")
-    return "|".join([head, *(",".join(sorted(re.sub(r"^x[zy]\d*", "x", re.sub(r"\+.*|[_!~]", "", part)) for part in side.split(","))) for side in sides)])
+    return "|".join([head, *(",".join(sorted(re.sub(r"^x[zy]\d*", "x", re.sub(r"\+.*|[_~]" + ("" if locks and part[:1] != "x" else "|!"), "", part)) for part in side.split(","))) for side in sides)])
 
 
 def level(shown: dict) -> tuple:
@@ -344,6 +344,7 @@ class Finder:
         self.places = market.places(known["implicits"], 2 if self.kind == "Jewel" else 3)
         self.lines = craft_sim.pool(self.pool)["mods"]
         self.pairs = market.doubles(self.lines)
+        self.line_asks = market.line_asks(self.pool, base)
         self.rows = market.saved(self.pool)
         self.own = sum(r["base"] == base for r in self.rows)
         self.stated = bool(aim and (aim.sells or aim.own)) and (self.own < ENOUGH or aim.no_sales)   # nothing here prices such an item: only the finished one counts, at the price the caller gave, and a miss as nothing
@@ -486,7 +487,7 @@ class Finder:
                     found[i] = min(found[i], self.miss(self.aim.has(s)) * self.share)
         for i, own in enumerate(map(good_of, shown)):   # what has no more good lines than an item on sale brings no more than that item asks: a worthless line swapped is no gain
             if own and (asks := [ask for lines, ask in self.asks if not own - lines]):
-                found[i] = min(found[i], min(asks) * self.share)
+                found[i] = max(min(found[i], min(asks) * self.share), market.alone(self.line_asks, [(x[0], True) for x in shown[i]["lines"] if x[3]]) * self.share)   # but for a lock that searches found to be worth more: those items on sale don't have it
         if self.aim and not self.aim.sells and (paid := self.own_middle()):
             found = [paid if self.aim.met(s) else min(v, paid) for s, v in zip(shown, found)]
         return [self.aim.sells if self.aim.met(s) else min(v, self.aim.sells) for s, v in zip(shown, found)] if self.aim and self.aim.sells else found
@@ -533,6 +534,8 @@ class Finder:
         self.keys, best = seen["from"], []
         real: dict[str, list[float]] = defaultdict(list)
 
+        asks, sure = self.line_asks, {}   # sure: what a place brings for one of its lines alone, by real searches: no luck of few examples
+        locks = any(locked for _, locked in asks)
         own, done = self.costing, set()   # with own: the places where it is finished
         missed: set[str] = set()   # with an aim, places that aren't it yet: their middle price counts, or one lucky line on an example would end the search there
 
@@ -541,6 +544,8 @@ class Finder:
                 if self.aim:
                     (self.wins.append(v) or done.add(s["key"]) if self.aim.met(s) else missed.add(s["key"]))
                 prior[s["key"]].append(v)
+                least = min(v, market.alone(asks, [(x[0], bool(x[3])) for x in s["lines"]]) * self.share) if s["ready"] else 0.0
+                sure[s["key"]] = min(least, sure.get(s["key"], least))
         learn(seen["items"])
         self.note(f"{seen['opened']} places looked at, {seen['places']} seen")
         near = [k for _, k in sorted(zip((self.aim.lacks(s) for s in self.engine.look(starts)), self.keys), key=lambda x: x[0])] if self.aim else []   # each start gets a round of digging of its own first: together, none gets far enough to close its loop
@@ -552,12 +557,14 @@ class Finder:
             if not self.aim:   # what is locked, or came from a bone or an essence, changes no price: each such twin by its own few examples let a plan "gain" 30 div by locking a finished item (2026-12-30)
                 seen_, met_ = defaultdict(list), defaultdict(list)
                 for k, v in prior.items():
-                    seen_[twin(k)] += v
-                    met_[twin(k)] += real.get(k, [])
+                    seen_[twin(k, locks)] += v
+                    met_[twin(k, locks)] += real.get(k, [])
             for k in prior:
-                v, r = (seen_[k], met_.get(k, [])) if self.aim else (seen_[twin(k)], met_[twin(k)])
+                v, r = (seen_[k], met_.get(k, [])) if self.aim else (seen_[twin(k, locks)], met_[twin(k, locks)])
                 few = min(len(v), PLAIN)
                 self.sell[k] = (statistics.median(v + r) if k in missed else (statistics.fmean(v) * few + sum(r)) / (few + len(r))) * (1 if self.stated or k in done and self.own_middle() else 1 - DOUBT / math.sqrt(few + len(r)))
+            if not self.aim:
+                self.sell |= {k: max(v, sure.get(k, 0.0)) for k, v in self.sell.items()}
             for k, s in zip(self.keys, starts):
                 self.sell[k] = self.resold(s, self.sell[k])
             if own:

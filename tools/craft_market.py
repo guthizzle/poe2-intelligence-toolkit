@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
+import asking_prices as asking
 import craft_rules
 import craft_sim
 import db
@@ -92,7 +93,46 @@ def as_item(base: str, shown: dict) -> dict:
     stats |= {DEFENCE[k]: v for k, v in shown["def"]}
     own = [text.replace("\n", " / ") for text, *_ in stretched(shown["lines"])]
     return item_value.prepared(base, own,   # a locked line counts like any other: asks for them run a tenth higher, and a plan ended by fracturing a finished item for that
-                               price_match.features(own, stats), False)
+                               price_match.features(own, stats), False) | {"marks": [(text, bool(x[3])) for text, x in zip(own, shown["lines"])]}
+
+
+PLAIN_ASK = {"corrupted", "sanctified", "mirrored", "fractured_item"}   # conditions that leave what a line alone costs as it is
+ASKED_LATELY, SOME = 7, 5   # days; listings read, at least
+
+
+@lru_cache(None)
+def line_asks(pool: str, base: str = "") -> dict[tuple[str, bool], list[tuple[float, float]]]:
+    """What an item of this base costs for one line alone: {(line, whether it is locked): [(roll asked for, second cheapest ask)]}, from the searches of the base or its whole slot that asked for nothing else, cheapest first.
+    The model counts a locked line like a loose one, as finished items ask only a tenth more for it; but a mace with nothing good but a locked +4 Melee asked 45 where a loose one asked 6, and
+    every plan to lock one lost money (2027-01-01)."""
+    folder, out = paths.data_dir() / "profit-crafting" / "market-map", {}
+    specs = {}
+    for file in sorted(folder.glob("**/requests*.json")):
+        told = json.loads(file.read_text(encoding="utf-8"))
+        for e in told if isinstance(told, list) else told.get("requests", []):
+            named = [m for m in e.get("mods", []) if not m.startswith("# ")]
+            if len(named) == 1 and not e.get("any") and e.get("sort", "cheapest") == "cheapest" and not e.get("min_div") and {f.split("=")[0] for f in e.get("filters", [])} <= PLAIN_ASK:
+                specs[e["id"]] = named[0], e.get("item", "")
+    weapon = value_model.slot(pool) not in WORN and not pool.startswith(("rings", "amulets", "belts", "jewels"))   # a slot of weapons holds swords and maces, whose searches were apart
+    alike = lambda other: other == pool if weapon else value_model.slot(other) == value_model.slot(pool)  # noqa: E731
+    known, oldest = listings.bases(), datetime.now(timezone.utc) - timedelta(days=ASKED_LATELY)
+    for file in folder.glob("**/results/*.tsv"):
+        line, only = specs.get(file.stem.split("-", 1)[-1], ("", ""))
+        if not line or only not in ("", base):
+            continue
+        head, *rows = file.read_text(encoding="utf-8").splitlines()
+        seen = re.search(r"read at (\d{4}-\d\d-\d\dT\d\d:\d\d)Z", head)
+        cells = [r.split("\t") for r in rows if r and not r.startswith("#")]
+        if not seen or datetime.fromisoformat(seen[1] + "+00:00") < oldest or len(cells) < SOME or not alike(known.get(cells[0][6], "")):
+            continue
+        asks = sorted(found for c in cells if (found := asking.in_divines(float(c[4].split(" ")[0]), c[4].split(" ", 1)[1], c[1])))
+        text, least = line.removeprefix("fractured: ").split(" :: ")
+        key = shape(text), line.startswith("fractured: ")
+        if len(asks) >= SOME:
+            roll = float(least.split(":")[0] or 0)
+            own = out.setdefault(key, {})
+            own[roll] = min(asks[1], own.get(roll, math.inf))
+    return {k: sorted(v.items()) for k, v in out.items()}
 
 
 def half(rows: list[dict], n: int, by: int) -> list[dict]:
@@ -139,6 +179,11 @@ def learned(rows: list[dict]) -> value_model.Model:
     return once("model", rows, lambda: value_model.Model(rows), value_model.Model.light, lambda kept: value_model.Model.relit(kept, rows))
 
 
+def alone(asks: dict, marks: list[tuple[str, bool]]) -> float:
+    """What the best of these lines costs by itself. asks: line_asks(). marks: [(line, whether it is locked)]."""
+    return max((ask for text, locked in marks for least, ask in asks.get((shape(text), locked), ()) if spans(text)[0][0] >= least), default=0.0)
+
+
 class Pricer:
     """rows: what the model learns from. market: the listings a buyer could take instead, all of `rows` unless given.
     parts: one model for each half of the rows, and the lower price counts. A plan is picked for its high prices, so a price only one half supports is mostly luck."""
@@ -153,6 +198,7 @@ class Pricer:
         self.pool = listings.bases().get(base, "")
         self.known = line_worth.Worth.learned(market or rows) if self.pool.startswith("jewels") else item_value.line_worth()   # as it was at the start: new listings land while a search runs, and each process learned them anew
         self.worn = value_model.slot(self.pool) in WORN
+        self.asks = line_asks(self.pool, base)
         self.told: list[float] = []   # what the model says of each of them, asked for once
 
     def warm(self) -> None:
@@ -169,7 +215,7 @@ class Pricer:
         f = item["features"]
         if cap is None and not f.get("dps") and any(f.get(k) for k in MAIN):   # armour and foci: own sales of gloves came closer by it, those of caster staves and jewels didn't
             price = max([price, *(self._priced(item | {"features": {k: v for k, v in f.items() if k != gone}})[0] for gone in f if gone not in MAIN and "to level of" not in gone and self.known.pays(self.pool, gone))])
-        return price, cap
+        return max(price, alone(self.asks, item.get("marks", ()))), cap
 
     def _priced(self, item: dict) -> tuple[float, float | None]:
         worth = min(m.estimate(i) for i in self._harder(item) for m in self.models)
