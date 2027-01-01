@@ -42,7 +42,8 @@ def levels(lines: list[dict]) -> str:
 
 
 def asks(r: dict) -> list[list]:
-    """[[damage per second, div, base]] of what is on sale now of its class with the very same +levels, weakest first and only those nothing stronger undercuts."""
+    """[[damage per second, div, base]] of what is on sale now of its class with the very same +levels, weakest first and only those nothing stronger undercuts.
+    One that has stood for days counts too: its buyer can still have it (two readers found a 475 at 5 div where the list began at 7, 2027-01-01)."""
     return asked(r["base"], r["pool"], levels(r["places"][0]["lines"]))[0]
 
 
@@ -56,7 +57,7 @@ def asked(base: str, pool: str, lines: str) -> tuple[list[list], int]:
     """asks(), and how many listings it was picked from."""
     kinds, now = {b["name"]: b["class"] for b in craft_sim.bases().values()}, datetime.now(timezone.utc)
     r, need = {"base": base}, {market.shape(t).lstrip("+"): float(re.search(r"\d+", t)[0]) for t in lines.split(",") if t}
-    rows = [x for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"] and not x["aged"] and kinds.get(x["base"]) == kinds[r["base"]] and (now - x["time"]).total_seconds() < DAYS * 86400
+    rows = [x for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"] and kinds.get(x["base"]) == kinds[r["base"]] and (now - x["time"]).total_seconds() < DAYS * 86400
             and all(x["features"].get(k) == v for k, v in need.items())]
     out: list[list] = []
     for x in sorted(rows, key=lambda x: (x["div"], -x["features"]["dps"])):
@@ -120,9 +121,11 @@ def onto(made: dict, r: dict) -> dict:
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
     keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
     day = s["sure"] * min(made["sells"], 10)
+    import craft_page   # it asks for this file in turn
+    limit = craft_page.buy(r | {"sure": s["sure"], "typical": s["middle"]}, cost["Chaos Orb"])
     return made | {k: round(s[k], 4) for k in ("sure", "middle", "loses", "lost", "spent", "bad", "worst", "brings")} | {"profit": round(s["sure"], 4), "day": round(day if not made["day"] else s["sure"] * made["day"] / max(made["sure"], 0.01), 4), "uses": round(s["uses"]), "third": None if made["third"] is None else round(s["third"], 2),
                    "backed": round(1 - s["beyond"], 4), "needs": made["needs"] | {"list": [[n, a, b, cost.get(n), c] for n, a, b, c in out["needs"] if a >= 0.05], "rare": [[n, cost.get(n)] for n, a, _, _ in out["needs"] if a < 0.05], "rounds": None},
-                   "rests": mine + keep, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
+                   "rests": mine + keep, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
 
 
 @lru_cache(None)
@@ -175,7 +178,7 @@ def scan(hours: float, kinds: list[str]) -> list[dict]:
     haste = craft_sim.material_prices()["div"]["Greater Essence of Haste"]
     run = lambda part: json.loads(subprocess.run(["node", str(RUN)], input=json.dumps({"scan": part, "steps": steps(), "haste": haste}), capture_output=True, text=True, encoding="utf-8", check=True).stdout)  # noqa: E731
     with ThreadPoolExecutor(WIDE) as pool:
-        for got in pool.map(run, [tasks[i::3] for i in range(WIDE)]):
+        for got in pool.map(run, [tasks[i::WIDE] for i in range(WIDE)]):
             out += got
     return sorted(out, key=lambda x: -x["gain"])
 

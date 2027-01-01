@@ -20,6 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import craft_rules
+import craft_sim
 import db
 import item_value
 import listings
@@ -275,13 +276,26 @@ def sockets(base: str) -> int:
 
 
 def with_runes(r: dict, stats: dict) -> dict:
-    """A crafted weapon is counted with iron runes in its sockets, and who buys one without puts them in: half the one-hand swords on sale have none, and counted as they stood they looked 25 to
-    40 damage a second weaker than the same sword made here (2027-01-01)."""
-    if not stats.get("pdps") or "dps" not in r["features"] or any(mark == "R" for mark, *_ in map(listings.split_mod, r["mods"].split(" | "))):
+    """A crafted weapon is counted with iron runes in its sockets, and who buys one without, or with others, puts them in: half the one-hand swords on sale have none, and counted as they stood they
+    looked 25 to 40 damage a second weaker than the same sword made here; staves with elemental runes looked stronger or weaker than they would be (2027-01-01)."""
+    if not stats.get("pdps") or "dps" not in r["features"] or (rate := rates().get(r["base"])) is None:
         return r
-    more = sum(float(x) for x in re.findall(r"(?<![\d.])(\d+(?:\.\d+)?)% increased Physical Damage", r["mods"]))
+    marks = [(m, t) for m, t, _ in map(listings.split_mod, r["mods"].split(" | "))]
+    number = lambda words, only: sum(float(x) for m, t in marks if only(m) for x in re.findall(rf"(?<![\d.])(\d+(?:\.\d+)?)% increased {words}", t) if not t.startswith("Bonded"))  # noqa: E731
+    rune, own = (lambda m: m == "R"), (lambda m: m != "R")
+    had = number("Physical Damage", rune)
+    if had >= GREATER * sockets(r["base"]):
+        return r
     full = stats["pdps"] * (100 + price_match.BASE_QUALITY) / (100 + min(stats.get("quality", 0), price_match.BASE_QUALITY))
-    return r | {"features": r["features"] | {"dps": r["features"]["dps"] + full * GREATER * sockets(r["base"]) / (100 + more)}}
+    dps = r["features"]["dps"] + full * (GREATER * sockets(r["base"]) - had) / (100 + had + number("Physical Damage", own))
+    fast, faster = number("Attack Speed", lambda m: True), number("Attack Speed", rune)
+    dps -= sum((float(a) + float(b)) / 2 for m, t in marks if m == "R" and not t.startswith("Bonded") for a, b in re.findall(r"Adds (\d+) to (\d+) (?:Fire|Cold|Lightning|Chaos) Damage", t)) * rate * (1 + fast / 100)
+    return r | {"features": r["features"] | {"dps": dps * (100 + fast - faster) / (100 + fast)}}
+
+
+@lru_cache(None)
+def rates() -> dict[str, float]:
+    return {b["name"]: b["rate"] for b in craft_sim.bases().values() if b.get("rate")}
 
 
 def own_sales(pool: str) -> list[dict]:

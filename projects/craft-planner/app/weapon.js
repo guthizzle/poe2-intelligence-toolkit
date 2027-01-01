@@ -6,12 +6,12 @@ const number = /\d+(?:\.\d+)?/g, mid = t => t.replace(/\((-?[\d.]+)-(-?[\d.]+)\)
 const shape = t => t.replace(/[+-]?\d+(\.\d+)?/g, "#").replace(/\s+/g, " ").trim().toLowerCase(), size = t => { const n = (t.split(" / ")[0].match(number) || []).map(Number); return n.length ? n.reduce((a, b) => a + b) / n.length : 0; };
 const FULL = 3;   // prefixes, and suffixes, on a rare weapon
 /* Whether a step is worth doing: it has to bring clearly more than selling now, by what it puts at risk. Less is no surer than the prices are. */
-const pays = (step, sells) => step.worth > sells + Math.max(.2, .03 * sells, .25 * step.cost);
+const pays = (step, sells) => step.worth > sells + Math.max(.2, .08 * sells, .3 * step.cost);
 
 /* What a line adds: flat and increased physical damage, other damage, attack speed. */
 function adds(text) { const r = { flat: 0, inc: 0, el: 0, speed: 0 }; for (const t of mid(text).split(" / ")) { let m; if (m = t.match(/^Adds ([\d.]+) to ([\d.]+) (\w+) Damage$/)) r[m[3] === "Physical" ? "flat" : "el"] += (+m[1] + +m[2]) / 2; else if (m = t.match(/^([\d.]+)% increased Physical Damage$/)) r.inc += +m[1]; else if (m = t.match(/^([\d.]+)% (increased|reduced) Attack Speed$/)) r.speed += m[2] === "reduced" ? -m[1] : +m[1]; } return r; }
 /* The kind of a damage line, where the elements do the same: null for one that adds no damage. */
-const kindOf = l => l.el ? "element" : l.flat ? "flat" : l.inc ? "inc" : null;
+const kindOf = l => l.speed < 0 ? "slow" : l.el ? "element" : l.flat ? "flat" : l.inc ? "inc" : null;
 
 /* The step to take, or null to sell: what brings most, but of two that bring about the same the one that puts less at risk. */
 function pick(l, now) { let best = null; for (const s of l) if (pays(s, now) && (!best || s.worth - .15 * s.cost > best.worth - .15 * best.cost)) best = s; return best; }
@@ -26,7 +26,7 @@ function solver(c) {
   const top = K.asks.length ? K.asks.at(-1)[0] : 0, table = new Float64Array(2400); { let i = 0, a = 0; for (let d = 0; d < table.length; d++) { while (i < K.curve.length && K.curve[i][0] <= d) i++; while (a < K.asks.length && K.asks[a][0] < d) a++;
     const [x, v] = K.curve[Math.max(0, i - 1)], [y, u] = K.curve[Math.min(i, K.curve.length - 1)], mine = y > x ? v + (u - v) * (d - x) / (y - x) : v; const beats = a ? Math.max(10, 1.5 * K.asks[a - 1][1]) : Infinity; table[d] = Math.min(mine, K.under * Math.min(beats, a < K.asks.length ? K.asks[a][1] : Infinity)); } for (let d = table.length - 2; d >= 0; d--) table[d] = Math.min(table[d], table[d + 1]); }
   const price = d => table[Math.max(0, Math.min(table.length - 1, Math.round(d)))];
-  const sells = it => price(power(it));
+  const sells = it => K.levels && ![...it.s, ...it.p].some(x => /to Level of/.test(x.l.text)) ? 0 : price(power(it));   // a Chaos Orb can take the +levels off: nobody has said what it sells for then
   const taken = l => l.reduce((m, x) => m | x.l.mask, 0), pools = new Map();
   /* The prefixes that can come beside these groups, from a step that takes lines of this level and up: a line's best tier can always come. */
   const free = (mask, floor, suffix = false) => { const k = mask + "," + floor + "," + suffix; if (!pools.has(k)) { const l = (suffix ? S : R).filter(x => (x.level >= floor || x.best) && !(x.mask & mask) && x.w > 0); pools.set(k, { l, sum: l.reduce((t, x) => t + x.w, 0) }); } return pools.get(k); };
@@ -78,18 +78,38 @@ function solver(c) {
 }
 
 // --- results as rows a person can read ---
-const LOW = low;
 const ELEMENT = /^Adds .* (Fire|Cold|Lightning) Damage$/, avg = l => l.el || l.flat, near = (a, b) => Math.min(a, b) >= .7 * Math.max(a, b) || Math.abs(a - b) < 1;
 /* A run of tiers of one kind in words, from its number up to the next better run's: "Added Fire or Cold Damage averaging 50 to 76", "110 to 154% increased Physical Damage". from 0: every weaker one too; to null: every better one. */
-function called(l, from, to) { const k = kindOf(l[0]), what = k === "flat" ? "Physical" : [...new Set(l.map(x => x.text.match(ELEMENT)?.[1]).filter(Boolean))].sort().join(", ").replace(/, (?=[^,]*$)/, " or "), none = !from && to == null;
+function called(l, from, to, elements) { const k = kindOf(l[0]), what = k === "flat" ? "Physical" : [...new Set(elements || l.map(x => x.text.match(ELEMENT)?.[1]).filter(Boolean))].sort().join(", ").replace(/, (?=[^,]*$)/, " or "), none = !from && to == null;
+  if (k === "slow") return `Increased Physical Damage with reduced Attack Speed${from ? `, ${from}% or more` : ""}${to == null ? "" : `, under ${to}%`}`;
   if (k === "inc") return none ? "Any increased Physical Damage" : !from ? `Increased Physical Damage under ${to}%` : to == null ? `${from}% or more increased Physical Damage` : `${from} to ${to - 1}% increased Physical Damage`;
   return none ? `Any added ${what} Damage` : `Added ${what} Damage averaging ${!from ? `under ${to}` : to == null ? `${from} or more` : `${from} to ${to}`}`; }
+/* The elements that can still come: one on the item keeps its kind off. */
+const elements = out => [...new Set(out.map(o => o.news[0].text.match(ELEMENT)?.[1]).filter(Boolean))];
+const rank = o => o.news[0].inc && !o.news[0].flat ? o.news[0].inc : avg(o.news[0]), cut = (a, b) => /inc|slow/.test(kindOf(b.news[0])) && +high(a.news[0].text).match(number)[0] < +low(b.news[0].text).match(number)[0] ? +low(b.news[0].text).match(number)[0] : Math.round((rank(a) + rank(b)) / 2);
+/* What to take of three: every line that can come stands in one row, by what the next screen says the item is worth with it, so the highest row that's offered is the one to take.
+   [{ v, cells: { kind: "84 to 92%" }, named: [other lines worth a row], rest: any other line }], best first; heads: the kinds.
+   Ranked by kind and size alone it was wrong where the level of the line counts, as what a Chaos Orb with Omen of Whittling can still take off: up to 14 div (four readers, 2027-01-01). */
+const KINDS = { inc: "Increased Physical Damage", both: "Physical Damage with Accuracy", slow: "Physical Damage with reduced Attack Speed", flat: "Added Physical Damage, average", element: "Added", other: "" };
+function ladder(c, it, step) { const S = of(c), came = S.results(it, step).filter(o => o.q > 0), top = c.calc.asks.at(-1)?.[0] || 1e9, els = elements(came).sort(), part = (t, x) => t.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (_, a, b) => String(Math.round(+a + (b - a) * x))), points = [], seen = new Set();
+  const kind = l => { const k = kindOf(l); return !k ? "other" : k === "inc" && / to Accuracy/.test(l.text) ? "both" : k; };
+  // A tier can be wide (65 to 84%), and its best roll worth half as much again as its worst: each is looked at from end to end.
+  for (const o of came) { const l = o.news[0], k = kind(l); for (const x of k === "other" ? [.5] : [0, .33, .67, 1]) { const text = part(l.text, x), key = k === "element" ? text.replace(ELEMENT, t => t.replace(/Fire|Cold|Lightning/, "")) : text; if (seen.has(key)) continue; seen.add(key); const e = S.read(text, 0, { bn: true }), now = { ...it, p: [...it.p, e] }, b = S.best(now); points.push({ k, l, n: rank({ news: [e.l] }), v: b.worth, by: b.worth * Math.max(1, b.power / top) }); } }
+  const others = points.filter(x => x.k === "other").sort((a, b) => a.by - b.by), base = others.length ? others[0] : null, like = (a, b) => Math.abs(a - b) <= Math.max(.5, .08 * Math.max(a, b)), rest = points.filter(x => base && like(x.by, base.by)), list = points.filter(x => !rest.includes(x)).sort((a, b) => b.by - a.by), groups = []; let now = null;
+  for (const x of list) { if (now && (base && (now.top > base.by) !== (x.by > base.by) ? false : x.by >= .87 * now.top || now.top - x.by < .8)) now.l.push(x); else groups.push(now = { top: x.by, l: [x] }); } groups.forEach((g, i) => g.l.forEach(x => x.row = i));
+  const lines = {}; for (const k of Object.keys(KINDS)) if (k !== "other") lines[k] = points.filter(x => x.k === k).sort((a, b) => a.n - b.n);
+  const same = lines.both.length && lines.inc.length && lines.both.every(x => { const y = lines.inc.reduce((m, z) => Math.abs(z.n - x.n) < Math.abs(m.n - x.n) ? z : m); return Math.abs(y.n - x.n) > 4 || Math.abs(y.by - x.by) <= Math.max(1, .1 * x.by); }); if (same) { lines.inc = [...lines.inc, ...lines.both].sort((a, b) => a.n - b.n); lines.both = []; }   // told apart only where it matters
+  for (const l of Object.values(lines)) for (let i = 1; i < l.length - 1; i++) if (l[i].row != null && l[i - 1].row === l[i + 1].row && l[i - 1].row !== l[i].row && Math.abs(l[i].by - l[i - 1].by) <= Math.max(1, .15 * l[i].by)) l[i].row = l[i - 1].row;   // one number out of step with both its neighbours by next to nothing
+  const cell = (k, i) => { const l = lines[k], u = k === "flat" || k === "element" ? "" : "%", out = []; for (let a = 0; a < l.length; a++) { if (l[a].row !== i || rest.includes(l[a])) continue; let b = a; while (b + 1 < l.length && l[b + 1].row === i) b++; const edge = (x, y) => u ? Math.ceil((x.n + y.n) / 2) : Math.round((x.n + y.n) / 2), from = a ? edge(l[a - 1], l[a]) : 0, to = b < l.length - 1 ? edge(l[b], l[b + 1]) - (u ? 1 : 0) : null; out.push(!from && to == null ? "any" : to == null ? `${from}${u} or more` : !from ? `${to}${u} or less` : from >= to ? `${from}${u}` : `${from} to ${to}${u}`); a = b; } return out.reverse().join(", or "); };
+  const plain = l => { const by = new Map(); for (const x of l) { const sh = shape(x.l.text); by.set(sh, [...(by.get(sh) || []), x.l]); } return [...by.values()].map(t => { const lo = t.reduce((a, b) => size(a.text) <= size(b.text) ? a : b), hi = t.reduce((a, b) => size(a.text) >= size(b.text) ? a : b), a = low(lo.text).match(number) || [], b = high(hi.text).match(number) || []; let i = -1; return low(lo.text).replace(number, x => (i++, b[i] && b[i] !== x ? `${x} to ${b[i]}` : x)); }); };
+  const mean = l => l.reduce((t, x) => t + x.v, 0) / l.length, rows = groups.map((g, i) => ({ v: mean(g.l), by: g.top, cells: Object.fromEntries(Object.keys(lines).map(k => [k, cell(k, i)])), named: plain(g.l.filter(x => x.k === "other")) })); if (rest.length) rows.push({ v: mean(rest), by: Math.max(...rest.map(x => x.by)), cells: {}, named: [], rest: true }); rows.sort((a, b) => b.by - a.by);
+  rows.heads = Object.fromEntries(Object.keys(lines).filter(k => rows.some(r => r.cells[k])).map(k => [k, k === "element" ? `Added ${els.join(", ").replace(/, (?=[^,]*$)/, " or ")} Damage, average` : KINDS[k]])); return rows; }
 /* A step's results as rows, best first: { name, q, v, sells, out: one of it worth as much as they are on average, next }. What is worth about as little as a line that adds nothing is one row, the last. */
-function rows(c, it, step) { const S = of(c), out = S.results(it, step).filter(o => o.q > 0), total = l => l.reduce((t, o) => t + o.q, 0), rank = o => o.news[0].inc && !o.news[0].flat ? o.news[0].inc : avg(o.news[0]), groups = [];
+function rows(c, it, step) { const S = of(c), out = S.results(it, step).filter(o => o.q > 0), total = l => l.reduce((t, o) => t + o.q, 0), els = elements(out), groups = [];
   if (step.s.kind === "forge" && step.marks.length > 1) { const marks = [0, 1, 2, 5, 10, 20, 50, 100, 200, 500], by = new Map(); for (const o of out) { const k = marks.filter(m => o.v >= m).length; by.set(k, [...(by.get(k) || []), o]); } for (const l of by.values()) { const d = l.map(o => S.power(o.it)); groups.push({ l, name: `Two new lines, ${tens(Math.min(...d))} to ${tens(Math.max(...d))} damage per second` }); } }
   else { const kinds = new Map(), dull = out.filter(o => !kindOf(o.news[0])), least = dull.length ? Math.max(...dull.map(o => o.v)) : -1, low = []; for (const o of out) { if (o.v <= 1.1 * least + .5) { low.push(o); continue; } const k = kindOf(o.news[0]); kinds.set(k, [...(kinds.get(k) || []), o]); } if (low.length) groups.push({ l: low, name: "Any other line" });
     for (const [k, l] of kinds) { l.sort((a, b) => rank(a) - rank(b)); const runs = []; let now = null; for (const o of l) { if (now && near(Math.min(now.lo, o.v), Math.max(now.hi, o.v))) { now.l.push(o); now.lo = Math.min(now.lo, o.v); now.hi = Math.max(now.hi, o.v); } else runs.push(now = { l: [o], lo: o.v, hi: o.v }); }
-      const weaker = low.filter(o => kindOf(o.news[0]) === k).sort((a, b) => rank(b) - rank(a))[0], cut = (a, b) => k === "inc" ? +low_(b) : Math.round((rank(a) + rank(b)) / 2), low_ = o => LOW(o.news[0].text).match(number)[0]; runs.forEach((r, i) => { const below = i ? runs[i - 1].l.at(-1) : weaker, up = runs[i + 1]; groups.push({ l: r.l, name: called(r.l.map(o => o.news[0]), below ? cut(below, r.l[0]) : 0, up ? cut(r.l.at(-1), up.l[0]) : null) }); }); } }
+      const weaker = low.filter(o => kindOf(o.news[0]) === k).sort((a, b) => rank(b) - rank(a))[0]; runs.forEach((r, i) => { const below = i ? runs[i - 1].l.at(-1) : weaker, up = runs[i + 1]; groups.push({ l: r.l, name: called(r.l.map(o => o.news[0]), below ? cut(below, r.l[0]) : 0, up ? cut(r.l.at(-1), up.l[0]) : null, els) }); }); } }
   const mean = (l, f) => l.reduce((t, o) => t + o.q * f(o), 0) / total(l);
   return groups.map(g => { const v = mean(g.l, o => o.v), rep = [...g.l].sort((a, b) => Math.abs(a.v - v) - Math.abs(b.v - v) || b.q - a.q)[0]; return { q: total(g.l), v, sells: mean(g.l, o => o.sells), lo: Math.min(...g.l.map(o => o.v)), hi: Math.max(...g.l.map(o => o.v)), out: rep, next: next(c, rep), name: g.name, rest: g.name === "Any other line" }; }).sort((a, b) => a.rest - b.rest || b.v - a.v || b.q - a.q); }
 const tens = n => Math.round(n / 10) * 10;
@@ -99,13 +119,20 @@ const an = t => `${/^[AEIOU]/.test(t) ? "an" : "a"} ${t}`;
 const short = (c, it, g) => `${g.marks?.length > 1 ? `${g.marks.length} ${g.s.use}s` : an(g.s.use)}${g.s.kind === "chaos" ? " with Omen of Whittling" : ""}`;
 /* A step in full, for the item in hand. */
 const told = (c, it, g) => { const S = of(c), o = S.omens(g.s, it), on = g.marks ? `, on ${g.marks.map(x => `“${mid(x.l.text)}”`).join(" and ")}` : ""; return `Use ${g.marks?.length > 1 ? `${g.marks.length} ${g.s.use}s` : an(g.s.use)}${o.length ? ` with ${o.join(" and ")}` : ""}${on}${g.s.kind === "bone" ? ", then reveal it" : ""}`; };
+/* What to ask: under the cheapest as strong on sale, but no more than twice what the profit counts on or half above the strongest it beats; then down to that in two steps. */
+function tags(c, b) { const l = c.calc.asks, i = l.findIndex(a => a[0] >= .97 * b.power), above = i < 0 ? Infinity : l[i][1] * .97, beats = i ? 1.5 * l.at(i < 0 ? -1 : i - 1)[1] : Infinity, first = Math.max(b.sells, Math.min(above, Math.max(beats, 1), 2 * b.sells)); return first > 1.25 * b.sells && first - b.sells > .5 ? [first, Math.sqrt(first * b.sells), b.sells] : [first]; }
+/* How a step is done, where its name alone doesn't say. */
+const how = g => g.s.kind === "forge" ? `Mark ${g.marks.length > 1 ? "both lines" : "that line"}, then reforge once at the Forgemaster’s Bench: a reforged item can’t be marked again.` : g.s.kind === "bone" ? "Then reveal it at the Well of Souls." : "";
 /* What a step uses up: [[material, how many]]. */
 const uses = (c, it, g) => [[g.s.use, g.marks?.length || 1], ...of(c).omens(g.s, it).map(o => [o, 1])];
 /* A copied item as the solver's: { it } or { no: why it can't be worked out }. */
-function parse(c, item) { const S = of(c), it = { p: [], s: [] }; let hidden = null; if (item.mods.some(m => !m.side && !/unrevealed/i.test(m.text))) return { no: "That copy doesn’t say which lines are prefixes and suffixes. Press Ctrl+Alt+C, not Ctrl+C." };
+function parse(c, item) { const S = of(c), it = { p: [], s: [] }; let hidden = null; const head = item.text.split(/\n-{4,}/)[0], level = +(item.text.match(/Item Level: (\d+)/) || [])[1];
+  if (c.base && !head.split("\n").some(t => t.trim() === c.base || t.includes(c.base) && /Magic|Normal/.test(head))) return { no: `That isn’t ${an(c.base)}. This page is for ${c.base} only.` };
+  if (level && level < c.level) return { no: `It is item level ${level}. The best lines need ${c.level} or more, so these steps and prices don’t hold for it.` };
+  if (item.mods.some(m => !m.side && !/unrevealed/i.test(m.text))) return { no: "That copy doesn’t say which lines are prefixes and suffixes. Press Ctrl+Alt+C, not Ctrl+C." };
   for (const m of item.mods) { if (/unrevealed|^desecrated (prefix|suffix)/i.test(m.text)) { hidden = m.side || "prefix"; continue; } it[m.side === "suffix" ? "s" : "p"].push(S.read(m.text, m.side === "suffix" ? 1 : 0, { lk: !!m.locked, bn: !!m.bone })); }
   const levels = item.mods.filter(m => /to Level of/.test(m.text)).map(m => m.text).sort().join(); if (levels !== c.calc.levels) return { no: `The price here is for ${c.calc.levels || "one without +levels"} only. ${levels ? `Yours has ${levels}` : "Yours has no +levels"}, so ask Claude what it brings.` };
   return { it, hidden: hidden || /unrevealed/i.test(item.text) && (hidden || "prefix") }; }
-return { of, rows, told, uses, parse, next, short, called, kindOf, mid, low, high, shape, size, adds, tens, an };
+return { of, ladder, tags, how, rows, told, uses, parse, next, short, called, kindOf, mid, low, high, shape, size, adds, tens, an };
 })();
 if (typeof module !== "undefined") module.exports = Weapon;
