@@ -18,10 +18,11 @@ function pick(l, now) { let best = null; for (const s of l) if (pays(s, now) && 
 const made = new Map(), had = new WeakMap(), of = c => { if (!had.has(c)) had.set(c, of_(c)); return had.get(c); }, of_ = c => { const k = [c.id, c.at, c.calc.under, c.calc.asks, c.calc.steps.map(s => s.cost)].join("|"); if (!made.has(k)) { if (made.size > 20) made.clear(); made.set(k, solver(c)); } return made.get(k); };   // by what it is, not by the object: the store hands out a new copy each time
 function solver(c) {
   const K = c.calc, W = c.weapon, half = k => W.hit[k] ? (W.hit[k][0] + W.hit[k][1]) / 2 : 0, phys = half("Physical"), other = half("Fire") + half("Cold") + half("Lightning") + half("Chaos");
-  const L = K.lines.map(([side, bone, w, level, tier, groups, family, best, text], id) => ({ id, side, bone: !!bone, w, level, tier, groups, family, best: !!best, text, mask: groups.reduce((m, g) => m | 1 << g, 0), ...adds(text) }));
+  const L = K.lines.map(([side, bone, w, level, tier, groups, family, best, text, lords], id) => ({ id, lords: lords || [], side, bone: !!bone, w, level, tier, groups, family, best: !!best, text, mask: groups.reduce((m, g) => m | 1 << g, 0), ...adds(text) }));
   const P = L.filter(l => l.side === 0), S = L.filter(l => l.side === 1 && !l.bone), B = P.filter(l => l.bone), R = P.filter(l => !l.bone);
   const damage = (flat, inc, el, speed) => ((phys + flat) * (1 + (inc + W.runes) / 100) * 1.2 + el + other) * (1 + speed / 100) * W.rate;
-  const power = it => { let f = 0, i = 0, e = 0, s = 0; for (const x of it.p) { f += x.l.flat; i += x.l.inc; e += x.l.el; } for (const x of it.s) s += x.l.speed; return damage(f, i, e, s); };
+  const power = it => { let f = 0, i = 0, e = 0, s = 0; for (const x of it.p) { f += x.l.flat; i += x.l.inc; e += x.l.el; s += x.l.speed; } for (const x of it.s) s += x.l.speed;   // a bone's prefix can slow it
+    return damage(f, i, e, s); };
   /* What it asks by its damage: the cheapest with the same +levels on sale now, as one line that always rises, each point over 3% of damage either way, as one odd listing says little. An ask more than twice
      the one below it counts as twice: one bow at a mirror made every bow above the next worth half a mirror. What it sells for is the share of that the owner's own sales brought.
      One price for the profit, for the reveal's order and for the tag: with two, the page ranked lines one way and then asked another (eight readers, 2027-01-01). */
@@ -46,17 +47,19 @@ function solver(c) {
   function steps(it) { const out = [], mask = taken(it.p), locked = it.p.some(x => x.lk) || it.s.some(x => x.lk), open = it.p.length < FULL;
     for (const s of K.steps) {
       if (s.kind === "add" && open) { const f = free(mask, s.floor); if (f.sum) out.push({ s, cost: cost(s, it), worth: f.l.reduce((t, l) => t + l.w * value({ ...it, p: [...it.p, at(l)] }), 0) / f.sum - cost(s, it) }); }
-      if (s.kind === "bone" && open && ![...it.p, ...it.s].some(x => x.bn)) { const r = reveal(it, s.floor), pay = cost(s, it); out.push({ s, cost: pay, worth: r.worth - pay }); if (s.echoCost) out.push({ s, echo: r.worth, cost: pay + s.echoCost, worth: r.l.reduce((t, x) => t + x.q * Math.max(x.v, r.worth), 0) - pay - s.echoCost }); }
+      if (s.kind === "bone" && open && ![...it.p, ...it.s].some(x => x.bn)) { const r = reveal(it, s.floor), pay = cost(s, it); out.push({ s, cost: pay, worth: r.worth - pay }); if (B.length) for (const [name, lord, price] of K.lords || []) if (B.some(x => kindOf(x) && x.lords.includes(lord) && !(x.mask & mask))) out.push({ s, lord: [name, lord], cost: pay + price, worth: reveal(it, s.floor, lord).worth - pay - price });
+        if (s.echoCost) out.push({ s, echo: r.worth, cost: pay + s.echoCost, worth: r.l.reduce((t, x) => t + x.q * Math.max(x.v, r.worth), 0) - pay - s.echoCost }); }
       if (s.kind === "forge" && !locked && !open) for (const marks of sets(it.p)) out.push({ s, marks, cost: s.cost * marks.length, worth: forge(it, marks, s) - s.cost * marks.length });
     } return out; }
   const sets = l => [...l.map(x => [x]), ...l.flatMap((x, i) => l.slice(i + 1).map(y => [x, y]))];
   /* The marked lines give way to as many new ones, which are fractured. Only on full prefixes: with room left, filling it first costs next to nothing and shows more of what to mark. Nothing follows it then. */
-  function forge(it, marks, s) { const rest = it.p.filter(x => !marks.includes(x)), mask = taken(rest), f = few(mask, s.floor); let F = 0, I = 0, E = 0, V = 0, t = 0; for (const x of rest) { F += x.l.flat; I += x.l.inc; E += x.l.el; } for (const x of it.s) V += x.l.speed;
+  function forge(it, marks, s) { const rest = it.p.filter(x => !marks.includes(x)), mask = taken(rest), f = few(mask, s.floor); let F = 0, I = 0, E = 0, V = 0, t = 0; for (const x of rest) { F += x.l.flat; I += x.l.inc; E += x.l.el; V += x.l.speed; } for (const x of it.s) V += x.l.speed;
     const A = phys + F, M = 1 + (I + W.runes) / 100, speed = (1 + V / 100) * W.rate, top = table.length - 1, all = (g, flat, inc, el) => { let u = 0; for (let i = 0; i < g.w.length; i++) { const d = ((A + flat + g.flat[i]) * (M + (inc + g.inc[i]) / 100) * 1.2 + el + g.el[i]) * speed + .5 | 0; u += g.w[i] * table[d < top ? d : top]; } return u / g.sum; };
     E += other; if (marks.length === 1) return all(f, 0, 0, E); for (const a of f.l) { const g = few(mask | a.mask, s.floor); t += a.w / f.sum * all(g, a.flat, a.inc, E + a.el); } return t; }
   /* A reveal: three lines of different kinds, one of them surely a bone's own and each other one with the chance `share`. { worth, l: [{ l, v, q: how often it is the best of the three }] } best first. */
   const shown = new Map();
-  function reveal(it, floor) { const k = key(it) + "|" + floor; if (shown.has(k)) return shown.get(k); const mask = taken(it.p), n = free(mask, floor).l, d = B.filter(x => !(x.mask & mask)), l = [...n.map(x => [x, x.w, 0]), ...d.map(x => [x, 0, 1])].map(([x, a, b]) => ({ l: x, a, b, v: value({ ...it, p: [...it.p, at(x, { bn: true })] }) })).sort((x, y) => y.v - x.v || y.l.level - x.l.level);
+  function reveal(it, floor, lord = "") { const k = key(it) + "|" + floor + lord; if (shown.has(k)) return shown.get(k); const mask = taken(it.p), n = lord ? [] : free(mask, floor).l, d = B.filter(x => !(x.mask & mask) && (!lord || x.lords.includes(lord))), l = [...n.map(x => [x, x.w, 0]), ...d.map(x => [x, 0, 1])].map(([x, a, b]) => ({ l: x, a, b, v: value({ ...it, p: [...it.p, at(x, { bn: true })] }) })).sort((x, y) => y.v - x.v || y.l.level - x.l.level);
+    if (lord && new Set(l.map(x => x.l.family)).size <= 3) { l.forEach((x, i) => x.q = i ? 0 : 1); const r = { worth: l[0].v, l }; shown.set(k, r); return r; }   // all it can offer is offered
     const fam = new Map(); for (const x of l) if (!fam.has(x.l.family)) fam.set(x.l.family, fam.size); const N = fam.size, A = new Float64Array(N), D = new Float64Array(N); let a = 0, b = 0; for (const x of l) { x.f = fam.get(x.l.family); A[x.f] += x.a; D[x.f] += x.b; a += x.a; b += x.b; } const sa = a, sb = b, SA = A.slice(), SB = D.slice(), h = K.share;
     /* The chance that all three are among the lines still counted in A and D. */
     const all = () => { let t = 0; const first = sb ? D : A, one = sb || sa, plays = !sb ? [[A, A, SA, SA, sa, sa, 1]] : [[D, D, SB, SB, sb, sb, h * h], [D, A, SB, SA, sb, sa, h * (1 - h)], [A, D, SA, SB, sa, sb, h * (1 - h)], [A, A, SA, SA, sa, sa, (1 - h) * (1 - h)]]; for (const [X, Y, sx, sy, mx, my, q] of plays) { let y_ = 0; for (let i = 0; i < N; i++) y_ += Y[i]; for (let i = 0; i < N; i++) if (first[i]) for (let j = 0; j < N; j++) if (j !== i && X[j]) { const r = my - sy[i] - sy[j], m = mx - sx[i]; if (r > 1e-9 && m > 1e-9) t += q * first[i] / one * X[j] / m * (y_ - Y[i] - Y[j]) / r; } } return t; };
@@ -65,7 +68,7 @@ function solver(c) {
   /* Every result of a step: [{ q, it, news: [lines], v }]. */
   function results(it, step) { const { s, marks } = step, mask = taken(it.p), out = [];
     if (s.kind === "add") { const f = free(mask, s.floor); for (const l of f.l) out.push({ q: l.w / f.sum, it: { ...it, p: [...it.p, at(l)] }, news: [l] }); }
-    if (s.kind === "bone") { const l = reveal(it, s.floor).l, again = step.echo == null ? 0 : l.reduce((t, x) => t + (x.v < step.echo ? x.q : 0), 0); for (const x of l) out.push({ q: (step.echo != null && x.v < step.echo ? 0 : x.q) + again * x.q, it: { ...it, p: [...it.p, at(x.l, { bn: true })] }, news: [x.l] }); }
+    if (s.kind === "bone") { const l = reveal(it, s.floor, step.lord?.[1]).l, again = step.echo == null ? 0 : l.reduce((t, x) => t + (x.v < step.echo ? x.q : 0), 0); for (const x of l) out.push({ q: (step.echo != null && x.v < step.echo ? 0 : x.q) + again * x.q, it: { ...it, p: [...it.p, at(x.l, { bn: true })] }, news: [x.l] }); }
     if (s.kind === "forge") { const rest = it.p.filter(x => !marks.includes(x)), m = taken(rest), f = few(m, s.floor), put = (q, l) => out.push({ q, it: { ...it, p: [...rest, ...l.map(x => at(x, { lk: true }))] }, news: l }); for (const a of f.l) { if (marks.length === 1) { put(a.w / f.sum, [a]); continue; } const g = few(m | a.mask, s.floor); if (!g.sum) put(a.w / f.sum, [a]); for (const b of g.l) put(a.w / f.sum * b.w / g.sum, [a, b]); } }
     for (const o of out) { o.v = value(o.it); o.sells = sells(o.it); } return out; }
   /* The one decision: { sells, power, go: the best step with what it brings, or null to sell, others: the rest, best first }. */
@@ -120,7 +123,7 @@ const tens = n => Math.round(n / 10) * 10;
 function next(c, o) { const b = of(c).best(o.it); return b.go ? short(c, o.it, b.go) : "sell it"; }
 const an = t => `${/^[AEIOU]/.test(t) ? "an" : "a"} ${t}`;
 const short = (c, it, g) => `${g.marks?.length > 1 ? `${g.marks.length} ${g.s.use}s` : an(g.s.use)}`;
-const ECHO = "Omen of Abyssal Echoes", with_ = (c, it, g) => [...of(c).omens(g.s, it), ...(g.echo != null ? [ECHO] : [])];
+const ECHO = "Omen of Abyssal Echoes", with_ = (c, it, g) => [...of(c).omens(g.s, it), ...(g.lord ? [g.lord[0]] : []), ...(g.echo != null ? [ECHO] : [])];
 /* A step in full, for the item in hand. */
 const told = (c, it, g) => { const o = with_(c, it, g), on = g.marks ? `, on ${g.marks.map(x => `“${mid(x.l.text)}”`).join(" and ")}` : ""; return `Use ${g.marks?.length > 1 ? `${g.marks.length} ${g.s.use}s` : an(g.s.use)}${o.length ? ` with ${o.join(" and ")}` : ""}${on}${g.s.kind === "bone" ? ", then reveal it" : ""}`; };
 /* What to ask: what the cheapest as strong asks, then down to what the profit counts on. */

@@ -11,7 +11,7 @@ function open(craft, openers) { const hear = {}, kept = {}; let told = () => {},
   const tell = () => told({ docs: Object.entries(kept).map(([id, d]) => ({ id, data: () => d })) }), db = { doc: k => ({ set: async d => { kept[k.split("/")[1]] = d; }, delete: async () => { delete kept[k.split("/")[1]]; } }), collection: () => ({ onSnapshot: f => { told = f; tell(); } }) };
   const ctx = { href: (...p) => p.join("/"), title() {}, changed() {}, toast() {}, copy() {}, waiting: () => "", go: (...p) => view.route(p), watch: async (f, say) => say({ crafts: [craft], openers, tries: [], chaos: 1 }), db: Promise.resolve(db) };
   view = Views.crafts.mount(el, ctx);
-  return { el, view, put(m) { for (const k in kept) delete kept[k]; kept.x = m; tell(); view.route(["crafts"]); view.route(["make", "x"]); }, item: () => kept.x, press: (n, what = "got") => hear.click({ target: { closest: () => ({ dataset: { [what]: String(n) } }) } }), paste: (text, id = "cr-paste") => hear.submit({ preventDefault() {}, target: { id, querySelector: () => ({ value: text }) } }) }; }
+  return { el, view, put(m) { m = { ...m, craft: view.kept(m.craft) }; for (const k in kept) delete kept[k]; kept.x = m; tell(); view.route(["crafts"]); view.route(["make", "x"]); }, item: () => kept.x, press: (n, what = "got") => hear.click({ target: { closest: () => ({ dataset: { [what]: String(n) } }) } }), paste: (text, id = "cr-paste") => hear.submit({ preventDefault() {}, target: { id, querySelector: () => ({ value: text }) } }) }; }
 const words = html => html.replace(/<\/(p|h2|h3|li|td|small|div|button)>/g, "\n").replace(/<[^>]*>/g, "").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n));
 
 // --- the item as the game copies it ---

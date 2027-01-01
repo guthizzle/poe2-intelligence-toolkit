@@ -21,6 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import craft_market as market
+import craft_rules
 import craft_sim
 import listings
 import prices
@@ -141,10 +142,12 @@ def counted(base: str, pool: str, lines: str) -> tuple[list[list[float]], str]:
     mine = [x for x in market.own_sales(pool) if x["features"].get("dps") and kinds.get(x["base"]) == kinds[base] and (now - x["time"]).total_seconds() < 2 * DAYS * 86400 and all(x["features"].get(k) == v for k, v in need.items())]
     if len(mine) < FEW or not like:
         return shares, how
-    said = sum((a := line(like, x["features"]["dps"])) * part(shares, a) for x in mine)
-    less = min(1.0, (sum(x["div"] for x in mine) + CHEAP[1]) / (said + CHEAP[1]))
-    how += f". {len(mine)} you sold with the same +levels brought {sum(x['div'] for x in mine):.0f} div where that makes {said:.0f} today" + (f", so all of it is lowered to {less:.0%}" if less < 0.98 else ", so nothing is taken off")
-    return ([[a, u * less] for a, u in shares] if less < 0.98 else shares), how
+    pairs = [(x["div"], a, a * part(shares, a)) for x in mine for a in [line(like, x["features"]["dps"])]]
+    said = sum(w for *_, w in pairs)
+    less = lambda l, weight: min(1.0, (sum(x for x, *_ in l) + weight) / (sum(w for *_, w in l) + weight))  # noqa: E731
+    low, high = less([p for p in pairs if p[1] <= CHEAP[0]], LITTLE), less(pairs, CHEAP[1])
+    how += f". {len(mine)} you sold with the same +levels brought {sum(x['div'] for x in mine):.0f} div where that makes {said:.0f} today" + (f", so it is lowered: to {min(low, high):.0%} for asks up to {CHEAP[0]} div and to {high:.0%} above" if min(low, high) < 0.98 else ", so nothing is taken off")
+    return [[a, u * (min(low, high) if a <= CHEAP[0] else high)] for a, u in shares], how
 
 
 def can(r: dict) -> bool:
@@ -167,7 +170,7 @@ def work_out(made: dict, r: dict, tries: int = 4000, **more) -> dict:
     curve: list[list[float]] = []
     for d, v in sorted(x for l in ends for x in l):
         curve.append([round(d), round(max(v, curve[-1][1] if curve else 0), 2)])
-    calc = {"steps": steps(), "curve": curve, "asks": asks(r), "under": counted(r["base"], r["pool"], levels(first["lines"]))[0],
+    calc = {"steps": steps(), "lords": lords(), "curve": curve, "asks": asks(r), "under": counted(r["base"], r["pool"], levels(first["lines"]))[0],
             "levels": levels(first["lines"]), "start": [[want.get(market.shape(x["text"]), x["text"]).replace("\n", " / "), int(x["side"] == "suffix"), int(bool(x["locked"]))] for x in first["lines"]], "first": begin}
     done = subprocess.run(["node", str(RUN)], input=json.dumps({"craft": made, "sim": str(craft_sim.exported(craft_sim.bases()[r["base"].lower()]["pool"])), "calc": calc, "tries": tries, **more}), capture_output=True, text=True, encoding="utf-8")
     if done.returncode:
@@ -267,6 +270,12 @@ def steps() -> list[dict]:
     return [{"use": u, "kind": k, "cost": round(cost[u], 5), "omen": o, "omenCost": round(cost[o], 5) if o else 0, "echoCost": round(cost.get(ECHO, 0), 5) if k == "bone" else 0} for u, k, o in STEPS if u in cost and (not o or o in cost)]
 
 
+def lords() -> list[list]:
+    """[[omen, its lord, div]]: with one, a reveal offers that lord's lines only."""
+    cost = craft_sim.material_prices()["div"]
+    return [[o, lord, round(cost[o], 5)] for o, lord in craft_rules.LORDS.items() if o in cost]
+
+
 def scan(hours: float, kinds: list[str]) -> list[dict]:
     """Every weapon with +levels seen on sale in the last hours, magic or rare, and what the best way on from it makes of it: [{"gain", "price", "worth", "now", "go", "item"}], best first.
     A magic one gets its attack speed by essence first. Prices: only what asks allow, so a slot with few listings of its +levels isn't looked at."""
@@ -292,7 +301,7 @@ def scan(hours: float, kinds: list[str]) -> list[dict]:
         b = bases[base]
         tasks.append({"base": base, "level": ilvl, "levels": lv, "weapon": craft_page.weapon({"base": base, "places": [{"dps": 1}]}), "asks": asked(base, b["pool"], lv)[0], "under": counted(base, b["pool"], lv)[0], "items": items, "sim": str(craft_sim.exported(b["pool"]))})
     haste = craft_sim.material_prices()["div"]["Greater Essence of Haste"]
-    run = lambda part: json.loads(subprocess.run(["node", str(RUN)], input=json.dumps({"scan": part, "steps": steps(), "haste": haste}), capture_output=True, text=True, encoding="utf-8", check=True).stdout)  # noqa: E731
+    run = lambda part: json.loads(subprocess.run(["node", str(RUN)], input=json.dumps({"scan": part, "steps": steps(), "lords": lords(), "haste": haste}), capture_output=True, text=True, encoding="utf-8", check=True).stdout)  # noqa: E731
     with ThreadPoolExecutor(WIDE) as pool:
         for got in pool.map(run, [tasks[i::WIDE] for i in range(WIDE)]):
             out += got

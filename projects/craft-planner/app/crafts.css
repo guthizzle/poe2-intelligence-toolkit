@@ -29,3 +29,4 @@
 .crafting .fold>summary h2{display:inline}
 .crafting .ladder td[colspan]{padding-right:0}
 @media(max-width:760px){.crafting .asks td,.crafting .asks th{padding-right:10px}.crafting .ladder{font-size:14px;width:100%}.crafting .ladder th{font-size:12px}.crafting .ladder .num,.crafting .ladder th:last-child{padding-right:0;text-align:right}}
+@media(max-width:760px){.crafting .ladder.many{font-size:12px}.crafting .ladder.many th{font-size:11px;overflow-wrap:anywhere}.crafting .ladder.many td,.crafting .ladder.many th{padding-right:5px}}
