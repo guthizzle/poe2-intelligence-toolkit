@@ -1180,7 +1180,7 @@ def cmd_review(a) -> int:
     if not a.verdict:
         by = [x["verdict"] for x in asked("select verdict, max(at) from craft_review where run = ? and part = 'craft' group by reviewer", (r["id"],))]
         ready = by.count("pass") >= PASSED["craft"]
-        if a.part in ("page", "use") and not ready:
+        if a.part in ("page", "use") and not ready and not a.anyway:   # the owner, 2027-01-02: the page may be read on any older craft until it passes
             raise SystemExit(f"Not yet: whether the craft is worth making comes first. {by.count('pass')} of {PASSED['craft']} readers of the craft passed it")
         a.part = a.part or ("page" if ready else "craft")
         import craft_page   # imports this file

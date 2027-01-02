@@ -321,8 +321,8 @@ class Market(unittest.TestCase):
         import craft_weapon
         even = lambda mean: [mean * k / 50 for k in range(101)]  # noqa: E731   from nothing to twice the average
         start = lambda a, mean: [a, mean, mean, even(mean), 2.0]  # noqa: E731
-        got = craft_weapon.by_one_rule([[120, 6.0, 6.0, .5, 8.0]], [start(a, a / 10) for a in (110, 100, 60, 50)], [start(a, a / 10) for a in (130, 140, 160)])
-        self.assertEqual([(a, most, left) for a, most, left, *_ in got], [(160, 8.0, 8.0), (120, 6.0, 6.0), (100, 5.0, 5.0), (60, 3.0, 3.0)])
+        got = craft_weapon.by_one_rule([[120, 6.0, 6.0, .5, 8.0]], [start(a, a / 10) for a in (130, 110, 100, 60, 50, 140, 160)])
+        self.assertEqual([(a, most, left) for a, most, left, *_ in got], [(160, 8.0, 8.0), (140, 7.0, 7.0), (130, 6.5, 6.5), (120, 6.0, 6.0), (100, 5.0, 5.0), (60, 3.0, 3.0)])
         self.assertTrue(all(most / left == 1 for _, most, left, *_ in got), "the same profit for each div paid")
 
     def test_a_very_fast_batch_counts_as_a_whole_and_fits_one_inventory(self):

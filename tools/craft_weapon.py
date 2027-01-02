@@ -176,7 +176,7 @@ def worth_paying(r: dict, sums: dict, weaker: list[list[float]], main: float, li
     return rows
 
 
-def by_one_rule(rows: list[list[float]], weaker: list[list[float]], stronger: list[list[float]]) -> list[list[float]]:
+def by_one_rule(rows: list[list[float]], others: list[list[float]]) -> list[list[float]]:
     """The table with every price by the rule of its first row: as much as leaves the same profit for each div paid, and loses money no more often. A rule for each row made the page refuse one of 146 at 9 div
     and take one of 117 at 7, which earned half, while 116 was worth 5 (2027-01-02)."""
     first, paid0, left, loses, _ = rows[0]
@@ -184,19 +184,19 @@ def by_one_rule(rows: list[list[float]], weaker: list[list[float]], stronger: li
         most = math.floor(10 * min(mean / (1 + left / paid0), sorted(nets)[int(loses * (len(nets) - 1))])) / 10
         return [a, most, round(mean - most, 1), round(sum(x < most for x in nets) / len(nets), 2), round(most + paid, 1)]
     up, down = [rows[0]], []
-    for a, mean, _, nets, paid in stronger:   # upwards
+    for a, mean, _, nets, paid in sorted(x for x in others if x[0] > first):   # upwards
         x = row(a, mean, nets, paid)
-        if a - up[0][0] >= 5 and x[1] >= 1.2 * up[0][1]:
+        if a - up[0][0] >= 5 and x[1] >= 1.05 * up[0][1]:   # a row for each ten: with wide ones 139 was worth 7 and 140 was worth 11
             up.insert(0, x)
     top = paid0
-    for a, mean, _, nets, paid in weaker:   # downwards
+    for a, mean, _, nets, paid in sorted((x for x in others if x[0] < first), reverse=True):   # downwards
         x = row(a, mean, nets, paid)
         if first - a < 5:
             continue
         if x[1] < max(0.3, 0.15 * paid0) or x[2] < PAYS:
             break
         x[1] = min(x[1], (down or up)[-1][1])
-        if down and x[1] >= 0.8 * top:   # nearly as good as the row's best: one row, at the lower of the two
+        if down and x[1] >= 0.9 * top:   # nearly as good as the row's best: one row, at the lower of the two
             down.pop()
         else:
             top = x[1]
@@ -269,7 +269,7 @@ def onto(made: dict, r: dict, buy) -> dict:
             limit["most"] = max(limit["most"], {"amount": math.ceil(batch["start"]), "unit": "divine"}, key=lambda m: m["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(m["unit"], cost["Exalted Orb"]))
             some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
             listed = {"listed": len(some), "seen": max(x[2] for x in some)}
-        limit["table"] = rows = by_one_rule(rows, out["weaker"], out["stronger"])
+        limit["table"] = rows = by_one_rule(rows, out["weaker"] + out["stronger"])
         if rows[0][1] > limit["most"]["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(limit["most"]["unit"], cost["Exalted Orb"]):   # the search has to show the strongest ones too
             limit["most"] = {"amount": math.ceil(rows[0][1]), "unit": "divine"}
         some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
