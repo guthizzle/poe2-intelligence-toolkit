@@ -23,7 +23,7 @@ const mean = t => { const n = (t.split(" / ")[0].match(/\d+(\.\d+)?/g) || []).ma
    levels that hold only the same one kind are one: of two such lines the higher roll is the better, which needs no row. once: what a second look brings, or null; no level reaches across it. */
 function guide(points, once = null) { if (!points.length) return []; const kinds = new Map(); for (const x of points) kinds.set(x.kind, [...(kinds.get(x.kind) || []), { ...x, n: mean(x.text) }]);
   for (const l of kinds.values()) { let up = 0; l.sort((a, b) => a.n - b.n || a.v - b.v); for (const x of l) x.by = up = Math.max(up, x.v); }   // a better roll never stands lower
-  const all = [...kinds.values()].flat().sort((a, b) => b.by - a.by), base = all.at(-1).by, low = x => x.by <= base + Math.max(.5, .2 * base), good = all.filter(x => !low(x)), rest = all.filter(low);
+  const all = [...kinds.values()].flat().sort((a, b) => b.by - a.by), base = all.at(-1).by, low = x => x.by <= base + Math.max(.8, .1 * base), good = all.filter(x => !low(x)), rest = all.filter(low);
   const levels = [], one = l => l.every(x => x.kind === l[0].kind) ? l[0].kind : null, side = x => once != null && x.by < once;
   for (const x of good) { const l = levels.at(-1); if (l && side(l[0]) === side(x) && (x.by >= .78 * l[0].by || l[0].by - x.by < .8)) l.push(x); else levels.push([x]); }
   for (let i = 1; i < levels.length; i++) if (one(levels[i]) && one(levels[i]) === one(levels[i - 1]) && side(levels[i][0]) === side(levels[i - 1][0])) levels[i - 1].push(...levels.splice(i--, 1)[0]);
