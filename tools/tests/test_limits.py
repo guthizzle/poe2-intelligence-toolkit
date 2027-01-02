@@ -54,6 +54,10 @@ class Found(unittest.TestCase):
         self.assertTrue(any("Second Wind III" in x and "10 s of cooldown" in x for x in how["cluster grenade"]))
         self.assertFalse(any("Invigorating Hate" in x or "Second Wind" in x for x in how["spark"]))
 
+    def test_a_skill_that_spends_every_charge_is_paid_for_each(self):
+        share = {name: max([r[0] for r in limits.gives_back(name) if r[2] == "maximum mana"], default=0) for name in ("falling thunder", "rend")}
+        self.assertGreater(share["falling thunder"], 2.5 * share["rend"])
+
     def test_what_left_the_game_breaks_nothing(self):
         self.assertEqual([p["name"] for p in limits.pieces() if "Kingsguard" in p["name"] and p["source"] == "runes"], [])
 
