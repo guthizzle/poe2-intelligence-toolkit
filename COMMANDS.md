@@ -185,7 +185,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `sold.py`: what your rares really sold for
 - `money.py`: how far you are from a mirror, and what sells fast, for your app's Money tab
 - `price_page.py`: packs the newest prices for your app's Price check tab, where you paste an item to see what it's worth
-- `price_error.py`: how far off our prices are for each modifier and kind of item, measured on what you sold and what stayed unsold
+- `price_error.py`: how far off our prices are for each modifier and kind of item, measured on what you sold and what stayed unsold; `--planned`: what crafts would have been planned at for each rare you sold
 - `atlas_trees.py`: which atlas points to take first for each farm, and the data behind the Atlas tab
 - `decorations.py`: every hideout decoration, which ones you have and how big they are
 - `hideout.py`: your hideout layouts: change a piece, check that nothing clips, draw it in 3D, write the file you import

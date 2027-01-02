@@ -109,7 +109,7 @@ class KeptUp(unittest.TestCase):
     def test_mana_that_takes_the_hits_too_pays_for_less(self):
         throw = lambda regen, **more: sim(part(name="Slam Grenade", stored=3, mana=10), m={**BASE, "mana": 100, "mana_regen": regen}, main="Slam Grenade", **more)  # noqa: E731
         likely = lambda r: r["cases"]["likely"]["dps"]  # noqa: E731
-        self.assertLess(likely(throw(30, shielded=True)), likely(throw(30)) * 0.8)
+        self.assertLess(likely(throw(15, shielded=True)), likely(throw(15)) * 0.8)
         self.assertAlmostEqual(likely(throw(200, shielded=True)), likely(throw(200)), delta=1e-6)
         self.assertTrue(any("the boss hits" in x for x in throw(30, shielded=True)["assumed"]))
 

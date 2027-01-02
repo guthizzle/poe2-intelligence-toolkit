@@ -1,11 +1,11 @@
 ---
-id: "0082"
+id: "0083"
 title: A build search plays the fight, holds travel and area, and a draft is failed cheaply
 summary: In a build job every search plays the fight out and holds travel and area; fail_fast.py fails a draft cheaply.
 status: working
 date: 2027-01-02
 ---
-# 0082: A build search plays the fight by itself
+# 0083: A build search plays the fight by itself
 
 **Why.** Twelve of twelve practice builds failed their first review. Searches ranked by Path of Building's best case, and the fight was only played afterwards, so they found
 builds that were good at the wrong thing: bonuses counted as always on, mana that two boss hits emptied, clear and travel found missing at the end. The played-out fight and the

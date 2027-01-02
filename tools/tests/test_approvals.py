@@ -57,6 +57,7 @@ GAME = {  # what the made-up game holds
     "pool": made_up_pool,
     "mod_texts": lambda: {},
     "limited_runes": lambda: {"Lone Rune": 1},
+    "anointable": lambda: {"Real Notable"},
     "shared_runes": lambda: {"Old Eye": "Ancient Thing", "Old Skull": "Ancient Thing"},
 }
 

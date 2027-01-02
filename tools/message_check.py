@@ -20,7 +20,7 @@
   unanswered     with --asked: a skill, support, unique or passive that the owner named, and neither the reply nor the notes say a word about it
   dodges         last_read.py pack: the main skill is held down, and nothing says what it does on a boss that makes you let go
   walks          it says that you walk or move while using the skill, and leaves out how slowly (a build once moved at 9% of normal speed)
-  corrupted-link a trade link, here or in a file it comes with, whose Corrupted filter isn't set (the owner, 2027-01-02)
+  wrong-link     a trade link, here or in a file it comes with, that can't find what it is for: corrupted copies of what is still changed, or a line asked for where the item never has it
   long           over 1,500 characters: the detail belongs in what comes with it
 
 It reads words only, not whether they are true. A line that starts with "Receipt" isn't judged. Exit code 1 when it finds something. Stdlib only.
@@ -69,8 +69,8 @@ def judge(text: str, kind: str = "", shown: list[str] = ()) -> list[tuple[str, s
     if kind in ("", "craft", "price"):
         found("gamble", re.compile(r"\bgambl\w+", re.I), "a craft without a sale is \"unproven\"")
     found("checker-words", OURS, "words of our own checks")
-    if open_ := trade_link.unset(text + "\n".join(Path(f).read_text(encoding="utf-8", errors="replace") for f in shown if Path(f).suffix.lower() in (".md", ".html", ".txt") and Path(f).is_file())):
-        out.append(("corrupted-link", f"trade links that show corrupted items too: {', '.join(dict.fromkeys(open_))}. Make them again with tools/trade_link.py, which sets Corrupted to No (--filter corrupted=yes when one is wanted)"))
+    for wrong in trade_link.misfits("\n".join([text, *(Path(f).read_text(encoding="utf-8", errors="replace") for f in shown if Path(f).suffix.lower() in (".md", ".html", ".txt") and Path(f).is_file())])):
+        out.append(("wrong-link", f"a trade link that doesn't find what it is for. {wrong}. Make it again with tools/trade_link.py"))
     if kind in ("", "build") and (said := walks_said(text)):
         out.append(("walks", f"it says that you walk while using the skill, and not how slowly: \"{said}\". Say the share of normal speed that build_check.py gives (slow-while-using)"))
     seen = re.sub(r"\[([^\]]*)\]\([^)\s]*\)", r"\1", text)     # a link's address isn't read

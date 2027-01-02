@@ -189,7 +189,7 @@ def asks(r: dict) -> dict:
             n = sum(x["side"] == side for x in first["lines"])
             mods.append(f"# {side.title()} Modifiers :: {n}:{n}")
     free = craft.free_of(r)
-    return {"base": "" if anywhere(r) or r.get("bases") else r["base"], "mods": mods, "not": [x[1:-1] for x in free if x[0] == "“"], "want": want, "strong": least_, "filters": ["corrupted=no", *([] if quick(r) else [f"ilvl={r['item_level']}"]), *(f"{k}={v}:" for k, v in least_.items()),
+    return {"base": "" if anywhere(r) or r.get("bases") else r["base"], "mods": mods, "not": [x[1:-1] for x in free if x[0] == "“"], "want": want, "strong": least_, "filters": ["corrupted=no", "sanctified=no", *([] if quick(r) else [f"ilvl={r['item_level']}"]), *(f"{k}={v}:" for k, v in least_.items()),
             *(f"{name}=no" for word, name in (("fractured", "fractured_item"), ("desecrated", "desecrated"), ("crafted", "crafted")) if word in free or quick(r) and word != "desecrated")]}
 
 

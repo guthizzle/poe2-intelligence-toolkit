@@ -2237,7 +2237,7 @@ CREATE TABLE "review_cause" (
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );
 
--- One answer of a build idea, scored by somebody who didn't have the idea (tools/idea_score.py, decision 0083). score: 0 to 3, empty for "no interaction". basis: measured, game text or estimate. review: the read it came from.
+-- One answer of a build idea, scored by somebody who didn't have the idea (tools/idea_score.py, decision 0084). score: 0 to 3, empty for "no interaction". basis: measured, game text or estimate. review: the read it came from.
 CREATE TABLE "idea_score" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,

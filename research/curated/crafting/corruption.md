@@ -6,8 +6,8 @@ domain: crafting
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0031, S-0238, S-0254, S-0255, S-0541, S-0571, S-0617]
-updated: 2027-01-01
+sources: [S-0031, S-0238, S-0254, S-0255, S-0541, S-0571, S-0617, S-0620]
+updated: 2027-01-02
 reviewed: pending
 ---
 
@@ -17,6 +17,11 @@ A **Vaal Orb** corrupts an item and changes it unpredictably. A corrupted item c
 changed by most crafting, but there is no penalty for wearing it. Corruption is the gamble
 at the end of a craft: it can add a red **corruption enchantment**, an extra socket, reroll
 mods, or do nothing. A few Vaal tools work only on corrupted items. [S-0031]
+
+**Runes and other socketables still go into a corrupted or sanctified item**, into the sockets it has.
+Quality, a new socket, an anointment and crafting don't; on a corrupted one only the tools below do more
+(one player's statement, no test). So buy a corrupted copy when nothing but runes has to go in: it can be
+cheaper. [S-0620]
 
 ## Outcomes (community text)
 

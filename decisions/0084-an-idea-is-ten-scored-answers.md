@@ -1,11 +1,11 @@
 ---
-id: "0083"
+id: "0084"
 title: An idea is ten answers, each sourced and scored
 summary: A build idea answers ten sourced questions, somebody else scores each 0 to 3, and no build job makes a shopping list.
 status: accepted
 date: 2027-01-02
 ---
-# 0083: An idea is ten answers, each sourced and scored
+# 0084: An idea is ten answers, each sourced and scored
 
 **Why.** The owner (project chat, 2 January 2027) cares more that an idea works when it is thought up than that it is caught later. Seven questions are theirs, three were added with
 their yes: what makes it OP (asked first), what you press, what it needs and whether you can get it.

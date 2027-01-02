@@ -14,6 +14,7 @@ import json
 import math
 import random
 import re
+import statistics
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -31,18 +32,14 @@ import trade_link
 
 RUN = Path(__file__).resolve().parents[1] / "projects" / "craft-planner" / "weapon_run.js"
 DAYS = 5          # an ask older than this says nothing of what a buyer can have today
-UNDER = 0.97      # of the cheapest one as strong: who wants to sell first goes just under it
-LITTLE, FEW = 3, 8   # an ask under so many div says little of the dear ones; fewer sales than this say nothing
+BESIDE = 0.05     # listings within so much of a damage say what one of that damage sells for
 MANY = 12         # listings with the same +levels, for a price by asks alone
 WIDE = 2          # node runs at a time
-NEAR = 1.8        # asks within this factor of each other are about as dear
-CHEAP = (10, 20)  # below and above these asks an own sale says something of its own kind only
 LATELY = 3        # hours: a start seen longer before the newest one is taken for sold
 SELLS_IN = 2      # days a batch may take to sell at the owner's own pace: more at once of one kind would stand against each other
 SHARE = 250       # div: the most one batch may cost, a quarter of the 1,000 he crafts with, as four to six crafts run beside each other
 SHARES_ = 4000    # batches played
 PAYS = 3          # a weaker start is named only where it brings this much on average at the most to pay
-UNKNOWN = 0.57    # of the cheapest ask as strong, for a slot without own sales: a careful guess
 MELEE = "to Level of"
 ECHO = "Omen of Abyssal Echoes"   # the three lines of a reveal once more
 # Every step that changes the damage lines, all weighed on every item: [material, kind, the omen that keeps it to the prefixes].
@@ -77,10 +74,7 @@ def asked(base: str, pool: str, lines: str) -> tuple[list[list], int]:
     r, need = {"base": base}, {market.shape(t).lstrip("+"): float(re.search(r"\d+", t)[0]) for t in lines.split(",") if t}
     rows = [x for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"] and finished(x) and kinds.get(x["base"]) == kinds[r["base"]] and (now - x["time"]).total_seconds() < DAYS * 86400
             and all(x["features"].get(k) == v for k, v in need.items())]
-    asks = cheapest(rows)
-    weak = [x for x in market.own_sales(pool) if kinds.get(x["base"]) == kinds[base] and x["features"].get("dps") and (now - x["time"]).total_seconds() < 2 * DAYS * 86400 and all(x["features"].get(k) == v for k, v in need.items())
-            and asks and x["features"]["dps"] < asks[0][0] and x["div"] < asks[0][1]]   # weaker than any on sale: what the owner got for such says more than the weakest ask
-    return cheapest(weak) + asks, len(rows)
+    return cheapest(rows), len(rows)
 
 
 def cheapest(rows: list[dict]) -> list[list]:
@@ -110,64 +104,30 @@ def line(asks: list[list], dps: float) -> float:
     return math.exp(sum(math.log(at(dps * (1 + k / 100))) for k in range(-3, 4)) / 7)
 
 
-@lru_cache(None)
-def sold(pool: str) -> list[tuple[float, float, str]]:
-    """The owner's own weapons of the slot: (what it brought, what the cheapest ones about as strong with the same +levels asked in those days, base)."""
-    kinds, pairs = {b["name"]: b["class"] for b in craft_sim.bases().values()}, []
-    rows = [x for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"] and finished(x)]
-    for s in market.own_sales(pool):
-        dps, need = s["features"].get("dps"), {k: v for k, v in s["features"].items() if "to level of" in k}
-        if dps and need:
-            like = cheapest([x for x in rows if kinds.get(x["base"]) == kinds.get(s["base"]) and abs((x["time"] - s["time"]).total_seconds()) < DAYS * 86400 and all(x["features"].get(k) == v for k, v in need.items())])
-            if len(like) > 2 and like[0][0] <= dps and (ask := line(like, dps)) >= LITTLE:
-                pairs.append((s["div"], ask, s["base"]))
-    return pairs
-
-
-@lru_cache(None)
-def share(pool: str) -> tuple[list[list[float]], int, str]:
-    """What the owner's own weapons really brought of what the cheapest ones about as strong asked in those days: ([[ask, its share]], how many sales, in words), in between by a straight line. Apart, as the
-    cheap ones can bring a far smaller part than dear ones. By sums, so that the dear ones count as much as they bring; few sales are drawn to UNKNOWN, and so are asks over twice the dearest one of them; never above UNDER."""
-    pairs = sold(pool)
-    mean = lambda l: min((sum(a for a, *_ in l) + UNKNOWN * CHEAP[1]) / (sum(b for _, b, _ in l) + CHEAP[1]), UNDER)  # noqa: E731
-    low, high = (mean([p for p in pairs if (p[1] < sum(CHEAP) / 2) == cheap]) for cheap in (True, False))
-    if len(pairs) < FEW:
-        return [[1, min(low, high)]], len(pairs), f"you have sold {len(pairs) or 'none'} of these, so they count at {min(low, high):.0%} of what the cheapest ones about as strong ask, a careful guess"
-    how = f"{low:.0%} of it is counted" if abs(low - high) < 0.02 else f"{low:.0%} is counted of asks up to {CHEAP[0]} div and {high:.0%} of those from {CHEAP[1]}"
-    most = max(b for _, b, _ in pairs)
-    return [[CHEAP[0], low], [CHEAP[1], high], [max(most, CHEAP[1] + 1), high], [2 * max(most, CHEAP[1] + 1), min(high, UNKNOWN)]], len(pairs), f"{len(pairs)} of your own sales brought {sum(a for a, *_ in pairs) / sum(b for _, b, _ in pairs):.0%} of what the cheapest ones about as strong asked then. {how[0].upper() + how[1:]}, and less above {most:.0f} div, the dearest of those asks, down to {min(high, UNKNOWN):.0%}"
-
-
-def part(shares: list[list[float]], ask: float) -> float:
-    """The share of an ask that is counted, as weapon.js has it."""
-    i = next((i for i, x in enumerate(shares) if x[0] >= ask), None)
-    if not i:
-        return shares[-1 if i is None else 0][1]
-    (a, u), (b, v) = shares[i - 1], shares[i]
-    return u + (v - u) * (ask - a) / (b - a)
+def finished_like(base: str, pool: str, lines: str) -> list[dict]:
+    """Listings of the class with the very same +levels, as if they were of this base: what the finder's prices are asked for."""
+    kinds, now = {b["name"]: b["class"] for b in craft_sim.bases().values()}, datetime.now(timezone.utc)
+    need = {market.shape(t).lstrip("+"): float(re.search(r"\d+", t)[0]) for t in lines.split(",") if t}
+    return [x | {"base": base, "aged": False} for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"] and finished(x) and kinds.get(x["base"]) == kinds[base] and (now - x["time"]).total_seconds() < DAYS * 86400
+            and all(x["features"].get(k) == v for k, v in need.items())]
 
 
 @lru_cache(None)
 def counted(base: str, pool: str, lines: str) -> tuple[list[list[float]], str]:
-    """share(), and lower where the owner's own sales of these very weapons, with the same +levels, brought less than it makes of today's asks, each part by the sales about as dear: cheap ones are the ones it counts too high.
-    Never higher: asks may have fallen since."""
-    shares, _, how = share(pool)
-    kinds, now = {b["name"]: b["class"] for b in craft_sim.bases().values()}, datetime.now(timezone.utc)
-    need, like = {market.shape(t).lstrip("+"): float(re.search(r"\d+", t)[0]) for t in lines.split(",") if t}, asked(base, pool, lines)[0]
-    mine = [x for x in market.own_sales(pool) if x["features"].get("dps") and kinds.get(x["base"]) == kinds[base] and (now - x["time"]).total_seconds() < 2 * DAYS * 86400 and all(x["features"].get(k) == v for k, v in need.items())]
-    if len(mine) < FEW or not like:
-        return shares, how
-    pairs = [(x["div"], a, a * part(shares, a)) for x in mine for a in [line(like, x["features"]["dps"])]]
-    said = sum(w for *_, w in pairs)
-    less = lambda l, weight: min(1.0, (sum(x for x, *_ in l) + weight) / (sum(w for *_, w in l) + weight))  # noqa: E731
-    all_ = less(pairs, CHEAP[1])
-    def near(a: float) -> float:   # those whose asks were about this dear say more of it than all of them together
-        l = [p for p in pairs if a / NEAR <= p[1] <= a * NEAR]
-        return min(all_, less(l, LITTLE)) if len(l) >= 3 else all_
-    points = sorted({CHEAP[0] / 2, *(a for a, _ in shares)})
-    factors = {a: near(a) for a in points}
-    how += f". {len(mine)} you sold with the same +levels brought {sum(x['div'] for x in mine):.0f} div where that makes {said:.0f} today" + (", so it is lowered: " + ", ".join(f"to {f:.0%} for asks about {a:.0f} div" for a, f in factors.items()) if min(factors.values()) < 0.98 else ", so nothing is taken off")
-    return [[a, part(shares, a) * factors[a]] for a in points], how
+    """The share of an ask that is counted, so that the page's price for a weapon is the finder's (craft_market.Pricer): ([[ask, its share]], how sure that is, in words). The page reads the asks of today's cheapest,
+    which it also shows, and these shares turn them into what one sells for. Never above market.UNDER of the ask. Until 2027-01-02 the page had a rule of its own, from other sales, and the two disagreed."""
+    like, asks = finished_like(base, pool, lines), asked(base, pool, lines)[0]
+    how = market.sure(base)["words"]
+    if not asks or not like:
+        return [[1, market.paid(base)["counted"]]], how
+    pricer = market.Pricer(base, on_sale(pool))
+    worth = sorted((x["features"]["dps"], pricer.item(x)[0]) for x in like)
+    points: dict[float, float] = {}
+    for dps, *_ in asks:
+        near = [v for d, v in worth if abs(d / dps - 1) <= BESIDE] or [min(worth, key=lambda p: abs(p[0] - dps))[1]]
+        ask = line(asks, dps)
+        points[round(ask, 2)] = round(min(statistics.median(near) / ask, market.UNDER), 4)
+    return [[a, s] for a, s in sorted(points.items())], how
 
 
 def can(r: dict) -> bool:
@@ -257,7 +217,7 @@ def average(lines: list[dict]) -> float:
 def search(r: dict, least: float, most: dict) -> str | None:
     """The trade search for all of worth_paying's rows at once: cheapest first, and the page's table says what to pay for each."""
     lines = " | ".join(f"Adds {least:.0f} to {least:.0f} {k} Damage" for k in ("Fire", "Cold", "Lightning"))
-    a = trade_link.parser().parse_args([r["base"], "--rarity", r["start_rarity"], "--max-price", f"{most['amount']} {most['unit']}", "--filter", "corrupted=no", "--filter", f"ilvl={r['item_level']}:", "--mod", levels(r["places"][0]["lines"]), "--group", f"1 of {lines}"])
+    a = trade_link.parser().parse_args([r["base"], "--rarity", r["start_rarity"], "--max-price", f"{most['amount']} {most['unit']}", "--change", "--filter", f"ilvl={r['item_level']}:", "--mod", levels(r["places"][0]["lines"]), "--group", f"1 of {lines}"])
     a.league = trade_link.default_league()
     try:
         return trade_link.link(trade_link.build(a)[0], a.league)
@@ -290,7 +250,7 @@ def onto(made: dict, r: dict, buy) -> dict:
             s = out["sums"]
         limit["link"] = search(r, rows[-1][0], limit["most"]) or limit["link"]
     many = asked(r["base"], r["pool"], levels(r["places"][0]["lines"]))[1]
-    mine = [["sale price", "market", f"what the cheapest ones about as strong with the same +levels ask, from {many} of them seen on sale in the last {DAYS} days. {counted(r['base'], r['pool'], levels(r['places'][0]['lines']))[1]}"],
+    mine = [["sale price", "market", f"from {many} with the same +levels seen on sale in the last {DAYS} days. {counted(r['base'], r['pool'], levels(r['places'][0]['lines']))[1]}"],
             *([["a lord’s omen", "assumed", "all three lines it offers are that lord’s: the omen’s text promises one of them"]] if out["calc"]["lords"] else []),
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
     keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]

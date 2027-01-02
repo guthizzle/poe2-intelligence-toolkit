@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""How well each of an idea's ten answers works, 0 to 3, with a fixed meaning per number (decision 0083). The weakest answer is what to improve: there is no average, as it would hide that one.
+"""How well each of an idea's ten answers works, 0 to 3, with a fixed meaning per number (decision 0084). The weakest answer is what to improve: there is no average, as it would hide that one.
 
   python tools/idea_score.py check <idea.md>             which answers are missing, unknown, guessed or without a source that exists. Whether the source says so is for a reader
   python tools/idea_score.py meanings                    what 0, 1, 2 and 3 mean for each question
