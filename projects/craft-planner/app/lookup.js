@@ -11,7 +11,7 @@ const begun = c => { if (c.plan) return ofPlan(P.of(c).start(), { example: true 
 
 /* A copied text as an item of this craft, or { no: why it can't be looked up }. last: the step done just before ({ use, omens, bone }), which alone says what hid a line. */
 function read(c, text, last = null) { if (c.plan) { const x = P.of(c).parse(text, last); return x.no ? x : ofPlan(x.it, { over: x.over, text }); }
-  if (/^Rarity: (Magic|Rare)/im.test(text) && /^Item Level/m.test(text) && !/^\{ /m.test(text) && !/^Unidentified/im.test(text)) return { no: "That copy doesn’t say which lines are prefixes and suffixes. Press Ctrl+Alt+C, not Ctrl+C." };
+  if (/^Rarity: (Magic|Rare)/im.test(text) && /^Item Level/m.test(text) && !/^\{ /m.test(text) && !/^Unidentified/im.test(text) && (!c.base || text.split(/\n-{4,}/)[0].includes(c.base))) return { no: "That copy doesn’t say which lines are prefixes and suffixes. Press Ctrl+Alt+C, not Ctrl+C." };
   const own = API.split(text); if (!own.ok) return { no: "That isn’t a copied item. In the game, hold the mouse over it and press Ctrl+Alt+C." }; const x = W.parse(c, own), lines = own.mods.map(m => ({ text: clean(m.text), side: m.side, locked: !!m.locked, bone: !!m.bone, hidden: VEILED.test(m.text) })); if (x.no) return x.lost ? { ...x, text, lines } : x; return { ...ofWeapon(x.it, { hidden: x.hidden || false, marked: x.marked, bone: last?.bone }), over: OVER.exec(text)?.[1].toLowerCase(), text, lines }; }
 
 /* A weapon as it was bought, before the essence that makes it rare: that step, and the weapon after it. */
