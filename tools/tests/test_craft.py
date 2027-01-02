@@ -48,6 +48,18 @@ def engine(folder: str, kind: str = "Warstaff", implicits: tuple = (), cost: dic
     return e
 
 
+class Streaks(unittest.TestCase):
+    def test_crafts_and_pages_are_counted_apart_by_their_first_readers(self):
+        said = lambda craft_, at, **by: [{"run": f"{craft_}@1", "at": f"2027-01-0{at}T10:{i:02}", "part": k.split("_")[0], "reviewer": k, "verdict": v} for i, (k, v) in enumerate(by.items())]  # noqa: E731
+        good = {"craft_a": "pass", "craft_b": "pass"}
+        rows = said("a", 2, **good, page_a="fail", page_b="pass", use_a="pass") + said("a", 3, page_c="pass", page_d="pass", use_b="pass") + said("b", 4, **good, page_a="pass", page_b="pass", use_a="pass") + said("c", 5, **good, page_a="pass")
+        found = craft.streaks(rows)
+        self.assertEqual(found["craft"][0], 3)
+        self.assertEqual(found["page"], (1, [("a", False), ("b", True)]))   # mended and passed later is no clean first review; c is still being read
+        self.assertEqual(craft.streaks(rows + said("d", 6, craft_a="fail"))["craft"][0], 0)
+        self.assertEqual(craft.streaks(rows + said("d", 6, craft_a="fail"))["page"][0], 1)
+
+
 class Engine(unittest.TestCase):
     """Only the big physical line is worth anything: 1 white in 20 gets it, and an Orb of Annulment clears a miss."""
 

@@ -4,9 +4,9 @@ const Bench = (() => {
 const clean = t => t.replace(/\(-?[\d.]+--?[\d.]+\)/g, "").replace(/\s+/g, " ").trim(), veiled = x => /unrevealed|^desecrated (prefix|suffix)/i.test(x.text);
 /* What changed from one list of lines to the next: { kept, fresh, gone }. A line is the same one when its text is, rolls too, and it isn't fractured since: an iron can bring the very line it took. */
 function change(was, now) { const left = [...was], kept = [], fresh = []; for (const x of now) { const i = left.findIndex(y => veiled(x) ? veiled(y) && y.side === x.side : clean(y.text) === clean(x.text) && !y.locked === !x.locked); if (i < 0) fresh.push(x); else { kept.push(x); left.splice(i, 1); } } return { kept, fresh, gone: left }; }
-/* Whether these lines can be that item one step on. due: { adds: how many lines its next step brings, takes: how many it can take off, marks: the only ones it can take, if known }. */
+/* Whether these lines can be that item one step on. due: { adds: how many lines its next step brings, takes: how many it can take off, marks: the only ones it can take, if known, grow: by how many lines at least and at most }. */
 function follows(was, now, due = {}) { const { kept, fresh, gone } = change(was, now), lost = gone.filter(x => !veiled(x)), shown = gone.length - lost.length;
-  if (!fresh.length && !gone.length) return "same"; if (!kept.length) return null;
+  if (!fresh.length && !gone.length) return "same"; if (!kept.length) return null; if (due.grow && now.length - was.length < due.grow[0]) return null;   // a step that swaps a line never only takes one: that is an older copy
   const may = due.marks ? lost.every(x => due.marks.some(t => clean(t) === clean(x.text))) : lost.length <= (due.takes || 0);
   return may && fresh.length <= (due.adds ?? 1) + shown + (due.marks ? 0 : lost.length) ? "next" : null; }
 /* Whose lines these are. items: [{ id, mods: its lines when last pasted, or null, due }], the one on the screen first. Of one that went on by presses only some lines are

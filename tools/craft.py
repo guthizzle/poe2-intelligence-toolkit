@@ -317,6 +317,38 @@ def reviewed(run: str) -> str:
     return "passed" if all(sum(part == p for p, _ in said) >= n for part, n in PASSED.items() if part != "use" or max((r["at"] for r in rows if r["part"] == "page"), default="~") >= USED_SINCE) else "waiting"
 
 
+STREAK = 5   # first reviews in a row without a fault, for crafts and for their pages apart (the owner, 2027-01-02)
+STREAKS = {"craft": ("craft",), "page": ("page", "use")}
+
+
+def streaks(rows: list[dict] | None = None) -> dict[str, tuple[int, list[tuple[str, bool]]]]:
+    """For crafts and for their pages: (how many of the newest in a row had nothing wrong at their FIRST review, [(craft, clean)] oldest first). A fault of the page says nothing about the craft, and the other way
+    round. Only the first readers of a craft count, as many as it needs: what passes after a fix was not right the first time. One still being read isn't counted yet, unless a reader failed it."""
+    rows, out = asked("select * from craft_review order by at") if rows is None else rows, {}
+    for name, parts in STREAKS.items():
+        first: dict[str, dict] = {}
+        for r in rows:
+            had = first.setdefault(r["run"].split("@")[0], {})
+            if r["part"] in parts and (r["part"], r["reviewer"]) not in had and sum(p == r["part"] for p, _ in had) < PASSED[r["part"]]:
+                had[r["part"], r["reviewer"]] = r
+        done = []
+        for craft, had in first.items():
+            need = sum(PASSED[p] for p in parts if p != "use" or (had and min(r["at"] for r in had.values()) >= USED_SINCE))
+            verdicts = [r["verdict"] for r in had.values()]
+            if "fail" in verdicts or len(verdicts) >= need:
+                done.append((min(r["at"] for r in had.values()), craft, "fail" not in verdicts))
+        done.sort()
+        run = next((i for i, x in enumerate(reversed(done)) if not x[2]), len(done))
+        out[name] = (run, [(c, ok) for _, c, ok in done])
+    return out
+
+
+def streak_words(every: bool = False) -> str:
+    """Both counts in a line, or with each first review."""
+    found = streaks()
+    return "First reviews in a row without a fault: " + ", ".join(f"{name}s {n} of {STREAK}" for name, (n, _) in found.items()) + ("".join(f"\n{name}s, oldest first:\n" + "\n".join(f"  {'clean' if ok else 'fault'}  {c}" for c, ok in l) for name, (_, l) in found.items()) if every else "")
+
+
 def by_damage(run: str) -> bool:
     """Whether it is a weapon that sells by its damage, whose page works the craft out itself (craft_weapon.py): only its start is from the saved run."""
     return bool(asked("select 1 from craft_place where run = ? and dps is not null limit 1", (run,)))
@@ -1339,6 +1371,7 @@ def main() -> int:
     v.add_argument("item", help="a file with the item as copied in game, or - for stdin; a corrupted one shows only the Orb of Sacrifice")
     v.add_argument("--omen", action="store_true", help="with the Omen of Corruption: something always changes")
     v.add_argument("--sacrifice", action="store_true", help="upgrade an enchantment afterwards, where that pays (half a minute more)")
+    sub.add_parser("streak", help="how many crafts, and how many of their pages, had nothing wrong at their first review, in a row")
     w = sub.add_parser("withdraw", help="a saved craft rests on something wrong: never show it again")
     w.add_argument("run")
     w.add_argument("--why", required=True)
@@ -1389,7 +1422,7 @@ def main() -> int:
     h.add_argument("--dry", action="store_true", help="don't save")
     sub.add_parser("record")
     a = p.parse_args()
-    done = {"find": cmd_find, "sweep": cmd_sweep, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "finish": cmd_finish, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
+    done = {"find": cmd_find, "sweep": cmd_sweep, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "finish": cmd_finish, "vaal": cmd_vaal, "streak": lambda a: print(streak_words(True)) or 0, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
     if step := {"show": "judge", "next": "miss", "tried": "miss"}.get(a.cmd):
         import job_guide
         job_guide.say("craft", step)

@@ -37,7 +37,7 @@ MANY = 12         # listings with the same +levels, for a price by asks alone
 WIDE = 2          # node runs at a time
 NEAR = 1.8        # asks within this factor of each other are about as dear
 CHEAP = (10, 20)  # below and above these asks an own sale says something of its own kind only
-LATELY = 6        # hours: a start seen longer before the newest one is taken for sold
+LATELY = 3        # hours: a start seen longer before the newest one is taken for sold
 SELLS_IN = 2      # days a batch may take to sell at the owner's own pace: more at once of one kind would stand against each other
 SHARE = 250       # div: the most one batch may cost, a quarter of the 1,000 he crafts with, as four to six crafts run beside each other
 SHARES_ = 4000    # batches played
@@ -301,7 +301,7 @@ def onto(made: dict, r: dict, buy) -> dict:
     day = s["sure"] * min(made["sells"], 10, listed.get("listed") or 10)
     return made | {k: round(s[k], 4) for k in ("sure", "middle", "loses", "lost", "spent", "bad", "worst", "brings")} | {"profit": round(s["sure"], 4), "day": round(min(day, s["sure"] * made["day"] / max(made["sure"], 0.01) if made["day"] else day), 4), "uses": round(s["uses"]), "third": None if made["third"] is None else round(s["third"], 2),
                    "backed": round(1 - s["beyond"], 4), "needs": made["needs"] | {"orb": cost.get("Artificer's Orb"), "list": [[n, a, b, cost.get(n), c] for n, a, b, c in out["needs"] if a >= 0.05], "rare": [[n, cost.get(n)] for n, a, _, _ in out["needs"] if a < 0.05], "rounds": None},
-                   "rests": mine + keep, **listed, "batch": batch, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
+                   "rests": mine + keep, **listed, "priced": listed.get("seen") or made["priced"], "batch": batch, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
 
 
 @lru_cache(None)

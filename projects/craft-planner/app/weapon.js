@@ -5,8 +5,9 @@ const Weapon = (() => {
 const number = /\d+(?:\.\d+)?/g, mid = t => t.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (_, a, b) => String(Math.round((+a + +b) / 2))), low = t => t.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, "$1"), high = t => t.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, "$2");
 const shape = t => t.replace(/[+-]?\d+(\.\d+)?/g, "#").replace(/\s+/g, " ").trim().toLowerCase(), size = t => { const n = (t.split(" / ")[0].match(number) || []).map(Number); return n.length ? n.reduce((a, b) => a + b) / n.length : 0; };
 const FULL = 3;   // prefixes, and suffixes, on a rare weapon
-/* Whether a step is worth doing: it has to bring clearly more than selling now, and twice what it costs, as the prices are only known to within about half. */
-const pays = (step, sells) => step.worth > sells + Math.max(.2, .15 * sells, step.cost);
+/* Whether a step is worth doing: it has to bring a tenth more than selling now, and half of what it costs on top, as it is paid for sure and the prices aren't. Dearer steps are held against cheaper ones the
+   same way. With the whole cost on top a weapon was sold where a slightly weaker and a slightly better one went on (2027-01-02). */
+const RISK = .5, pays = (step, sells) => step.worth > sells + Math.max(.2, .1 * sells, RISK * step.cost);
 
 /* What a line adds: flat and increased physical damage, other damage, attack speed. */
 function adds(text) { const r = { flat: 0, inc: 0, el: 0, speed: 0 }; for (const t of mid(text).split(" / ")) { let m; if (m = t.match(/^Adds ([\d.]+) to ([\d.]+) (\w+) Damage$/)) r[m[3] === "Physical" ? "flat" : "el"] += (+m[1] + +m[2]) / 2; else if (m = t.match(/^([\d.]+)% increased Physical Damage$/)) r.inc += +m[1]; else if (m = t.match(/^([\d.]+)% (increased|reduced) Attack Speed$/)) r.speed += m[2] === "reduced" ? -m[1] : +m[1]; } return r; }
@@ -14,7 +15,6 @@ function adds(text) { const r = { flat: 0, inc: 0, el: 0, speed: 0 }; for (const
 const kindOf = l => l.speed < 0 ? "slow" : l.el ? "element" : l.flat ? "flat" : l.inc ? "inc" : null;
 
 /* The step to take, or null to sell: what brings most, but what a dearer one costs more has to come back with half as much on top, as it is paid for sure and the prices aren't. */
-const RISK = .5;
 function pick(l, now) { let best = null; for (const s of l) if (pays(s, now) && (!best || s.worth - RISK * s.cost > best.worth - RISK * best.cost)) best = s; return best; }
 const made = new Map(), had = new WeakMap(), of = c => { if (!had.has(c)) had.set(c, of_(c)); return had.get(c); }, of_ = c => { const k = [c.id, c.at, c.weapon.runes, c.calc.under, c.calc.asks, c.calc.steps.map(s => s.cost)].join("|"); if (!made.has(k)) { if (made.size > 20) made.clear(); made.set(k, solver(c)); } return made.get(k); };   // by what it is, not by the object: the store hands out a new copy each time
 function solver(c) {

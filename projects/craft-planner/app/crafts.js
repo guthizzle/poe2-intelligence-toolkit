@@ -251,7 +251,7 @@ const long = c => c.length ? c.length[0].toUpperCase() + c.length.slice(1) : "?"
 const kept = ({ rests, buy, ...own }) => ({ ...own, ...(own.plan ? { ends: [], plan: { ...own.plan, states: own.plan.states.slice(0, own.plan.planned) } } : {}), ...(buy?.table ? { limits: buy.table } : {}) });
 const pay = c => `${c.buy.most.amount} ${c.buy.most.unit === "divine" ? "div" : c.buy.most.unit}${c.buy.most.unit === "chaos" && data?.chaos && c.buy.most.amount * data.chaos >= .5 ? ` (${div(c.buy.most.amount * data.chaos)})` : ""}`, fig = (b, small) => `<div class="fig"><b>${b}</b><small>${small}</small></div>`;
 const open = () => Object.entries(makes || {}).filter(([, m]) => !m.ended).sort((a, b) => a[1].began.localeCompare(b[1].began));
-const done = () => Object.entries(makes || {}).filter(([, m]) => m.ended).sort((a, b) => b[1].ended.localeCompare(a[1].ended));
+const done = () => Object.entries(makes || {}).filter(([, m]) => m.ended && !m.dropped).sort((a, b) => b[1].ended.localeCompare(a[1].ended));
 
 function picked() { const fit = data.crafts.filter(c => (c.calc || c.plan) && c.sure > 0 && c.bad <= bank && (show !== "proven" || c.proof === "sales")); if (show !== "pool") return fit; const seen = new Set(); return fit.filter(c => (k => !seen.has(k) && seen.add(k))(c.calc ? c.base : c.pool)); }
 function pick() { const l = picked(), old = data.crafts.length && hours(data.crafts.map(c => c.priced).sort()[0]) >= 24;
