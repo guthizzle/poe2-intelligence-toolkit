@@ -311,7 +311,7 @@ class Planner:
             raise PobError("none of its mods are on the trade site")
         spec = {"how": "rare", "f": {"category": category, **({"lvl": cap} if cap < 80 else {})}, "m": mods}
         if (holes := len(item["sockets"].split())) > affix_check.base_sockets().get(item["base"], holes):
-            spec["sockets"] = holes
+            spec |= {"sockets": holes, "corrupted": item["corrupted"]}
         guards = self.guards(item, cap)
         if "dps" in guards and pob is not None and not self.weapon_damage_used(pob, slot, item):
             del guards["dps"]  # its own damage does nothing here: asking for it only makes it dearer
@@ -799,6 +799,8 @@ def search(job: dict, category: dict, *, defence: float, must: list, some: list,
         put("ilvl", {"min": job["f"]["ilvl"]})
     if job.get("sockets"):  # more than the base drops with
         put("rune_sockets", {"min": job["sockets"]})
+        if job.get("corrupted"):
+            put("corrupted", {"option": "true"})
     if job.get("socket"):  # a corrupted item can't be given a socket
         put("corrupted", {"option": "false"})
     for fid, value in job.get("g", {}).items():
@@ -913,7 +915,7 @@ def check(query: dict, planner: Planner, league: str) -> None:
         if not rows:
             raise tl.NotFound(f"the site has no item {q.get('name')} {q.get('type')}")
     url = tl.link(query, league)
-    if json.loads(unquote(url.split("?q=", 1)[1])) != query:
+    if json.loads(unquote(url.split("?q=", 1)[1])) != tl.settled(query):
         raise tl.NotFound("link doesn't read back")
 
 

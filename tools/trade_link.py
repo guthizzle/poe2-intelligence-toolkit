@@ -30,6 +30,9 @@ overrides, for when the owner asks for the cheapest copy.
   --base     base type of a unique that comes on several (Runeforged versions
              have more damage and a higher level requirement)
 
+Every link leaves out corrupted items by itself, unless it asks for something only a corruption gives (an enchantment, a gem above level 20).
+For a job that wants them: --filter corrupted=yes.
+
 Don't test links by searching the trade site: it uses up the owner's own limit.
 
 Data: data/trade/ (the trade site's own lists). Stdlib only.
@@ -43,7 +46,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
@@ -55,6 +58,7 @@ SITE = "https://www.pathofexile.com/trade2/search/poe2/"
 NUM = re.compile(r"[+-]?\d+(?:\.\d+)?")
 RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)\s*[—–-]\s*(-?\d+(?:\.\d+)?)\)")
 OPPOSITE = {"increased": "reduced", "reduced": "increased", "more": "less", "less": "more"}
+ALWAYS_CORRUPTED = {"Glimpse of Chaos"}   # likely: its own line is "Can be modified while Corrupted", and all its copies come from the Trial of Chaos
 KINDS = ("enchant", "fractured", "desecrated", "crafted")   # written before a mod, "fractured: ...", to match only that kind of it
 
 
@@ -369,7 +373,46 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
     return {"query": query, "sort": {"price": "asc"}}, said
 
 
+@functools.lru_cache(maxsize=1)
+def corrupt_stats() -> frozenset[str]:
+    """The trade site's ids of the enchantments only a corruption gives."""
+    gives = {shape(line) for (text,) in db.game().execute("select text from modifier where kind = 'corrupted'") for line in text.split("\n")}
+    return frozenset(f"enchant.stat_{r['stat'].removeprefix('stat_')}" for r in read_tsv("stats.tsv") if "enchant" in r["kinds"].split(",") and shape(r["text"]) in gives)
+
+
+def wants_corrupted(query: dict) -> bool:
+    """Whether it asks for what only a corrupted item has."""
+    asked = {s["id"] for g in query.get("stats", ()) if g["type"] != "not" for s in g["filters"]}
+    level = query.get("filters", {}).get("misc_filters", {}).get("filters", {}).get("gem_level", {}).get("min", 0)
+    return bool(asked & corrupt_stats()) or level > 20 or query.get("name") in ALWAYS_CORRUPTED
+
+
+def settled(search: dict) -> dict:
+    """The search with the Corrupted filter set: what its caller chose, else Yes for what only a corruption gives and No for everything else (the owner, 2027-01-02)."""
+    query = search["query"]
+    misc = query.get("filters", {}).get("misc_filters", {"filters": {}})
+    if "corrupted" in misc["filters"]:
+        return search
+    misc = {**misc, "filters": {**misc["filters"], "corrupted": {"option": "true" if wants_corrupted(query) else "false"}}}
+    return {**search, "query": {**query, "filters": {**query.get("filters", {}), "misc_filters": misc}}}
+
+
+def unset(text: str) -> list[str]:
+    """The trade links in a text that leave the Corrupted filter open. A short link of the site's own says nothing, so it isn't judged."""
+    out = []
+    for url in re.findall(re.escape(SITE) + r"[^\s)>\"'\]|]+", text):
+        try:
+            search = json.loads(unquote(url.partition("?q=")[2]))
+            if "corrupted" not in search["query"].get("filters", {}).get("misc_filters", {}).get("filters", {}):
+                out.append(" ".join(str(search["query"][k]) for k in ("name", "type") if k in search["query"]) or "a link by kind of item")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return out
+
+
 def link(search: dict, league: str) -> str:
+    """The address of a search. The one way a link for the owner is made."""
+    search = settled(search)
     return SITE + quote(league, safe="") + "?q=" + quote(json.dumps(search, separators=(",", ":"), ensure_ascii=False), safe="")
 
 
@@ -419,7 +462,8 @@ def main() -> int:
         if not used and not args.any_roll:
             print("NO LINK: filter the rolls the build uses with --mod, or pass --any-roll.", file=sys.stderr)
             return 1
-    print("Search: " + "; ".join(said) + f"; {args.status}; {args.league}")
+    corrupted = settled(search)["query"]["filters"]["misc_filters"]["filters"]["corrupted"]["option"]
+    print("Search: " + "; ".join(x for x in said if not x.startswith("corrupted=")) + f"; corrupted: {'yes' if corrupted == 'true' else 'no'}; {args.status}; {args.league}")
     print(link(search, args.league))
     print("NOTE: the page shows only the cheapest 50. If it finds more, they price the weakest, not a good one: raise the minimums, name the base, "
           "or take one price band at a time with --min-price and --max-price.")

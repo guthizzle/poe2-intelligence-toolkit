@@ -244,7 +244,7 @@ def held_down(files: list[Path]) -> str:
 def in_words(kind: str, asked: str, message: str, files: list[Path], notes: str) -> list[tuple[str, str]]:
     """What the reply of such a thing may not go to a reader with: (the check, what to do)."""
     names = [f.name for f in files]
-    out = message_check.judge(message, OF.get(kind, kind), names)
+    out = message_check.judge(message, OF.get(kind, kind), files)
     if kind in ("build", "concept") and not message_check.dodges(message) and (skill := held_down(files)):
         out.append(("dodges", f"{skill} is held down, and a boss makes you let go of it. Play the fight out with a dodge every 4, 8 and 15 seconds, and say the damage for the one to expect: \"with a dodge every 8 seconds: 9.5M\". Under the bar? Change the idea, not the words"))
     if kind in ("build", "concept") and not message_check.pace(message):
