@@ -5,8 +5,7 @@
   python tools/upgrades.py build.xml --loadout "..." --slot Amulet,Gloves --max-divines 20 --steps 3 -o better.xml
   python tools/upgrades.py build.xml --loadout "..." --budget 20 --price "Amulet: +3 to Level=12" -o better.xml
 
---listed looks at real pieces instead: the saved listings of the last day that do most worn together, over all slots (--slot: these) and within
---budget for the whole set (tools/listed_set.py).
+For real pieces from the saved listings, over several slots at once: tools/listed_set.py.
 
 gear_search.py makes a whole new set of gear. This keeps yours and says what each change is worth:
 
@@ -1100,29 +1099,6 @@ def tell_outcomes(u: Upgrades, slot: str) -> None:
     print("Not in it: a corruption that rolls the item's own values again, or adds a socket.")
 
 
-def tell_listed(u: Upgrades) -> int:
-    import listed_set
-    a = u.a
-    order, _, looked = listed_set.chosen(u, a.listed, a.budget, a.max_divines, u.w.info["context"]["level"])
-    last = order[-1].m if order else u.was
-    made = write(a.build, a.loadout, [s for f in order for s in f.steps], a.out) if a.out and order else None
-    lacking = gs.lacks(listed_set.as_dry(last, u.was), u.need)
-    if a.json:
-        print(json.dumps({"loadout": a.loadout, "dps": u.was["dps"], "ehp": u.was["ehp"], "looked_at": looked, "order": [as_json(f, u) for f in order], "spent": round(sum(u.bill(f) for f in order), 3), "short_of": lacking}, indent=1))
-        return 0
-    print(f"{a.loadout}: {u.was['dps']:,.0f} Full DPS, {u.was['ehp']:,.0f} effective life" + (f". Already short of: {', '.join(x)}" if (x := gs.lacks(u.was, u.need)) else ""))
-    print(f"\nThe best set from {looked:,} places for saved listings of the last {a.listed:g} hours" + (f", for {sum(u.bill(f) for f in order):.3g} div" + (f" of {a.budget:g}" if a.budget is not None else "") if order else "") + ", most gain for the money first (numbers add up from the top):")
-    for i, f in enumerate(order, 1):
-        print(f"{i:3}. {told(f, u.was, u)}")
-    if not order:
-        print("  nothing that beats what is worn" if looked else "  no saved listing fits: book a search first (governance/trade-access.md)")
-    print(f"Still short of: {', '.join(lacking)}" if lacking else "Short of nothing that a loadout must keep.")
-    print("Asking prices when last seen: a piece may be gone. The levels that modifiers ask for aren't in a listing. Two pieces that are worth it only together may look bad in this order.")
-    if a.out:
-        print(f"\nSaved {a.out}: {made['dps']:,.0f} Full DPS" if made else "\nNothing to save.")
-    return 0
-
-
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build", type=Path)
@@ -1131,7 +1107,6 @@ def parser() -> argparse.ArgumentParser:
     aims.option(ap)
     fight_average.option(ap)
     ap.add_argument("--kinds", metavar="KIND,..", help="only these kinds of change: " + ", ".join(KINDS))
-    ap.add_argument("--listed", type=float, nargs="?", const=24.0, metavar="HOURS", help="instead of single changes: the saved listings of the last HOURS (24) that do most worn together, within --budget for all of them and --max-divines for each")
     ap.add_argument("--reckon", action="store_true", help="say what item_value.py makes of each rare in the buying order without a saved price; the first takes a minute")
     ap.add_argument("--replace", metavar="SLOTS", help="offer other items here too, though PoB can't count what the unique there does")
     ap.add_argument("--corruptions", metavar="SLOT", help="compare every corruption enchantment of the item worn here, and nothing else")
@@ -1195,8 +1170,6 @@ def main() -> int:
             else:
                 tell_outcomes(u, slot)
             return 0
-        if a.listed:
-            return tell_listed(u)
         u.singles()
         ranked, groups = u.ranked(), u.groups()
         simple, options = None, []

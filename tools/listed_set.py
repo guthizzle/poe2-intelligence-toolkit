@@ -1,4 +1,7 @@
-"""The pieces of the saved trade listings that do most together, over all slots at once: `upgrades.py --listed` (logic).
+#!/usr/bin/env python3
+"""The pieces of the saved trade listings that do most worn together, over all slots at once and within a budget.
+
+  python tools/listed_set.py build.xml --loadout "Levels 40-60 (lvl 60)" --budget 5 --slot "Ring 1,Ring 2,Gloves,Boots" -o new.xml
 
 One piece alone is judged wrong: a ring that loses a resistance is the best one when the boots bring it back. So every try is a whole set,
 scored as gear_search.py scores one: what it lacks costs more than any damage gains. First the best single change again and again, then two
@@ -7,18 +10,24 @@ of the item it replaces, as far as its sockets go, and their price is in its own
 
 Limits: a listing doesn't say which level its modifiers ask for, so only the base's is checked. A listing may be gone: the time it was seen is
 shown. Uniques aren't in it (upgrades.py and gear_search.py try those). It never searches the trade site.
+Other options are upgrades.py's own: --keep, --hold and --goal (tools/aims.py), --max-divines for each piece, --minutes, --json.
 """
 from __future__ import annotations
 
 import itertools
+import json
 import re
+import sys
+from pathlib import Path
 
-import gear_search as gs
-import listings
-import mana_fix
-import obtainable
-import owned
-from upgrades import Found, Step, Upgrades, base_of, class_of, runed, split, turned
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gear_search as gs  # noqa: E402
+import listings  # noqa: E402
+import mana_fix  # noqa: E402
+import obtainable  # noqa: E402
+import owned  # noqa: E402
+import upgrades as up  # noqa: E402
+from upgrades import Found, Step, Upgrades, base_of, class_of, runed, split  # noqa: E402
 
 PLACES = ("Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt")
 PAIRED = 14          # pieces of each slot that are tried two slots at a time
@@ -45,10 +54,12 @@ class Shop:
         self.lines: dict[tuple, list[str]] = {}
         self.asks: dict[str, float] = {}
         self.pools: dict[str, list[Step]] = {}
+        asked = {x.strip().lower() for x in (u.a.replace or "").split(",")}
+        u.spared = {s: lines for s, lines in u.uncounted().items() if s.lower() not in asked}     # a unique worn for what PoB can't count stays
         top = most if budget is None else min(most, budget)
         rows = [i for i in listings.saved(hours) if not i["gone"] and i["div"] is not None and i["div"] <= top and i["base"] in listings.bases()]
         for slot in PLACES:
-            if u.only and slot.lower() not in u.only or slot in u.raw and slot not in u.open:
+            if u.only and slot.lower() not in u.only or slot in u.raw and slot not in u.open or slot in u.spared:
                 continue
             old = u.raw.get(slot, "")
             for i in rows:
@@ -138,3 +149,53 @@ def chosen(u: Upgrades, hours: float, budget: float | None, most: float, level: 
     if turns and steps:         # the passives are turned first, so that each piece can be worn when it is put on
         steps[0] = [*steps[0], *turns]
     return u.in_order([Found(s, u.was, u.was, u.need) for s in steps]) if steps else [], m, sum(map(len, shop.pools.values()))
+
+
+def tell(u: Upgrades) -> int:
+    a = u.a
+    order, _, looked = chosen(u, a.hours, a.budget, a.max_divines, u.w.info["context"]["level"])
+    last = order[-1].m if order else u.was
+    made = up.write(a.build, a.loadout, [s for f in order for s in f.steps], a.out) if a.out and order else None
+    lacking = gs.lacks(as_dry(last, u.was), u.need)
+    if a.json:
+        print(json.dumps({"loadout": a.loadout, "dps": u.was["dps"], "ehp": u.was["ehp"], "looked_at": looked, "order": [up.as_json(f, u) for f in order], "spent": round(sum(u.bill(f) for f in order), 3), "short_of": lacking}, indent=1))
+        return 0
+    print(f"{a.loadout}: {u.was['dps']:,.0f} Full DPS, {u.was['ehp']:,.0f} effective life" + (f". Already short of: {', '.join(x)}" if (x := gs.lacks(u.was, u.need)) else ""))
+    print(f"\nThe best set from {looked:,} places for saved listings of the last {a.hours:g} hours" + (f", for {sum(u.bill(f) for f in order):.3g} div" + (f" of {a.budget:g}" if a.budget is not None else "") if order else "") + ", most gain for the money first (numbers add up from the top):")
+    for i, f in enumerate(order, 1):
+        print(f"{i:3}. {up.told(f, u.was, u)}")
+    if not order:
+        print("  nothing that beats what is worn" if looked else "  no saved listing fits: book a search first (governance/trade-access.md)")
+    print(f"Still short of: {', '.join(lacking)}" if lacking else "Short of nothing that a loadout must keep.")
+    for slot, lines in u.spared.items():
+        print(f"Kept: {up.called(u.raw[slot])} ({slot}). PoB doesn't count \"{'; '.join(lines)}\". --replace \"{slot}\" tries others there")
+    print("Asking prices when last seen: a piece may be gone. The levels that modifiers ask for aren't in a listing. Two pieces that are worth it only together may look bad in this order.")
+    if a.out:
+        print(f"\nSaved {a.out}: {made['dps']:,.0f} Full DPS" if made else "\nNothing to save.")
+    return 0
+
+
+def main() -> int:
+    ap = up.parser()
+    ap.description = __doc__
+    ap.add_argument("--hours", type=float, default=24.0, help="listings seen in the last so many hours (default 24)")
+    a = up.settled(ap.parse_args())
+    if a.out and a.out.exists():
+        print(f"{a.out} exists already. Give another name: this never writes over a build.", file=sys.stderr)
+        return 2
+    try:
+        a.loadout = a.loadout or up.try_out.one_loadout(a.build, None)["loadouts"][0]["name"]
+        u = Upgrades(a.build, a.loadout, a)
+    except (up.make_build.BadPlan, gs.PobError, up.aims.BadFormula, OSError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    try:
+        return tell(u)
+    finally:
+        u.w.close()
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

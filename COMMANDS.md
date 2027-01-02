@@ -93,7 +93,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Improve a build
 
-- `upgrades.py`: what to buy or change next, the best set for a budget, real pieces from saved listings (`--listed`), or the order to get a finished build
+- `upgrades.py`: what to buy or change next, the best set for a budget, or the order to get a finished build
+- `listed_set.py`: the saved trade listings that do most worn together, for a budget
 - `packages.py`: uniques, passives, modifiers, runes and skills that only pay together with others, such as Constricting Command with everything that needs you Surrounded
 - `spirit_setups.py`: which auras and curses fit your Spirit, and the cheapest way to get more
 - `gear_search.py`: the best gear for all slots together, also for a set amount of divines or for levelling
