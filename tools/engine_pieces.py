@@ -640,9 +640,35 @@ def keep(b: Bench, name: str, r: Result) -> list[dict]:
         rows.append({"id": key, "at": stamp(), "job_id": job, "skill": b.skill, "ascendancy": b.who, "engine": name, "source": p.source, "piece": event_pairs.bare(p.name), "standing": standing,
                      "damage": b.damage(p.m) / b.damage(now) - 1 if p.m else None, "life": p.m["ehp"] / now["ehp"] - 1 if p.m else None, "said": " / ".join(dict.fromkeys([*p.unread, *p.lines]))[:300],
                      "verdict": "in" if on else old.get("verdict") or "", "why": "on the version that was written" if on else old.get("why") or "", "game_version": db.version("uniques")})
+    for said in r.heart:
+        piece, _, at = said.removesuffix(" (on it already)").partition(" in ")
+        key = hashlib.sha256("|".join((job, b.skill, b.who, "heart", piece)).encode()).hexdigest()[:12]
+        rows.append({"id": key, "at": stamp(), "job_id": job, "skill": b.skill, "ascendancy": b.who, "engine": name, "source": "heart", "piece": event_pairs.bare(piece), "standing": "helps", "damage": None, "life": None,
+                     "said": at, "verdict": "in", "why": "what the engine can't be without", "game_version": db.version("uniques")})
     if rows:
         records.save("engine-pieces", *rows)
     return [x for x in rows if not x["verdict"]]
+
+
+SOCKET = re.compile(r"(Helmet|Body Armour|Gloves|Boots|Weapon [12]) \d+")
+
+
+def kept_by_search(x: dict, skill: str) -> dict[str, str]:
+    """What a search has to leave on this loadout, as --keep says it: the heart of the engine chosen in this job. Path of Building counts little of what it gives
+    back, so a search takes it off for a few percent of damage and the engine with it. piece -> words; only what is still worn or taken."""
+    nodes, out = make_build.tree_data()["nodes"], {}
+    taken = {str(nodes[i].get("name")).lower() if isinstance(i, int) else str(i).lower() for i in x["passives"] if not isinstance(i, int) or i in nodes}
+    for r in of_job(skill):
+        if r["source"] != "heart" or r["verdict"] != "in":
+            continue
+        name = r["piece"]
+        worn = [slot for slot, raw in x["items"].items() if name.lower() in str(raw).lower()]
+        if name.lower() in taken:
+            out[name] = f"passive: {name}"
+        elif worn:
+            slot = m[1] if (m := SOCKET.fullmatch(r["said"])) else ""
+            out[name] = f"rune: {slot}" if slot in worn else f"item: {worn[0]}"
+    return out
 
 
 def stamp() -> str:

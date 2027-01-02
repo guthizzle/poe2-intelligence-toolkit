@@ -110,6 +110,8 @@ def shape(s: Skill, row: dict, weapon: float) -> None:
         k = s.radius / row["base_m"] if s.radius else 1.0
         s.line, s.half, s.splash, s.radius = row["length_m"] * k, row["half_m"] * k, (row["beside_m"] or 0) * k, 0.0
         s.fan = row.get("fan_deg") or 0.0
+    elif row.get("shape") == "circle":
+        s.radius = row["half_m"] * (s.radius / row["base_m"] if s.radius else 1.0)
     elif row.get("shape") == "around":
         s.walking, s.radius = True, s.radius or weapon
 
@@ -247,7 +249,7 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     splash = next((b for b in found if b["does"] == "splash" and r["strike"]), None)
     found = [b for b in found if b["does"] != "splash" or b is splash]
     s.splash = splash["radius_m"] if splash else 0.0
-    if known.get("shape") in ("line", "around"):
+    if known.get("shape") in ("line", "around", "circle"):
         shape(s, known, max((c["detail"].get("range") or 0.0 for c in pob.costs() if c["name"] == name), default=0.0) or fight_rows.setting("strike_reach"))
     if s.fan:
         s.lines = fissures(lines)

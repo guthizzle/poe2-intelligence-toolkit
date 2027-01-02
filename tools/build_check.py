@@ -1134,7 +1134,7 @@ def empty_supports(name: str, view: dict, out: Findings) -> None:
     short = {s: n for s, n in most.items() if n < SUPPORT_SOCKETS}
     if short:
         out.add("empty-support", "warn", name, "room for more supports: " + ", ".join(f"{s} ({n} of {SUPPORT_SOCKETS})" for s, n in sorted(short.items(), key=lambda x: (x[1], x[0])))
-                + ". Fill them, or say why not in the skill's label", "the file; a gem takes up to five supports (build-craft/judging-supports)")
+                + ". Fill them, or say why not in the skill's label, where a reader sees it (the reasons file doesn't settle this one)", "the file; a gem takes up to five supports (build-craft/judging-supports)")
 
 
 def counted_parts(name: str, view: dict, use: dict, out: Findings) -> None:
@@ -1476,7 +1476,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     if when != "campaign" or level >= ALL_ASCENDED:
         empty_supports(name, view, out)
         review_checks.spare_spirit(name, view, base, out)
-        review_checks.shield_mana(name, view, base, out, boss["base_hit_reference"] * (1 + (boss["damage_inc_pct"] + boss["physical_damage_inc_pct"]) / 100) * boss["damage_final_mult"], base.get("mana_cost") or 0.0)
+        review_checks.shield_mana(name, view, base, out, boss["base_hit_reference"] * (1 + (boss["damage_inc_pct"] + boss["physical_damage_inc_pct"]) / 100) * boss["damage_final_mult"] if boss else 0.0, base.get("mana_cost") or 0.0)
         review_checks.crit_unpaid(pob, name, view, base, out)
         review_checks.half_used(pob, name, view, out)
     review_checks.slow_while_using(name, info["context"]["main_skill"], base, out)

@@ -123,6 +123,16 @@ class OnABuild(unittest.TestCase):
             self.assertEqual(ep.undecided(self.b.skill), "")
         self.assertEqual(os.environ.get("POE2_DATA_DIR"), old)
 
+    def test_a_search_leaves_on_what_the_engine_rests_on(self):
+        heart = ["Eldritch Battery", "Mind of the Council in Helmet", "Rune of Reach in Helmet 1", "Wisdom of the Maji (on it already)", "Dream Fragments in Ring 1", "Scrap Collector"]
+        x = {"passives": ["Eldritch Battery"], "items": {"Helmet": "Rarity: UNIQUE\nMind of the Council\nDeath Mask\nRune: Rune of Reach", "Ring 1": "Rarity: RARE\nAnother\nRuby Ring"}}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"POE2_DATA_DIR": tmp}):
+            ep.keep(self.b, MANA, ep.Result(MANA, self.b.plan, self.b.base, heart, [], [], [], "", self.b.base, (self.b.plan, self.b.base), []))
+            self.assertEqual(ep.undecided(self.b.skill), "")
+            self.assertEqual(ep.kept_by_search(x, self.b.skill),
+                             {"Eldritch Battery": "passive: Eldritch Battery", "Mind of the Council": "item: Helmet", "Rune of Reach": "rune: Helmet"})      # the ring isn't worn any more
+            self.assertEqual(ep.kept_by_search(x, "Another skill"), {})
+
 
 if __name__ == "__main__":
     unittest.main()

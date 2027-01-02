@@ -235,6 +235,14 @@ class Words(unittest.TestCase):
         pc.ring(s, pc.fight_rows.pack_skill("ClusterGrenadePlayer"), parts, 1.0)
         self.assertEqual((s.radius, s.ring_radius, s.ring, s.ring_share, s.hit), (1.25, 0.7, 18, 0.5, 200.0))
 
+    def test_a_steered_circle_is_as_large_as_the_game_says_not_as_far_as_it_reaches(self):
+        row = pc.fight_rows.pack_skill("WyvernFlameBreathPlayer")
+        for shown, real in ((7.0, 2.0), (4.9, 1.4)):
+            s = pc.Skill("Flame Breath", 100.0, 0.5, 0.0)
+            s.radius = shown
+            pc.shape(s, row, 0.0)
+            self.assertAlmostEqual(s.radius, real)
+
     def test_the_screen_follows_the_level(self):
         self.assertEqual(pc.field_of(100)["area_level"], 80)
         self.assertLess(pc.field_of(33)["life"], pc.field_of(80)["life"] / 10)

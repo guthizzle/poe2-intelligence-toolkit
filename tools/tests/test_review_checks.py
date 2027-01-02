@@ -353,8 +353,8 @@ class BeforeTheFirstRead(unittest.TestCase):
 
     def test_what_has_to_be_settled_first(self):
         f = lambda ident, level, reason=None: {"id": ident, "level": level, "reason": reason}  # noqa: E731
-        found = [f("points:ascendancy@l20", "warn"), f("empty-support@l20", "warn", "nothing fits"), f("resist-cap", "fail"), f("idle-support:x@maps", "warn"), f("rings", "info")]
-        self.assertEqual([x["id"] for x in rc.unsettled(found)], ["points:ascendancy@l20", "resist-cap"])
+        found = [f("points:ascendancy@l20", "warn"), f("slack-branches@l20", "warn", "nothing better"), f("empty-support@l40", "warn", "nothing fits"), f("resist-cap", "fail"), f("idle-support:x@maps", "warn"), f("rings", "info")]
+        self.assertEqual([x["id"] for x in rc.unsettled(found)], ["points:ascendancy@l20", "empty-support@l40", "resist-cap"])
 
     def test_every_standing_rule_is_a_finding_of_the_check(self):
         text = "".join(f.read_text(encoding="utf-8") for f in Path(rc.__file__).parent.glob("*.py"))
@@ -472,6 +472,11 @@ class HowItIsPlayed(unittest.TestCase):
     def test_a_draft_is_asked_what_needs_no_other_stage(self):
         found = [{"id": i, "level": "warn", "reason": None} for i in ("no-recovery", "stage-gap:20", "slack-branches", "enablers")]
         self.assertEqual([f["id"] for f in rc.unsettled(found, rc.DRAFT)], ["no-recovery", "slack-branches"])
+
+    def test_a_reason_for_empty_sockets_counts_only_where_a_reader_sees_it(self):
+        found = [{"id": i, "level": "warn", "reason": "costs Spirit", "loadout": "x", "text": ""} for i in ("empty-support", "slack-branches")]
+        for rules in (rc.STANDING, rc.DRAFT):
+            self.assertEqual([f["id"] for f in rc.unsettled(found, rules)], ["empty-support"])
 
     def test_a_skill_that_all_but_roots_you_is_a_warning_at_every_stage(self):
         said = self.said(rc.slow_while_using, "L", "Rapid Shot", {"move": 1.959, "move_using": 0.09})

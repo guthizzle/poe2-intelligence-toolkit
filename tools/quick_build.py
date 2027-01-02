@@ -1000,7 +1000,12 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         raise CantBuild(f"name the loadout with --loadout: {', '.join(x['name'] for x in plan['loadouts'])}")
     if level_in(plan["loadouts"][0]["name"]) is None:
         raise CantBuild("the loadout needs its level in its name, such as \"Full juice (lvl 95)\"")
+    heart = {} if getattr(a, "drop_engine", False) else engine_pieces.kept_by_search(plan["loadouts"][0], skill_of(plan["loadouts"][0]["skills"][0]))
+    heart = {k: v for k, v in heart.items() if not any(k.lower() in b.lower() for b in a.ban)}
+    a.keep = [*a.keep, *heart.values()]
     want, stay = wanted(a, plan, folder)
+    if heart:
+        print(f"Stays on, as the engine rests on it and Path of Building doesn't count what it gives back: {', '.join(heart)}. --drop-engine lets the search take it off")
     if gone := not_in_game(a.build, plan, stay):
         raise CantBuild(f"1.0 doesn't have {'; '.join(gone)}, and the search would keep it. Put something else there first")
     other = None
@@ -1232,6 +1237,7 @@ def main() -> int:
     p.add_argument("--life", type=float, default=0, metavar="N", help="the least effective life to aim for (default: the owner's minimum at endgame levels, else 12,000)")
     p.add_argument("--keep-passive", action="append", default=[], help=argparse.SUPPRESS)   # the older words for --keep "passive: ..." and "support: all"
     p.add_argument("--keep-supports", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--drop-engine", action="store_true", help="let it take off what the engine chosen in engine_pieces.py rests on")
     p.add_argument("--packages", type=int, default=2, metavar="N", help="how many enablers with their payoffs get gear and tree of their own once the build without them is made (tools/packages.py); each takes about 3 minutes, 0 leaves them out")
     p.add_argument("--from-worn", action="store_true", help="improve the gear it wears one modifier at a time (tools/gear_tune.py) and don't search a new set")
     p.add_argument("--boss", default="full-juice-city", choices=sorted(set(juice_boss.PRESETS) - {"no-juice"}), help="the boss the mana must last and the check judges against; the hardest is giga-juice")
