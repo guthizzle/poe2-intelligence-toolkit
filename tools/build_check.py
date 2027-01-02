@@ -1413,7 +1413,8 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     plan, played = mana_fight.plan_of(path, name), None
     # Played out also when more goes out than comes back: whether the pool and the mana flask carry it is what that shows.
     runs_down = spend["mana"] > 0 and mana_fix.mana_net({**base, "mana_cost_ps": spend["mana"]}) < 0
-    if row["boss_time_s"] and (plan or boss["mana"]["blocks_recovery"] or runs_down):
+    shields = any(n["name"] == "Mind Over Matter" for n in pob.view()["nodes"]) and spend["mana"] > 0    # the mana it pays with takes the hits too
+    if row["boss_time_s"] and (plan or boss["mana"]["blocks_recovery"] or runs_down or shields):
         try:
             played = mana_fight.fight(pob, info, boss, t, plan)
         except ValueError as e:
@@ -1426,6 +1427,9 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         row["fight"] = played
         out.add("mana", "info" if played["lasts"] else "fail", name, f"{played['how']}: {mana_fight.said(played['clear'])}"
                 + (f"; caught in the mana drain until empty: {mana_fight.said(played['caught'])}" if played["caught"] else ""), "tools/mana_fight.py", about if not played["lasts"] else "fight")
+        if hit := played.get("struck"):
+            out.add("mana", "info" if hit["keeps"] >= fight_rows.setting("boss_hit_keeps") else "warn", name,
+                    f"mana is shield and fuel: {mana_fight.said_struck(hit)}", "tools/mana_fight.py", "struck")
     found_charges: dict[str, float] = {}
     if plan.get("cycle"):
         found_charges = charge_checks(pob, name, info, plan["cycle"], out, ailing)

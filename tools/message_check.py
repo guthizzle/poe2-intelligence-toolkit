@@ -150,6 +150,15 @@ def pace(text: str) -> bool:
     return not SPEED.search(text) or bool(PACE.search(text))
 
 
+MOMENT = re.compile(r"(?<![\d.])\d{1,2}(?:\.\d+)? ?s\b")     # "0 s", "2.5 s": a moment in the fight
+
+
+def played(text: str) -> list[str]:
+    """Which of the two walks an idea lacks: ten seconds of a boss and ten of a pack, each with three moments at least. Faults in the rhythm show here and in no number."""
+    lines = [x for x in text.splitlines() if x.strip()]
+    return [what for what in ("a boss", "a pack") if not any(re.search(rf"ten seconds of {what}\b", x, re.I) and len(set(MOMENT.findall(" ".join(lines[i:i + 8])))) >= 3 for i, x in enumerate(lines))]
+
+
 def unlike(text: str, rows: list[dict]) -> list[tuple[str, str]]:
     """(what the reply says, what the file has) for each number that no loadout of the file has."""
     out = []

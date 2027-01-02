@@ -2237,6 +2237,24 @@ CREATE TABLE "review_cause" (
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );
 
+-- One answer of a build idea, scored by somebody who didn't have the idea (tools/idea_score.py, decision 0084). score: 0 to 3, empty for "no interaction". basis: measured, game text or estimate. review: the read it came from.
+CREATE TABLE "idea_score" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "job_id" TEXT REFERENCES known_job(id) DEFERRABLE INITIALLY DEFERRED,
+  "idea" TEXT,
+  "question" TEXT,
+  "score" INTEGER,
+  "basis" TEXT,
+  "why" TEXT,
+  "reader" TEXT,
+  "review" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
 -- One look at how a build was made: its time weighed against what it gained (tools/effort_review.py). The newest row of an id counts. reader: empty until somebody has answered.
 CREATE TABLE "effort_review" (
   "save" TEXT NOT NULL,

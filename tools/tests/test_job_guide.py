@@ -121,7 +121,7 @@ class Guide(Case):
     def test_an_unfinished_file_lists_what_it_lacks(self):
         r = {"loadouts": [{"loadout": "Tiers 11-15"}], "findings": [{"level": "fail", "reason": None}, {"level": "warn", "reason": None}, {"level": "fail", "reason": "why"}]}
         said = whats_left.after_check(self.file, r)
-        for part in ("NOT FINISHED", "1 warnings", "1 failed checks", "stages (", "in-game .build file", "shopping list", "fresh agent", "the receipt ("):
+        for part in ("NOT FINISHED", "1 warnings", "1 failed checks", "stages (", "in-game .build file", "fresh agent", "the receipt ("):
             self.assertIn(part, said)
         self.assertNotIn("stages (", whats_left.after_check(self.file, r, whole=False))
         with mock.patch.object(whats_left, "left", lambda *_: []):

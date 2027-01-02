@@ -122,6 +122,15 @@ class Fight(unittest.TestCase):
         r = mf.play(mf.Pool(200, 0, FLASK, siphon=True), [press(cost=5)], 60)
         self.assertEqual(r["flask_uses"], 0)                     # 20 charges are gone after 20 s, before the flask fits
 
+    def test_boss_hits_come_out_of_the_mana_that_pays(self):
+        free = mf.play(mf.Pool(100, 20), [press(0.5, cost=10)], 10)
+        weak, strong = (mf.play(mf.Pool(100, gain, struck=(0.5, 2.0)), [press(0.5, cost=10)], 10) for gain in (20, 60))
+        self.assertIsNone(free["first_dry_s"])
+        self.assertNotIn("boss_hits", free)
+        self.assertGreater(weak["time_s"], free["time_s"] + 1.5)        # 45 a second go out, 20 come back
+        self.assertGreater(weak["hits_past_mana"], 0)
+        self.assertEqual((strong["first_dry_s"], strong["hits_past_mana"], strong["time_s"]), (None, 0, free["time_s"]))
+
     def test_caught_in_the_drain_costs_the_whole_pool(self):
         free, caught = (mf.play(mf.Pool(100, 20, caught=(1.0, 1.0 + s)), [press(0.5, cost=10)], 5) for s in (0, 2.5))
         self.assertIsNone(free["first_dry_s"])

@@ -73,7 +73,8 @@ class Found(unittest.TestCase):
 class Pitch(unittest.TestCase):
     def test_a_broken_limit_alone_is_no_build(self):
         self.assertIn("its main skill", ledger.not_a_build_yet("Turn human: burn all Rage and heal 1% of life for each"))
-        self.assertEqual(ledger.not_a_build_yet("Falling Thunder Invoker: each Power Charge is 50% more damage and pays mana back, which is the life bar"), [])
+        self.assertEqual(ledger.not_a_build_yet("Falling Thunder Invoker: each Power Charge is 50% more damage and pays mana back, which is the life bar; its wave clears packs while you dash on"), [])
+        self.assertEqual(ledger.not_a_build_yet("Falling Thunder Invoker: each Power Charge is 50% more damage and pays mana back, which is the life bar"), ["how it clears", "how it moves fast"])
         self.assertNotIn("its main skill", ledger.not_a_build_yet("Shaman with Maul"))        # a skill that an item gives
 
 

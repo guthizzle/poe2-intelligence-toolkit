@@ -14,7 +14,7 @@ open. This tool compares a build with the harness's own 1.0 data instead:
   jewels     more of a unique jewel in the tree than its "Limited to" allows
   modifiers  data/item-mods/pools: every line on a rare or magic item must be able
              to roll on that base, at that size
-  passives   the 1.0 tree: every allocated node, and every anointed notable
+  passives   the 1.0 tree: every allocated node, and every anointed notable, which needs a recipe
   class      gear, skills and passives that another class or ascendancy has and this character doesn't (wrong_class)
 
 Usage:
@@ -235,6 +235,12 @@ def tree():
             {n["name"] for n in places if n.get("name") and (n.get("isNotable") or str(n.get("aliasPassiveSocket", "")).startswith("DeliriumAnoint"))})
 
 
+@lru_cache(None)
+def anointable():
+    """Notables and hidden places that a recipe of emotions gives. The rest, such as those only the Oracle sees, go on no amulet."""
+    return {n["name"] for n in (tree_path.load_tree().values() if tree_path.here() else []) if n.get("name") and n.get("recipe")}
+
+
 # --- modifiers --------------------------------------------------------------
 @lru_cache(None)
 def pool(name):
@@ -341,6 +347,8 @@ def check_item(raw, turned=frozenset()):
         # Voices allocates sockets, not a notable; how many is checked as its roll is.
         if anoint and anoint[1] not in tree()[1] and not re.fullmatch(r"\d+ Sinister Jewel sockets?", anoint[1]):
             out.append(("FAIL", line, "no such notable on the 1.0 tree"))
+        elif anoint and anoint[1] in tree()[1] and anoint[1] not in anointable() and lines[1] != "Megalomaniac":
+            out.append(("FAIL", line, "no anointing recipe gives this notable, so no amulet can have it"))
     title = lines[1]
     picked = {x.split(": ")[1] for x in lines if re.match(r"Selected (Alt )?Variant", x)}
     lines = [x for x in lines if not (v := re.search(r"\{variant:([\d,]+)\}", x)) or picked & set(v[1].split(","))]

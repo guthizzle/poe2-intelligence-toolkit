@@ -21,6 +21,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import build_check  # noqa: E402
 import builds  # noqa: E402
+import idea_score  # noqa: E402
 import last_read as lr  # noqa: E402
 import message_check as mc  # noqa: E402
 import owner_rules as rules  # noqa: E402
@@ -30,6 +31,8 @@ import review_causes  # noqa: E402
 import text_numbers  # noqa: E402
 
 READER = "It is one mudball."
+WALKS = "".join(f"\n\n{q} [gem/mudball]" for q in ("What makes it OP?", "What skill?", "What interaction, if any? It rolls.", "What resource?", "How does it do damage?", "How does it clear?", "How does it move fast?",
+                 "How does it survive?", "What does it need?")) + "\n\nWhat do you press?\nTen seconds of a boss: 0 s throw, 1 s it lands, 2 s it hits back.\n\nTen seconds of a pack: 0 s throw, 1 s three are down, 4 s all of them.\n"
 SET = " If you can't find the hat, wear mud. It lives through a hit of 5,000, its mana lasts, and nothing freezes it. The file has it all."
 
 
@@ -162,9 +165,14 @@ class Wording(unittest.TestCase):
 class Reader(Case):
     def setUp(self):
         super().setUp()
+        here = mock.patch("idea_score.pages_here", return_value={"gem/mudball": "Mudball"})
+        here.start()
+        self.addCleanup(here.stop)
+        self.scores = self.dir / "scores.txt"
+        self.scores.write_text("\n".join(f"{q} | 2 | game text | its own line says so" for q in idea_score.MEANS), encoding="utf-8")
         self.file, self.note = self.dir / "made up.xml", self.dir / "reply.txt"
         self.file.write_text("<PathOfBuilding2/>", encoding="utf-8")
-        self.note.write_text(READER + SET, encoding="utf-8")
+        self.note.write_text(READER + SET + WALKS, encoding="utf-8")
         self.rule("calm")
         self.open, self.best = [], []
         for p in (mock.patch.object(build_check, "unsettled", lambda file, draft=False: self.open), mock.patch.object(lr, "unlike", lambda text, file: []), mock.patch.object(lr, "of_build", lambda text, file: self.best), mock.patch.object(mc, "names", lambda: {"loud teapot": "Loud Teapot", "teapot": "Teapot", "mud and clay": "Mud and Clay"})):
@@ -181,7 +189,8 @@ class Reader(Case):
     def save(self, number, reader, verdict, *said, worth="yes"):
         """An objection without a sort is a plain bug under a name of its own."""
         said = [s if "|" in s else f"{s} | bug | new: made-up-{secrets.token_hex(3)}" for s in said]
-        return self.call(lr, "save", number, "--reader", reader, "--worth", worth, "--missing", "looked for the hat, socks and spoon: no spoon", "--verdict", verdict, *(x for s in said for x in ("--objection", s)))
+        return self.call(lr, "save", number, "--reader", reader, "--worth", worth, "--missing", "looked for the hat, socks and spoon: no spoon", "--verdict", verdict, *(x for s in said for x in ("--objection", s)),
+                         *(("--scores", self.scores) if lr.one(number)["kind"] == "concept" else ()))
 
     def standing(self):
         return lr.standing("build", self.file, None)
@@ -332,6 +341,12 @@ class Reader(Case):
         self.assertIn("would take it", self.call(lr, "again", number))
         with mock.patch.object(mc, "answer", lambda *a: [("if-not", "no hat, no head")]):
             self.assertIn("if-not: no hat", self.call(lr, "again", number))
+
+    def test_an_idea_walks_through_ten_seconds_of_a_boss_and_of_a_pack(self):
+        boss = "Ten seconds of a boss: 0 s swing, 1.2 s it lands, 2 s the boss hits for half the mana.\n"
+        self.assertEqual(mc.played(boss + "Ten seconds of a pack:\n0 s swing\n0.6 s three die\n4 s the last one\n"), [])
+        self.assertEqual(mc.played(boss), ["a pack"])
+        self.assertEqual(mc.played("Ten seconds of a boss and ten seconds of a pack are fine."), ["a boss", "a pack"])
 
     def test_a_finished_build_says_what_every_reader_asked_for(self):
         args = ("pack", "build", self.file, "--asked", "x", "--message", self.note)

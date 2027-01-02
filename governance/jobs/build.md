@@ -7,7 +7,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | Tool | For | Can't |
 |---|---|---|
 | `builds.py list`, `show <build>` | **Every build made here**, numbers that hold; save `status`, `withdraw`, `tested` | PoB only |
-| `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick`). Repair its list only. **A finished build: `search --from-worn`**, all at once. `beside`: a clear skill too | Ideas: yours |
+| `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick`). Repair its list. **A finished build: `search --from-worn`**, all at once. `beside`: a clear skill too | Ideas: yours |
 | `limits.py`, `--skills`, `--skill`, `--twice` | **Where an idea starts**: what breaks each limit, and what one press gives back | No worth |
 | `engine.py "<skill>"`, `--class`, `--stat` | **Then the concept**: what one use makes, the stat to push, what refills it | Words: build the best two |
 | `engine_pieces.py <draft>`, `--engine "<stat or piece>"`, `-o` | **Then its pieces**, each tried on a build made on the engine; `decide` says in or out | A draft: no finished numbers |
@@ -15,7 +15,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `skill_test.py "<skill>"` | First look, enabler; `--at 45`: levelling; `--rough` ranks. `skill_brief.py`: its facts, and the states its tags lead to | A start, no verdict |
 | `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings`; `--pick-lines 1` | Rough rare prices |
 | `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions all`, `--legacies` | Same rolls |
-| **Every search** (`aims.py`): `--keep "tree: Levels 20-40"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest ||
+| **Every search** (`aims.py`): `--keep "tree: Levels 20-40"`, `--ban`, `--goal`, `--hold "str >= 400"` | Keep part, better the rest ||
 | `tree_sets.py <build.xml>` | Set trees, `--from`||
 | `map_speed.py <build.xml>` | Travel speed | Blink |
 | `pack_clear.py` | Clearing packs | |
@@ -28,7 +28,8 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `fair_compare.py "<a.xml>::<loadout>" "<b.xml>::<loadout>"` | **Which class or build is better**; refuses an unfair pair | Clear, travel |
 | `blind_pick.py`; `situations.py` | **Final choice: trees, gear, builds**; standing still | Swaps |
 | `fights.py play <build.xml>` | **What PoB can't count**: triggers, bleed, echoes, hits a cast. | A model |
-| `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
+| `fail_fast.py <draft.xml>` | **Is it dead?** | |
+| `--average sim`, default | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
 | `tree_weights.py optimise <build.xml>` | Best tree, also `--from-nothing` | Clusters; lone small ones that beat them (`small_passives.py`). Keeps resistances, Spirit, gear, mana, 90% life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--on`, `--refund 1` |
 | `tree_weights.py stages <build.xml>` | Every stage. `--cut-from "<finished>"`; `--best-at`; `--at "<stage>" "--goal ..."` | Same. `--free-res`: campaign |
 | `unique_jewels.py`, `time_lost.py <build.xml>` | Unique and Time-Lost jewels | |
@@ -50,7 +51,8 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `ingame_build.py` | The in-game file | Shows no jewels |
 | `build_place.py live "<their - Live.xml>"` | **Which build their import belongs to**; a copy beside that build. Hold yours against it: `build_numbers.py compare` | Not which one they play |
 | `build_place.py where "<build>"`, `check --pc <list>` | **Folder and name of each file**, here, in Path of Building, in the game; files in the wrong place | Moves nothing |
-| `shopping_list.py`, `build_view.py`; `set_price.py`, `campaign_kit.py`, `loot_filter.py` | Links, page; cost, stash, filter | Receipts of the last three: a price or research job |
+| `build_view.py`; `campaign_kit.py`, `loot_filter.py` | Page; stash, filter | **No shopping list unless asked** |
+| `idea_score.py` | Ten answers, 0 to 3 each | The reader scores |
 
 `build_check.py` ends with what is left before a build is finished. The rules aren't here: each tool says what it needs at its own step, and the
 check says what is wrong (`whats_left.py`, decision 0071).

@@ -2,66 +2,47 @@
 <!-- step: idea -->
 # How to invent and make a build
 
-A build is an **engine**: one event causes an effect, the effect pays out, and the payout starts it again. Everything else
-multiplies it, spreads it over a pack, or keeps you alive.
+An idea is ten answers that hold. Find them **while you think it up**, each with its **source**: the game's own line and id, a library
+page, a developer or forum statement, something seen in game. A choice, such as the skill, needs none; Path of Building supports only a size.
+**No source? The answer is "unknown": look it up now, or change the idea.** Never carry it on as a risk. When one changes, go through the others again.
 
-## 1. Find an engine
+## The ten questions
 
-**Start from the limits everybody lives under**: cooldowns, costs, slow recovery, hits bigger than your pool, time, trigger gaps,
-maximums, conditions, one job per stat. A build turns absurd when one stops applying **and the same source scales something else**. `limits.py`
-shows what breaks each, `limits.py --skills` whom it frees. Say in plain words what one press then does and why that is absurd in any game.
-Numbers come after: a weak draft doesn't end it, a broken link in its text does.
+1. **What makes it OP?** No good answer: stop, the rest isn't worth the time. Everybody lives under limits: cooldowns, costs, slow recovery, hits
+   bigger than your pool, trigger gaps, maximums, conditions, one job per stat. A build turns absurd when one stops applying **and the same
+   source scales something else**. `limits.py` shows what breaks each, `limits.py --skills` whom it frees. Say in plain words what one press
+   then does and why that is absurd in any game.
+2. **What skill?** Read it to its last line: limit, cooldown, what it turns into, what it leaves behind, how many hits of one use reach
+   one enemy (`fights.py rows`), what was measured of it (`ledger.py tricks "<skill>"`). Then `engine.py "<skill>"`: what a use makes, what pays per one, the stat to push, by class.
+3. **What interaction, if any?** None is a fine answer. Else a chain: each link's exact text and id. Who answers this event
+   (`event_pairs.py`; self-hits, costs, rolls, pickups and stuns are events too)? What if the downside is the fuel? Can a copy or a last strike
+   skip to the good part? Hold every "cannot", "no", "only", "you use yourself" against every other piece, the ascendancy first. What
+   applies a state often can't collect it: split **maker** and **spender**.
+4. **What resource?** All it spends: income and cost a second in a pack, an empty corridor and **minute two of a lone boss**, where kills
+   feed nothing. Name what feeds it there, and whether the same pool takes the hits.
+5. **How does it do damage?** Measure it (`skill_test.py "<skill>"`): every number multiplied by hand was wrong. Where the base damage lives, the one stat to push, each multiplier's share of the fight: what starts it, how
+   long it holds, what ends it. **Nothing is always on until you show it** (`ailments.py`, `charge_budget.py`, `uptimes.py`).
+6. **How does it clear?** What carries a kill to the next pack while you move. At least 40% of a screen a use, a screen in 4 s
+   (`pack_clear.py`). Or another skill for maps (`quick_build.py beside`).
+7. **How does it move fast?** The pieces that reach the bar (mechanics/map-speed, `map_speed.py`), worn from the start: they take slots
+   and damage. Does the skill slow you while you use it?
+8. **How does it survive?** What takes the hit, the biggest one from half empty, what brings it back with no kill and no flask, what answers
+   freeze and stun. It may not be what you attack with, unless it comes back faster than both take it.
+9. **What do you press?** **Ten seconds of a boss** at minute two and **ten seconds of a pack**, press by press: when it lands, what hits
+   you, what runs low. It tests the answers before it: a gap there is a gap in the idea.
+10. **What does it need, and can you get it?** Take out each piece: those that stop it are its needs. Does this class get them
+   (`obtainable.py`; `affix_check.py` for each line you count on), do they cancel each other, what does each really cost (`prices.py`), and do life, resistances and rarity fit in the slots
+   left? The ascendancy supplies the scarce thing (fuel, a slot, a state, an immunity), against the next best. **A choice of class or build
+   goes to the owner only from `fair_compare.py`.**
 
-Then `engine.py "<skill>"`: what a use makes, what pays per one, the stat to push, by class. `engine_pieces.py <draft>` measures each piece on a
-build made for it; `decide` wants all in or out. Two engines close? Quick-search both. Ask too:
+## Then how much
 
-- **Who answers this event?** Hits on yourself, costs, dodge rolls, pickups, stuns are events too. `event_pairs.py`
-- **What if the downside is the fuel?** A cost, self-hit or drain can fill charges, Rage, Glory, flasks or recovery. Or be immune.
-- **Can I skip to the good part, or copy it?** A combo's last strike; copies that carry the engine.
-- **Where does the base damage live?** If not on the weapon, that slot is free for levels and utility.
+A weak draft doesn't end an idea; an answer that doesn't hold does. `engine_pieces.py <draft>` measures each piece on a build made for it;
+`decide` wants all in or out. Two close? Quick-search both. Two damage lines against `builds.py bar`: **ceiling**, everything always on, best
+gear; **honest**, a fight's average at the budget, every unproven rule answered **no**. Ceiling under twice the bar? Change the payout now.
 
-Then the ascendancy: name the scarce thing it supplies (fuel, a slot, a state, an immunity), against the next best. **A choice of class or build
-goes to the owner only from `fair_compare.py`**: a tuned build beside a draft shows who was tuned.
-
-## 2. Prove the engine, then its damage line
-
-Write it as a chain, each link with its exact game text and id. No text? Say it's a guess.
-
-- Read the main skill to its last line: a limit, a cooldown, a button that turns into another skill.
-- Read each support's first line against its skill: "you use yourself", minions, triggered, channelled, teleports, Payoff. Hold
-  every "cannot", "no" and "only" line against every other piece, the ascendancy first.
-- The skill that applies a debuff often can't collect it, and a trigger rarely feeds itself. So split **maker** and
-  **spender**, and put supports that forbid one half on the other.
-- **Nothing is always on until you show it.** For each state, charge, stack, buff and condition you count, on the boss or on you:
-  what starts it, how long it holds, what delays the next one, what ends it. Count only its share of the fight. In reverse:
-  what does the boss get into anyway, what does your skill leave behind, and which skill or unique spends it?
-  Do this before any search: `ailments.py`, `charge_budget.py`, `uptimes.py`.
-- A loop with a start or a gap: search the game text for everything that starts, renews or shortens it, before you price gear.
-- For everything spent, write income and cost a second, in three rooms: a pack; an empty corridor; **minute two of a lone boss**.
-  Fuel from kills is gone in the last two. Name what feeds it there.
-- Take out each piece. Those that stop the engine are its price. List their slots: life, resistances and rarity must fit
-  in the rest.
-
-**Three gates come before damage**:
-- Clear while you move, `pack_clear.py`: well under 40% of a screen a use, or over 4 s a screen? Name another skill
-  for maps (`quick_build.py beside`), or change engine.
-- Travel, `map_speed.py`: gear, not the skill, so no skill fails on its draft's speed. Wear what reaches the bar
-  (mechanics/map-speed) from the start and count the damage with it on.
-- An untested rule: count the honest line with the answer **no**. Under the bar? Find another engine.
-
-Then two damage lines against the bars (`builds.py bar`): base hit x rate x copies x the multipliers you can name.
-**Ceiling:** everything always on, best gear. **Honest:** a fight's average at the budget, true shares, mana lasting and the
-life bar paid for. Honest is often half the ceiling. Ceiling under twice the bar? Change the payout
-now; supports won't close it. A search told only of damage throws
-clear and travel out: `--hold` and `--keep` what gives them.
-
-## 3. The idea, before any PoB work
-In nine lines: both damage lines, with each share you counted; engine as a chain with ids; what is
-scaled and why; clear; boss at minute two; staying alive; mapping buttons; pieces it dies without, their slots and price;
-weakest link and what would prove it. Open with the limit it breaks; none is an ordinary build.
-Give one, or say there is none. A fresh agent judges it: `last_read.py pack concept`.
-
-Asked for ideas? Pitch whole builds (`ledger.py pitch-check` says what is missing), then wait. "Make me a ..." is the yes: all stages. Under the bar? Say so with the number, build its best.
+Hand in the ten answers with their sources and both damage lines. Or say there is none. `idea_score.py check <idea>` names what lacks an answer, source or measurement; then a fresh agent judges it: `last_read.py pack concept`.
+Asked for ideas? Pitch whole builds, then wait. "Make me a ..." is the yes: all stages. Under the bar? Say so with the number, build its best.
 
 Answer each past verdict `start` printed. A template of its type is in `ledgers/archetypes/`.
 Stuck after all this? `python tools/deep_dive.py list`: a last resort, to be announced.
@@ -120,7 +101,7 @@ weak second ignite over the big one. An engine from before 1.0: a guide's versio
 
 ## What you hand over
 
-**A build**: the nine lines of its idea (damage, engine, scaling, clear, boss, staying alive, buttons, price, weakest link) with the tools' numbers against the bars, how to play it, and what beat the runner-up. Every gem
+**A build**: the ten answers of its idea, its buttons, price and weakest link, with the tools' numbers against the bars, how to play it, and what beat the runner-up. Every gem
 and passive has a job: judge it by that job, not by single-target DPS. Name what takes over a removed job.
 
 **A change**: what goes and what comes, each with its text; its points or sockets; what it does to maps and bosses.

@@ -117,6 +117,20 @@ class Travel(unittest.TestCase):
         with self.assertRaises(aims.BadAim):
             aims.travelling(None, None)
 
+    def test_a_build_job_holds_travel_and_area_unless_its_own_words_speak_of_them(self):
+        pob = mock.MagicMock()
+        pob.__enter__.return_value = pob
+
+        def held(kind="build", level=95, goal="", hold=()):
+            pob.load.return_value = pob.loadout.return_value = {"context": {"level": level}, "base": {"area": 2.0}}
+            with mock.patch("jobs.current", return_value={"kind": kind}), mock.patch("builds.least", return_value=10.0), mock.patch("pob_headless.Pob", return_value=pob), mock.patch("builtins.print"):
+                return aims.usual(mock.Mock(build="b.xml", loadout="Late"), goal, list(hold))
+        self.assertEqual(held(), ["travel >= 10", "area >= 1.9"])
+        self.assertEqual(held(hold=["max(3.7 * move, roll) >= 8"]), ["area >= 1.9"])
+        self.assertEqual(held(goal="dps * area"), ["travel >= 10"])
+        self.assertEqual(held(level=40), [], "a campaign stage has no minimum of its own for travel")
+        self.assertEqual(held(kind="craft"), [])
+
 
 class Saved(unittest.TestCase):
     def test_a_set_is_saved_replaced_and_dropped(self):

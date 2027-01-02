@@ -120,6 +120,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Judge a build
 
+- `idea_score.py`: how well each of an idea's ten answers works, 0 to 3, weakest first, and which questions foretold a pass
+- `fail_fast.py`: whether a first draft can become a build at all, cheapest checks first
 - `build_check.py`: the full check for faults
 - `uptimes.py`: what the damage counts all the time, how long each part is really up on a boss, and the damage with that counted
 - `juice_boss.py`: how fast it kills a fully juiced boss, and whether it survives

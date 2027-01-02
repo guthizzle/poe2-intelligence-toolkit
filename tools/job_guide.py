@@ -92,6 +92,8 @@ def by_turns(search: str, build: Path | None = None) -> None:
                   "Say all your lines at once: each one that comes later costs a whole search. Run build_check.py before it, so that what it finds is among them.", flush=True)
         if build:
             other_copies(build)
+            if "fail_fast.py" not in ran:
+                print("NOTE: nobody asked yet whether this draft can become a build at all. About a minute, before this search: python tools/fail_fast.py \"" + str(build) + "\"", flush=True)
     except (OSError, KeyError, ValueError):
         pass
 

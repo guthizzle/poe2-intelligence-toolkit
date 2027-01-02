@@ -1058,8 +1058,8 @@ def unjudged(plan: dict, out: Path) -> str:
     if job.get("kind") != "build" or len(plan.get("loadouts") or []) < 3:      # a draft, or one beside another to compare
         return ""
     why = review_causes.idea(out.name, job.get("id"))
-    return why and (f"NOT MADE: {why}. Its stages come after that. Give one fresh agent the draft of its last stage and the nine lines of its idea:\n  python tools/last_read.py pack concept \"{out.stem.removesuffix(' - dev')}\" "
-                    "--show <draft.xml> --message <the nine lines> --asked \"<their words>\"")
+    return why and (f"NOT MADE: {why}. Its stages come after that. Give one fresh agent the draft of its last stage and its ten answers of its idea:\n  python tools/last_read.py pack concept \"{out.stem.removesuffix(' - dev')}\" "
+                    "--show <draft.xml> --message <the ten answers> --asked \"<their words>\"")
 
 
 def main() -> int:

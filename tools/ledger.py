@@ -13,7 +13,7 @@ Usage (from anywhere):
   python tools/ledger.py fields <ledger>                 what a row needs
   python tools/ledger.py add <ledger> --json '{...}'     validate, give id/date, append
   python tools/ledger.py show <ledger> [--where k=v] [--grep text]
-  python tools/ledger.py pitch-check "<pitch or plan text>"
+  python tools/ledger.py pitch-check "<pitch or plan text>"      (a whole idea: idea_score.py check <idea.md>)
         past verdicts and broken combos that match the text (run before pitching)
   python tools/ledger.py tricks "<skill, items, ascendancy>" [--most n]    checked combinations with these, the best evidence first
   python tools/ledger.py corrections [--mechanic m]      PoB vs game, per mechanic; in-game measurements first
@@ -373,7 +373,8 @@ def pitch_check(text: str) -> list[tuple[str, dict]]:
 
 
 PARTS = {"where its damage comes from": r"\bdamage\b|\bdps\b|\bhits?\b|\bignites?\b|\bbleed", "the loop: what starts it again": r"\bloop|again|refill|refuel|gives? back|pays?\b|charges?\b|recover|trigger|remnant",
-         "what keeps you alive": r"\bdefen[cs]e|effective life|\balive\b|life bar|mind over matter|evasion|armour|energy shield|\bblock"}
+         "what resource it spends": r"\bmana\b|\blife\b|energy|charges?\b|\brage\b|ward|\bcosts?\b|spirit|ordnance|combo|no cost", "how it clears": r"\bclear|\bpacks?\b|\bscreen|explo|chain|spread",
+         "how it moves fast": r"\bmov(?:e|es|ing|ement)\b|\bspeed|\btravel|\bblink|\bdash|m/s", "what keeps you alive": r"\bdefen[cs]e|effective life|\balive\b|life bar|mind over matter|evasion|armour|energy shield|\bblock"}
 
 
 def not_a_build_yet(text: str) -> list[str]:

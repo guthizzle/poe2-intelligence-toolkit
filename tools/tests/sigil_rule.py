@@ -5,6 +5,7 @@ curse delay, the Sigil gains a stage for each half of the maximum mana spent sin
 """
 from fight_average import play
 
+HITS_ONE_ENEMY = {}     # each area is a cast of its own, and a toad is counted as often as PoB does
 AREA, SIGIL, CURSES = "Elemental Weakness", "Sigil of Power", ("Despair", "Enfeeble", "Temporal Chains", "Vulnerability")
 FLASK = 114     # mana a second from the flask, which PoB leaves out
 DELAY = 1.5     # seconds until a curse works, before faster activation

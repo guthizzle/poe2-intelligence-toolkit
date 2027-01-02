@@ -501,7 +501,11 @@ def main() -> int:
     ap.add_argument("--max-level", type=int, help="with --uniques: highest level requirement")
     ap.add_argument("--text", help="with --uniques: words a modifier must contain")
     ap.add_argument("--node", help="sum up the PoB runs of one passive")
+    ap.add_argument("--refs", action="store_true", help="every ref with its title, as JSON")
     args = ap.parse_args()
+    if args.refs:
+        print(json.dumps({r[1]: r[2] for r in records()}))
+        return 0
     question = " ".join(args.question)
     kinds = set(args.kind.split(",")) if args.kind else None
     if kinds and kinds - set(WEIGHT):

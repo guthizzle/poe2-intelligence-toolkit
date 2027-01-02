@@ -5,7 +5,7 @@
   python tools/try_out.py start.xml --loadout "Full juice (lvl 97)" ... --best idea.xml     your part: what makes the skill strong
   python tools/quick_build.py search idea.xml -o "<build> - dev.xml"    10 to 11 minutes: gear, tree, ascendancy, supports, buffs, build check
   python tools/task.py finish build "<build> - dev.xml" ...
-  python tools/quick_build.py files "<build> - dev.xml"                 the in-game file and the shopping list
+  python tools/quick_build.py files "<build> - dev.xml"                 the in-game file
   python tools/quick_build.py beside "<build> - dev.xml" "<skill>" "<skill>"    a skill to clear maps with, beside the finished one
 
 DRAFT puts the skill into every saved endgame loadout (tools/skill_test.py), takes the best, and leaves the skill alone on the
@@ -1205,18 +1205,16 @@ def files(a: argparse.Namespace, folder: Path) -> int:
     names = [x["name"] for x in make_build.plan_of(build)["loadouts"]]
     if not a.loadout and len(names) > 1:
         print(f"This build has {len(names)} loadouts. Name the finished one with --loadout: {'; '.join(names)}. "
-              "All of them as stages: shopping_list.py and ingame_build.py --stage.", file=sys.stderr)
+              "All of them as stages: ingame_build.py --stage.", file=sys.stderr)
         return 2
     title = a.loadout or names[0]
     name = build.stem.removesuffix(" - dev")
     ingame = build.with_name(f"{name}.build")
-    level = str(level_in(title))
-    for words in (["shopping_list.py", build, "--out", build.with_name("shopping-list.md"), "--from", f"{title}={level}"],
-                  ["ingame_build.py", build, "-o", ingame, "--stage", f"1={title}", *(["--keep", ingame] if ingame.exists() else [])]):
-        done = subprocess.run([sys.executable, str(TOOLS / words[0]), *map(str, words[1:])], capture_output=True, text=True, encoding="utf-8", errors="replace")
-        print((done.stdout + done.stderr).strip())
-        if done.returncode:
-            return done.returncode
+    words = ["ingame_build.py", build, "-o", ingame, "--stage", f"1={title}", *(["--keep", ingame] if ingame.exists() else [])]
+    done = subprocess.run([sys.executable, str(TOOLS / words[0]), *map(str, words[1:])], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    print((done.stdout + done.stderr).strip())
+    if done.returncode:
+        return done.returncode
     print("Left: the words of its page (python tools/builds.py entry <build>, then save).")
     return 0
 
