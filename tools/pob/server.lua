@@ -777,6 +777,12 @@ local function keep_main(env, override)
 	end
 end
 
+-- How often PoB counts a skill in Full DPS: the Count of its group, or the one on the gem itself.
+local function times_counted(group, ms)
+	local n = ms and build.calcsTab.calcs.getActiveSkillCount and build.calcsTab.calcs.getActiveSkillCount(ms)
+	return math.max(num(group.groupCount or 1), num(n or 1))
+end
+
 local function watch_fight(override)
 	local rows, main = {}, build.mainSocketGroup
 	for _, was_at in ipairs(fighters) do
@@ -788,7 +794,7 @@ local function watch_fight(override)
 			pcall(function()
 				local row = row_of(override, f[1], f[2], "fight", fight_row)
 				row.group, row.nth, row.picked = f[1], f[2], true
-				row.counted, row.count, row.main = group.includeInFullDPS and true or false, num(group.groupCount or 1), f[1] == main and f[2] == was
+				row.counted, row.count, row.main = group.includeInFullDPS and true or false, times_counted(group, (group.displaySkillList or {})[f[2]]), f[1] == main and f[2] == was
 				rows[#rows + 1] = row
 			end)
 			build.mainSocketGroup, group.mainActiveSkill = main, was
@@ -897,8 +903,28 @@ local function both_lives(o, override)
 	return got[1], got[2]
 end
 
+-- What the weapons of the set not in hand need: both sets are worn, and PoB asks only for those the main skill is used with.
+local function other_set_needs(o, override)
+	local env, most = build.calcsTab.mainEnv, { Str = 0, Dex = 0, Int = 0 }
+	if not env or env.modDB:Flag(nil, "IgnoreAttributeRequirements") then return most end
+	local mult = o.GlobalWeaponAttributeRequirements or 1
+	for _, name in ipairs({ "Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap" }) do
+		local slot = build.itemsTab.slots[name]
+		local item = slot and build.itemsTab.items[slot.selItemId]
+		local in_hand = ((override and override.weaponSet or env.weaponSet) == 2) == (name:match("Swap$") ~= nil)
+		if item and item.base and item.base.weapon and item.requirements and not in_hand then
+			for attr, field in pairs({ Str = "strMod", Dex = "dexMod", Int = "intMod" }) do
+				if not (attr == "Str" and name:match("^Weapon 1") and env.modDB:Flag(nil, "IgnoreMainHandStrRequirement")) then
+					most[attr] = math.max(most[attr], math.floor((item.requirements[field] or 0) * mult))
+				end
+			end
+		end
+	end
+	return most
+end
+
 local function metrics(o, override)
-	local held = held_cost(o)
+	local held, other = held_cost(o), other_set_needs(o, override)
 	local unhit, hit = both_lives(o, override)
 	local dps = num(o.FullDPS)
 	if dps <= 0 then dps = num(o.CombinedDPS) end
@@ -929,7 +955,7 @@ local function metrics(o, override)
 		life_cost_ps = select(2, life_cost(o, held)), life_regen = num(o.LifeRegenRecovery),
 		life_leech = gain_rate(o, "Life"), life_on_hit = num(o.LifeOnHitRate), spirit_unreserved = num(o.SpiritUnreserved),
 		str = num(o.Str), dex = num(o.Dex), int = num(o.Int),
-		req_str = num(o.ReqStr), req_dex = num(o.ReqDex), req_int = num(o.ReqInt),
+		req_str = math.max(num(o.ReqStr), other.Str), req_dex = math.max(num(o.ReqDex), other.Dex), req_int = math.max(num(o.ReqInt), other.Int),
 		rarity = (num(o.EffectiveLootRarityMod) - 1) * 100,
 		skills = next(watched) and watch(override) or nil,
 		parts = fighters[1] and watch_fight(override) or nil,
@@ -1595,7 +1621,7 @@ local function parts(names, every)
 		by, row.rolls = by.MainHand and next(by.MainHand) and by.MainHand or by, {}
 		for _, d in ipairs({ "Fire", "Cold", "Lightning" }) do row.rolls[d:lower()] = { num(by[d .. "Min"]), num(by[d .. "Max"]) } end
 		local g = build.skillsTab.socketGroupList[group]
-		row.counted, row.count, row.main = g.includeInFullDPS and true or false, num(g.groupCount or 1), group == was and n == chosen
+		row.counted, row.count, row.main = g.includeInFullDPS and true or false, times_counted(g, ms), group == was and n == chosen
 		list[#list + 1] = row
 		if every and #(ms.activeEffect.grantedEffect.statSets or {}) > 1 and ms.activeEffect.srcInstance then sets[#sets + 1] = { group, n, ms.activeEffect.srcInstance, ms.activeEffect.grantedEffect, row.set } end
 	end
