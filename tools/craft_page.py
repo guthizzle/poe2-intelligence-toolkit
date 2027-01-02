@@ -354,13 +354,21 @@ def costs(r: dict) -> dict[str, float]:
 FIXED = "Adds its own fixed line. A magic item becomes rare and keeps what it has; a rare one that is full first loses a line, of the same side when that side is full"
 
 
+def wanted_by(r: dict) -> list[tuple[str, int]]:
+    """Each line most of the sold items have, and how many characters of level 95 and more wear a rare of this kind with it."""
+    row = craft_buyers.wearers(r["base"], r["pool"])
+    if not row:
+        return []
+    worn, bare = {market.shape(records.plain(k)).lstrip("+"): n for k, n in row["lines"]}, lambda t: market.shape(t).lstrip("+")  # noqa: E731
+    return [(re.sub(r"^\+?[\d.]+%? (to )?", "", re.sub(r"^Adds [\d.]+ to [\d.]+ ", "added ", t)), n) for t in title(r) if (n := worn.get(bare(t)))]
+
+
 def on_ladder(r: dict) -> str:
     """How many characters of level 95 and more wear a rare of this kind, on this base, and with each line most of the sold items have: they are who may want a better one."""
     row = craft_buyers.wearers(r["base"], r["pool"])
     if not row:
         return ""
-    worn, bare = {market.shape(records.plain(k)).lstrip("+"): n for k, n in row["lines"]}, lambda t: market.shape(t).lstrip("+")  # noqa: E731
-    has = [(re.sub(r"^\+?[\d.]+%? (to )?", "", re.sub(r"^Adds [\d.]+ to [\d.]+ ", "added ", t)), n) for t in title(r) if (n := worn.get(bare(t)))]
+    has = wanted_by(r)
     base, a = row["base"], "" if row["kind"].endswith("s") else "a "
     return f"{row['all']:,} characters of level {row['level']} and more wear {a}rare {row['kind'].lower()} ({row['day']})" + (f", {base} of them {an(r['base'])}" if base else "") + (". Of all these, " + ", ".join(f"{n} have {t}" for t, n in has[:3]) + ", at any roll" if has else "") + "."
 
