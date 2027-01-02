@@ -42,7 +42,7 @@ UNDER = 0.97   # of a rival's ask: who wants to sell first goes just under it
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
-PRICED_SINCE = "2027-01-02T07:39:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
+PRICED_SINCE = "2027-01-02T08:06:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
 NEARLY = 0.9   # a weapon a little weaker is what a buyer takes when it's cheaper
 RIVAL, STEEP = 0.95, 8   # and from this share of the damage on it caps the price, its ask raised by the damage it lacks to this power (asks rise by the 3rd to 8th)
@@ -246,9 +246,9 @@ class Pricer:
         return asks[1] if len(asks) > 1 else math.inf
 
     def _rival(self, features: dict[str, float]) -> float | None:
-        """What the TAKEN cheapest listing as good asks. Of a weapon: one on any base of its class with the same +levels or more and as much damage, or nearly as much for less."""
+        """What the TAKEN cheapest listing as good asks. Of a weapon: one on any base of its class with the same +levels or more and as much damage, or nearly as much for less. The damage line its number leaves out counts like a level: staves with it were planned at under half of what they brought."""
         if features.get("dps"):
-            dps, levels = features["dps"], {k: v for k, v in features.items() if "to level of" in k}
+            dps, levels = features["dps"], {k: v if k != line_worth.BESIDE else price_match.GOOD * v for k, v in features.items() if "to level of" in k or k == line_worth.BESIDE}
             asks = sorted(r["div"] * self.fair.get(r["base"], 1.0) * max(1.0, dps / r["features"]["dps"]) ** STEEP for r in self.slot
                           if r["features"]["dps"] >= RIVAL * dps and all(r["features"].get(k, 0) >= v for k, v in levels.items()))
         else:
@@ -259,6 +259,8 @@ class Pricer:
         """The second dearest ask among the listings with no more damage or defence than this. Saved searches often asked for a least amount, so a weak
         item has nothing like it among the listings, and the model alone gives it nearly the price of the strong ones. Binds on 2 of 115 own sales."""
         main = max((k for k in MAIN if features.get(k)), key=features.get, default=None)
+        if self.pool.startswith("foci"):
+            return math.inf   # who buys a focus reads its spell lines: by its energy shield one was capped at a fifth of what its like asked
         weapon = main == "dps"   # one with as few +levels on another base of the slot is as good to a buyer; one base alone has few near it
         pool = self.slot if weapon else self.same
         if not main or len(pool) < ENOUGH:
@@ -426,8 +428,10 @@ def sure(base: str, lines: list[str] = (), dps: float | None = None) -> dict:
         seen = f"{many} like it seen on sale in the last {LATELY} days. "
     else:
         seen = ""
-    if n >= quick_sale.FEW:
+    if n >= quick_sale.SURE:
         return {"level": "fair", "words": f"{seen}What like ones typically ask, cut to what {n} of your own {name} brought of it. Half of such prices were within {near:.1f} times, and never more than the third cheapest as good asks"}
+    if n >= quick_sale.FEW:
+        return {"level": "rough", "words": f"{seen}What like ones typically ask, cut to what the {n} {name} you have sold brought of it. Rough: so few say little, so sell one before making more"}
     return {"level": "rough", "words": f"{seen}You have sold {n or 'no'} {name}{' so far' * (n > 0)}, so it is counted at {got['share']:.0%} of what like ones typically ask, as your other kinds brought in the middle. Rough: half of such prices are further off than {near:.1f} times, so sell one before making more"}
 
 
