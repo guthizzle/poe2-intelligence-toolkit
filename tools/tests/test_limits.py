@@ -1,0 +1,69 @@
+"""Tests for tools/limits.py: what breaks a limit is found, held against the right skills, and named with its price."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import engine  # noqa: E402
+import event_pairs  # noqa: E402
+import limits  # noqa: E402
+
+
+class Words(unittest.TestCase):
+    def test_a_line_is_put_under_the_limit_it_breaks(self):
+        for line, limit in (("Warcries do not expend their Cooldown when used", "cooldown"), ("Recover 3% of Maximum Mana when you collect a Remnant", "recovery"), ("All Damage is taken from Mana before Life", "the size of a hit"),
+                            ("Life Leech can Overflow maximum Life", "a maximum"), ("Convert 100% of maximum Energy Shield to maximum Mana", "one stat, one job"), ("You count as on Low Life", "a condition"),
+                            ("Enemies in your Presence have no Elemental Resistances", "the enemy's defence"), ("Skills Cost Divinity instead of Mana or Life", "cost")):
+            self.assertIn(limit, limits.breaks(line), line)
+        self.assertIn("cost", limits.breaks("Skills Gain 1% of Damage as Chaos Damage per 3 Life Cost"))
+        self.assertNotIn("cost", limits.breaks("Supported Skills cannot consume Cold Infusions"))
+        for line in ("20% increased maximum Life", "Cannot be used more than once per second", "You have no Lightning Resistance", "15% increased Attack Speed"):
+            self.assertEqual(limits.breaks(line), [], line)
+
+    def test_outright_is_more_than_a_little(self):
+        self.assertTrue(limits.outright("Warcries do not expend their Cooldown when used"))
+        self.assertTrue(limits.outright("Recover 50% of maximum Life when you Heavy Stun a Rare or Unique Enemy"))
+        self.assertFalse(limits.outright("Grenade Skills have +1 Cooldown Use"))
+        self.assertFalse(limits.outright("Skills have (10-15)% chance to not remove Charges but still count as consuming them"))
+
+
+class Found(unittest.TestCase):
+    names = staticmethod(lambda skill, limit: {event_pairs.bare(p["name"]) for p in limits.for_skill(skill)[limit] if p["outright"]})
+
+    def test_what_breaks_a_cooldown_is_held_against_the_right_skills(self):
+        self.assertIn("Warcaller's Bellow", self.names("seismic cry", "cooldown"))
+        self.assertNotIn("Scrap Collector", self.names("seismic cry", "cooldown"))
+        self.assertIn("Scrap Collector", self.names("explosive grenade", "cooldown"))
+        self.assertNotIn("Warcaller's Bellow", self.names("explosive grenade", "cooldown"))
+        self.assertNotIn("Bloodstalker", self.names("explosive grenade", "cooldown"))      # "this Skill's Cooldown" is its own
+
+    def test_a_refill_that_one_class_alone_can_gather(self):
+        best = max(r for r in limits.gives_back("cluster grenade") if r[2] == "maximum mana")
+        self.assertEqual(best[3], "Shaman")
+        self.assertGreater(best[0], engine.BIG)
+        self.assertEqual([r for r in limits.gives_back("spark") if r[3] == "Shaman" and r[0] > engine.BIG], [])
+
+    def test_a_refill_comes_with_its_price_and_counts_rage(self):
+        share, _, _, _, how = max(r for r in limits.gives_back("seismic cry") if r[2] == "maximum life")
+        self.assertGreater(share, .5)
+        self.assertIn("BUT Lose all Rage", how)
+
+    def test_a_refill_by_rage_burned_and_by_the_length_of_a_cooldown(self):
+        how = {name: [r[4] for r in limits.gives_back(name) if r[2] == "maximum life"] for name in ("maul", "cluster grenade", "spark")}
+        self.assertTrue(any("Invigorating Hate" in x for x in how["maul"]))
+        self.assertTrue(any("Second Wind III" in x and "10 s of cooldown" in x for x in how["cluster grenade"]))
+        self.assertFalse(any("Invigorating Hate" in x or "Second Wind" in x for x in how["spark"]))
+
+    def test_what_left_the_game_breaks_nothing(self):
+        self.assertEqual([p["name"] for p in limits.pieces() if "Kingsguard" in p["name"] and p["source"] == "runes"], [])
+
+    def test_every_limit_has_something_that_breaks_it(self):
+        text = limits.the_map()
+        for name in limits.LIMITS:
+            self.assertIn(f"## {name}:", text)
+        self.assertEqual({p["limit"] for p in limits.pieces() if p["outright"]}, set(limits.LIMITS))
+        self.assertIn("Mind Over Matter", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

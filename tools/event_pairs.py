@@ -69,6 +69,8 @@ EVENTS = {
     "spell cast": (r"\brepeat|spells?[^.]{0,20}\becho|cast speed", r"\b(when|whenever|each time|every time|on)\b[^.]{0,25}\bcast(ing)? (a |an |another |any )?(\w+ )?spells?"),
     "melee hit or strike": (r"\battack speed\b", r"\b(on|when|whenever|each time)\b[^.]{0,25}\b(melee (attack|hit)s?|strik(e|ing)|attack hits?)\b"),
     "corpse used": (r"\b(leav|creat|rais|spawn|summon)\w*[^.]{0,25}\bcorpses?|\bkill\w*|culling strike", r"\bconsum\w*[^.]{0,25}\bcorpses?|explod\w*[^.]{0,20}corpse"),
+    "warcry used": (r"warcry speed|warcry cooldown|warcries do not expend|supported warcries [^.]*bypass", r"\b(when|whenever|if|each time|after|for each time)\b[^.]{0,30}\b(warcry|warcried)\b(?! near)|\bwarcries (explode|grant|trigger|empower|cause)|supported skills grant \d+ rage per"),
+    "shapeshift": (r"\bshapeshifts? (in)?to\b", r"\bwhen (you )?shapeshift(ing)? to\b"),
     "flask or charm used": (r"(flask|charm)s?[^.]{0,30}charges? (gained|per second)|gains? [^.]{0,20}(flask|charm) charges?|charms? (are )?used", r"\b(when|whenever|on|if)\b[^.]{0,25}\bus(e|ing) a [^.]{0,12}(flask|charm)"),
 }
 

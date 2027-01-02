@@ -41,6 +41,7 @@ STATS = {"maximum mana": r"maximum mana|\bmana\b", "maximum life": r"maximum lif
 POOLS = ("maximum mana", "maximum life", "maximum energy shield", "runic ward")
 N = r"[\d(][\d.,()+\u2013\u2014-]*"
 LITTLE = .05            # less than this back a use is no engine
+RAGE = 60               # a Rage build's usual maximum: "1% per maximum Rage" is 60% (our estimate)
 CHARGES = 3             # a charge's usual maximum, so that one charge is a third of the stat
 KINDS = {"bow": "Bows", "crossbow": "Crossbows", "spear": "Spears", "quarterstave": "Quarterstaves", "stave": "Staves", "staff": "Staves", "wand": "Wands", "sceptre": "Sceptres", "mace": "Maces", "sword": "Swords",
          "axe": "Axes", "dagger": "Daggers", "claw": "Claws", "flail": "Flails", "talisman": "Talismans"}
@@ -84,16 +85,18 @@ def profile(skill: str) -> dict:
     makes["critical hit"] = total, f"{why}, times your critical chance"
     makes["kill"] = 1, "packs only: none on a lone boss"
     makes["mana spent"] = 1, "its cost"
-    for event, word in (("slam", "Slam"), ("melee hit or strike", "Melee"), ("spell cast", "Spell")):
+    for event, word in (("slam", "Slam"), ("melee hit or strike", "Melee"), ("spell cast", "Spell"), ("warcry used", "Warcry")):
         if word in tags:
             makes[event] = total if event.startswith("melee") else 1, why
+    if "Shapeshift" in tags:
+        makes["shapeshift"] = 1, "when a skill of the other form comes between: a second button"
     if {"Fire", "Cold", "Lightning"} & tags:
         makes["ignite, shock or freeze put on"] = 1, "how often on a boss: ailments.py"
     for event, words in (("charge or infusion spent", r"consum\w* [^.\n]{0,40}(charge|infusion)"), ("heavy stun or pin", r"stun build|\bpin"), ("bleeding or poison put on", r"inflict\w* [^.\n]{0,20}(bleed|poison|corrupted blood)"),
                          ("remnant or orb collected", r"(leav|creat|spawn)\w* [^.\n]{0,40}(remnant|orb)")):
         if re.search(words, whole, re.I):
             makes[event] = 1, "its own text"
-    return {"name": row["name"], "tags": tags, "weapons": row["weapons"] or "", "text": whole, "makes": makes, "supports": frozenset(x.lower() for x in support_check.fits(row["name"]))}
+    return {"name": row["name"], "tags": tags, "weapons": row["weapons"] or "", "text": whole, "makes": makes, "wait": number(row["cooldown"] or "0"), "supports": frozenset(x.lower() for x in support_check.fits(row["name"]))}
 
 
 OF = re.compile(r"\b(?!(?:Supported|Your|Channelling|Persistent|Meta|Triggered|All|Those|These|Passive|Jewel|Melee|Weapon|Other)\b)([A-Z][a-z]+) (?:Skills|Attacks|Spells)\b")
@@ -151,13 +154,16 @@ def about_of(row: dict) -> str:
 
 
 @lru_cache(None)
-def rows(skill: str) -> tuple[tuple[str, str, str, str, str], ...]:
-    """(source, name, line, the class it asks for or '', "pressed" for another skill one has to press) of everything this skill's build could use."""
+def rows(skill: str, only: frozenset | None = None) -> tuple[tuple[str, str, str, str, str], ...]:
+    """(source, name, line, the class it asks for or '', "pressed" for another skill one has to press) of everything this skill's build could use.
+    only: the lines to look at, for a tool that goes through every skill and knows which lines it is after."""
     me, out, seen, gems = profile(skill), [], set(), obtainable.gem_index()
     stays = {name: row for name, row in ((n, gems.get(n.lower())) for n, _ in mechanic.lines()["skills"]) if row and row["spirit_max"] and ("Minion" in me["tags"] or "Minion" not in f"{row['tags']},{row['gem_type']}")}
     last = [(name, x.strip("- ")) for name, row in stays.items() for x in [about_of(row), *skill_brief.said(row)]]     # a buff that stays up counts at its last level
     for source, lines in mechanic.lines().items():
         for name, line in dict.fromkeys(lines + last if source == "skills" else lines):
+            if only is not None and line not in only and not (source == "skills" and name in stays):
+                continue
             if source == "skills" and name in stays and (name, line) not in last or source == "skills" and re.search("Minion", str((gems.get(name.lower()) or {}).get("gem_type"))) and "Minion" not in me["tags"]:
                 continue
             line = re.sub(r"\bCannot support [^.]*\.?", "", line, flags=re.I).strip()
@@ -190,10 +196,10 @@ def compiled() -> dict[str, tuple[re.Pattern, re.Pattern]]:
 
 
 @lru_cache(None)
-def chains(skill: str) -> dict[str, tuple[float, str, str, str]]:
+def chains(skill: str, only: frozenset | None = None) -> dict[str, tuple[float, str, str, str]]:
     """Event the skill doesn't make itself -> (how many a use, through which piece, its line, its class): the best piece in between."""
     me, out = profile(skill), {}
-    for source, name, line, who, pressed in rows(skill):
+    for source, name, line, who, pressed in rows(skill, only):
         if pressed or source in ("modifiers", "bases") or re.search(r"\bkill|no more than once|increased|more Damage", line) or not re.search(r"\b(spawn|creat|drop|leav|gain|trigger|inflict)\w*\b", line, re.I):
             continue
         for made in reacts(line):
@@ -239,11 +245,15 @@ def side(line: str, stat: str) -> str:
 
 def back(line: str, stat: str, me: dict, between: dict) -> tuple[float, str]:
     """(share of the stat that comes back with one use, why). 0 for what comes by time or can't be counted."""
-    if re.search(r"no more than once|per second|\bevery \d|\bover \d|can only|\bwhen you gain\b|by an enemy|\bkill|if you would gain|\bdelay\b|consumes? parried", line, re.I):
+    if re.search("per second of cooldown", line, re.I) and me["wait"]:
+        return number(line) / 100 * me["wait"], f"{me['wait']:g} s of cooldown, if the use starts it"
+    if re.search(r"no more than once|per second|\bevery \d|can only|\bwhen you gain\b|by an enemy|\bkill|if you would gain|\bdelay\b|consumes? parried", line, re.I):
         return 0, ""
     if (kind := re.search(r"(?:consum|spen)\w* [^.]{0,15}\b(power|frenzy|endurance) charge", line, re.I)) and not re.search(rf"{kind[1]} charge", me["text"], re.I):
         return 0, ""
     share = number(re.split(r"chance to", line)[-1]) / 100 if not stat.endswith("Charges") else 1 / CHARGES
+    if many := re.search(r"\bper (\d+ )?(maximum |current )?rage\b", line, re.I):
+        share *= RAGE / float(many[1] or 1)
     found = []
     for event in reacts(line):
         own = me["makes"].get(event)

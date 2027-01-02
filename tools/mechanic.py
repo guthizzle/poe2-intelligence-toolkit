@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
+import removed  # noqa: E402
 import skill_brief  # noqa: E402
 import tree_path  # noqa: E402
 import toolkit  # noqa: E402
@@ -77,9 +78,11 @@ def lines() -> dict[str, list[tuple[str, str]]]:
         where = ", ".join(pools[:4]) + (f" and {len(pools) - 4} more" if len(pools) > 4 else "")
         out["modifiers"].append((f"{'' if domain == 'item' else domain + ' '}{side}, item level {m['ilvl']}, on {where}", m["text"].replace("\n", " / ")))
     for b in db.rows(DATA / "item-bases" / "bases.jsonl"):
-        if b["release_state"] == "released":
+        if b["release_state"] == "released" and not removed.removed_base(b["name"]):
             out["bases"] += [(b["name"], text if isinstance(text, str) else text.get("text", "")) for text in b["implicits"]]
     for row in db.rows(DATA / "item-mods" / "socketables.md"):
+        if removed.removed_base(row["Socketable"]):
+            continue
         slot = re.sub(r"\[[^]|]*[|]([^]]*)\]", r"\1", row["Target"].replace("\\", ""))
         for text in (row["Grants"], f"Bonded: {row['Bonded']}" if row["Bonded"] else ""):
             out["runes"].append((f"{row['Socketable']} in {slot}", text))
