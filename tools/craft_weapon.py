@@ -46,9 +46,10 @@ SHARES_ = 4000    # batches played
 PAYS = 3          # a weaker start is named only where it brings this much on average at the most to pay
 MELEE = "to Level of"
 ECHO = "Omen of Abyssal Echoes"   # the three lines of a reveal once more
-# Every step that changes the damage lines, all weighed on every item: [material, kind, the omen that keeps it to the prefixes].
+# Every step that changes the damage lines, all weighed on every item: [material, kind, the omen that keeps it to the prefixes, or to the weakest line].
 STEPS = [("Exalted Orb", "add", "Omen of Sinistral Exaltation"), ("Greater Exalted Orb", "add", "Omen of Sinistral Exaltation"), ("Perfect Exalted Orb", "add", "Omen of Sinistral Exaltation"),
-         ("Preserved Jawbone", "bone", "Omen of Sinistral Necromancy"), ("Ancient Jawbone", "bone", "Omen of Sinistral Necromancy"), ("Sanguine Iron", "forge", None), ("Sovereign Iron", "forge", None)]
+         ("Preserved Jawbone", "bone", "Omen of Sinistral Necromancy"), ("Ancient Jawbone", "bone", "Omen of Sinistral Necromancy"), ("Sanguine Iron", "forge", None), ("Sovereign Iron", "forge", None),
+         ("Greater Chaos Orb", "whittle", "Omen of Whittling"), ("Perfect Chaos Orb", "whittle", "Omen of Whittling")]
 
 
 def levels(lines: list[dict]) -> str:
@@ -180,13 +181,17 @@ def worth_paying(r: dict, sums: dict, weaker: list[list[float]], main: float, li
     return rows
 
 
-def by_one_rule(rows: list[list[float]], others: list[list[float]]) -> list[list[float]]:
+def by_one_rule(rows: list[list[float]], others: list[list[float]], rule: tuple[float, float] | None = None) -> list[list[float]]:
     """The table with every price by the rule of its first row: as much as leaves the same profit for each div paid, and loses money no more often. A rule for each row made the page refuse one of 146 at 9 div
     and take one of 117 at 7, which earned half, while 116 was worth 5 (2027-01-02)."""
     first, paid0, left, loses, _ = rows[0]
+    share, loses = rule or (left / paid0, loses)   # rule: another table's, as (profit for each div paid, how often one may lose)
     def row(a: float, mean: float, nets: list[float], paid: float) -> list[float]:
-        most = math.floor(10 * min(mean / (1 + left / paid0), sorted(nets)[int(loses * (len(nets) - 1))])) / 10
+        most = math.floor(10 * min(mean / (1 + share), sorted(nets)[int(loses * (len(nets) - 1))])) / 10
         return [a, most, round(mean - most, 1), round(sum(x < most for x in nets) / len(nets), 2), round(most + paid, 1)]
+    if rule and (same := min(others, key=lambda x: abs(x[0] - first), default=None)):   # the row it starts from goes by that rule too
+        first, rows = same[0], [row(same[0], same[1], same[3], same[4])]
+        paid0 = rows[0][1]
     up, down = [rows[0]], []
     for a, mean, _, nets, paid in sorted(x for x in others if x[0] > first):   # upwards
         x = row(a, mean, nets, paid)
@@ -284,7 +289,7 @@ def one_more(r: dict) -> tuple[str, dict]:
     return up, r | {"places": [first | {"lines": [x | {"text": up} if x["text"] == lv else x for x in first["lines"]]}, *r["places"][1:]]}
 
 
-def one_level_more(made: dict, r: dict) -> dict | None:
+def one_level_more(made: dict, r: dict, table: list[list[float]] = ()) -> dict | None:
     """The same craft from a base with one +level more, which the page follows at prices of its own: {"levels", "calc", "table", "cost", "link", "said", "rests": a row for what the craft rests on}, or None where none on sale
     makes more. Every reader found such bases on sale, and a page that only named them was no use (2027-01-02)."""
     lv, other = levels(r["places"][0]["lines"]), one_more(r)[1]
@@ -302,7 +307,9 @@ def one_level_more(made: dict, r: dict) -> dict | None:
         return None
     half = s["middle"] + x[1]   # what an ordinary one brings before the base's own price: the limit leaves half of it, as for the craft itself
     limit = round(max(x[1], 0.5 * (half + min(x[1], half))), 1)
-    rows = by_one_rule(worth_paying(other | {"start_cost": x[1]}, s, out["weaker"] or [], x[0], limit), (out["weaker"] or []) + (out["stronger"] or []))
+    # Its prices go by the same rule as those of the craft itself: by one of its own, a base that brought twice as much had nearly the same limit (2027-01-02).
+    rule = (min(x[2] / x[1] for x in table), max(x[3] for x in table)) if table else None
+    rows = by_one_rule(worth_paying(other | {"start_cost": x[1]}, s, out["weaker"] or [], x[0], limit), (out["weaker"] or []) + (out["stronger"] or []), rule)
     rows = [x for i, x in enumerate(rows) if not i or i == len(rows) - 1 or x[0] in spaced(rows)]
     pay = [y for y in some if y[1] <= allowed(rows, y[0])]
     said = f"{len(pay)} of the {len(some)} seen on sale {'is' if len(pay) == 1 else 'are'} cheap enough" + (f", such as {x[3]} at {x[1]:.3g} div." if x in pay else ".")
@@ -345,7 +352,7 @@ def onto(made: dict, r: dict, buy) -> dict:
             *([["a lord’s omen", "assumed", "all three lines it offers are that lord’s: the omen’s text promises one of them"]] if out["calc"]["lords"] else []),
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
     keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed", "start price", "why it stops with room left") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
-    row = one_level_more(made | {"sure": s["sure"]}, r) if r["start_rarity"] == "magic" else None
+    row = one_level_more(made | {"sure": s["sure"]}, r, (limit.get("table") or [])[:3]) if r["start_rarity"] == "magic" else None
     if row:
         mine.append(row.pop("rests"))
     if batch:   # what to have ready and what comes out are for the bases that are really bought: better ones than the middle one get other steps (a bone's second look for 15% of them, and for nearly all of the best: seen by a reader who made four, 2027-01-01)
