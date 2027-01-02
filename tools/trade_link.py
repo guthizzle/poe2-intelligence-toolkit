@@ -471,9 +471,18 @@ def allocates() -> frozenset[str]:
     return frozenset(f"explicit.{r['stat']}" for r in read_tsv("stats.tsv") if ENCHANTED.match(r["text"]))
 
 
+def switched_on(search: dict) -> dict:
+    """The search with each group of filters said to be on. The site's page shows a group that doesn't say so folded and switched off: the first results obey it, but the boxes look unset,
+    and pressing Search again may drop them (seen on the page 2027-01-02)."""
+    query = search.get("query", {})
+    if not query.get("filters"):
+        return search
+    return {**search, "query": {**query, "filters": {k: {"disabled": False, **g} for k, g in query["filters"].items()}}}
+
+
 def link(search: dict, league: str) -> str:
     """The address of a search. The one way a link for the owner is made."""
-    return SITE + quote(league, safe="") + "?q=" + quote(json.dumps(search, separators=(",", ":"), ensure_ascii=False), safe="")
+    return SITE + quote(league, safe="") + "?q=" + quote(json.dumps(switched_on(search), separators=(",", ":"), ensure_ascii=False), safe="")
 
 
 def scope_of(query: dict) -> str:

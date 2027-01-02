@@ -62,6 +62,15 @@ class Spoiled(unittest.TestCase):
 
 
 @unittest.skipUnless((tl.DATA / "items.tsv").exists(), "the trade site's lists aren't in this copy")
+class Link(unittest.TestCase):
+    def test_every_group_of_filters_is_said_to_be_on(self):
+        search = {"query": {"type": "Oak Stick", "filters": {"misc_filters": {"filters": {"corrupted": {"option": "false"}}}}}, "sort": {"price": "asc"}}
+        sent = json.loads(unquote(tl.link(search, "Standard").split("?q=", 1)[1]))
+        self.assertEqual(sent["query"]["filters"]["misc_filters"], {"disabled": False, "filters": {"corrupted": {"option": "false"}}})
+        self.assertNotIn("disabled", search["query"]["filters"]["misc_filters"], "what was given stays as it was")
+        self.assertEqual(tl.switched_on({"query": {"type": "Oak Stick"}}), {"query": {"type": "Oak Stick"}})
+
+
 class Kept(unittest.TestCase):
     def test_a_line_is_asked_for_where_the_item_has_it(self):
         for args, kind in ((["Megalomaniac", "--mod", "Allocates Barbaric Strength"], "enchant"), (["Astramentis", "--mod", "+6 to all Attributes"], "explicit"),

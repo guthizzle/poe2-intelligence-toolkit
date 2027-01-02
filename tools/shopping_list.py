@@ -916,7 +916,7 @@ def check(query: dict, planner: Planner, league: str) -> None:
         if not rows:
             raise tl.NotFound(f"the site has no item {q.get('name')} {q.get('type')}")
     url = tl.link(query, league)
-    if json.loads(unquote(url.split("?q=", 1)[1])) != query:
+    if json.loads(unquote(url.split("?q=", 1)[1])) != tl.switched_on(query):
         raise tl.NotFound("link doesn't read back")
 
 
