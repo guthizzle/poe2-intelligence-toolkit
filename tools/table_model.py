@@ -44,7 +44,7 @@ ALONE = {   # a table no key reaches or leaves -> why
     "build_stage": "ranges of levels, looked up by level", "level_step": "the same",
     "pob_tree_part": "the parts of one drawing, looked up by name",
     "trade_league": "the leagues to choose from, looked up by place",
-    "craft_length": "when a craft is short, medium or long", "craft_goal": "what one more use, and what a craft has to bring for a search to aim at it",
+    "craft_length": "when a craft is short, medium or long", "craft_batch": "how big a batch may be and what a very fast one has to make", "craft_goal": "what one more use, and what a craft has to bring for a search to aim at it",
 }
 RECORDS_NO_KEY = {   # the same for the records database
     "sale.price": "what was asked, in words", "listing_seen.price": "what was asked, in words", "verdict.verdict": "what was decided", "engine_piece.verdict": "in or out", "craft_review.verdict": "pass or fail", "last_read.verdict": "pass or fail", "note_link.row_id": "the id of the saved row it is part of",

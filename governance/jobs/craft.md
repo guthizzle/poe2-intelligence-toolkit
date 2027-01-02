@@ -11,10 +11,10 @@ crafts and no note is a source (decision 0047).
    A craft is short, medium or long (table `craft_length`, by what it starts from and how much it uses): show that beside its profit, never a profit an hour or minutes. About 10 divines is fine at the lower end of medium, a long one should bring clearly more. Dearest first, leave none out.
    **You know the finished item?** `find "<base>" --want "<line it must have>" --any "<line>" --any "<line>" --least 2`. Each number is the least that will do. On an amulet +4 is
    `--want "+3 to Level of all Spell Skills" --want "+20% to Maximum Quality"`. Your own start: `--start "<line>; <line> (locked)" --start-cost <div>`.
-   **To keep it** (own gear)? Add `--own`: the cost until one is finished, failures sold, or not: `--misses-worthless`. Name all six lines, one of them a bone's: the search stops at what is named
+   **To keep it**? `--own`: the cost until one is finished, failures sold, or not: `--misses-worthless`. Name all six lines, one of them a bone's: the search stops at what is named
    (owner, 2026-12-30: no crafts that stop half way). `craft.py lines "<base>"` shows them all. Equally good ones go in `--any`. `--short "<why>"` where less is better, and say so.
    **A total?** `--total "400 Energy Shield"`. **A jewel, or too few listings?** `find "Emerald" --want ... --sells 8`, and say where that price comes from.
-   **One step from done?** `craft.py finish ["<base>"]`: each rare on sale with a place free, and what one bone or exalt makes of it. One start alone can’t be repeated.
+   **One step from done?** `craft.py finish ["<base>"]`: each rare on sale with a place free, and what one bone or exalt makes of it, and what the best inventory of them makes.
    **Fracture it or not?** `python tools/craft.py fracture <copied item> [--want ...]`.
 3. `python tools/craft.py show <craft id>`: what to buy, each step, and what every number rests on.
    **Corrupt it or not?** `python tools/craft.py vaal <copied item> [--sacrifice]`.
@@ -61,5 +61,5 @@ The rules are rows in `schema/craft.sql`: change one with its library page, then
 - Say what each number rests on, as `show` prints it. Without own sales a craft is "unproven": say what is unproven, make one or two first,
   and never put it lower or leave it out for that (decision 0069).
 - Give the average, the middle try, how often it loses, what it spends and what 1 in 10 spends. Never the average alone.
-- Crafts for the same buyers share them: one craft per kind of item (`craft.py best --kinds`), with how many characters wear it (owner). Made several at once, the usual batch counts: `craft.py batch <id>`
+- Crafts for the same buyers share them: one craft per kind of item (`craft.py best --kinds`), with its wearers. Made several at once, the usual batch counts: `craft.py batch <id>`. Very fast, in one inventory: about 40 div in all is enough (decision 0079)
 - The finished item must pass `tools/affix_check.py`: `by-hand` runs it and refuses what fails.

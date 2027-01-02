@@ -42,6 +42,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import craft_buyers
+import craft_batch
 import craft_market as market
 import craft_plan
 import craft_rules
@@ -925,7 +926,7 @@ def last_steps(base: str, hours: float, bank: float) -> list[dict]:
                 for i, p in took:
                     ends[w["ends"][i]["lines"][-1][0].replace("\n", " / ")] += p
                 row = {"ask": r["div"], "lines": [x["text"].replace("\n", " / ") + " (locked)" * x["locked"] for x in own], "use": " with ".join([w["use"], *w["omens"]]), "cost": w["cost"], "profit": brings - paid, "now": min(picks[0], tests[0]),
-                       "loses": sum(p for i, p in took if least[i] < paid), "ends": ends.most_common(3), "time": r["time"]}
+                       "loses": sum(p for i, p in took if least[i] < paid), "nets": [[p, least[i] - paid] for i, p in took], "base": base, "ends": ends.most_common(3), "time": r["time"]}
                 if best is None or row["profit"] > best["profit"]:
                     best = row
             out.append(best)
@@ -934,10 +935,25 @@ def last_steps(base: str, hours: float, bank: float) -> list[dict]:
         f.close()
 
 
+def one_load(rows: list[dict]) -> str:
+    """The best of these half-finished rares that go into one inventory together with what is used on them, and what the usual load makes: a very fast craft counts as a whole."""
+    load: list[dict] = []
+    for r in sorted(rows, key=lambda r: -r["profit"]):
+        kinds = {x for y in [*load, r] for x in y["use"].split(" with ")}
+        if craft_batch.fits([y["base"] for y in [*load, r]], [[k, 1.0] for k in kinds]):
+            load.append(r)
+    if len(load) < 2:
+        return "Too few pay for a load of them."
+    made = craft_batch.drawn([r["nets"] for r in load])
+    usual, least = made[len(made) // 2], craft_batch.rule("total")
+    return (f"One inventory of the best {len(load)} ({', '.join(f'{n} {b}' for b, n in Counter(r['base'] for r in load).most_common())}): costs {money(sum(r['ask'] + r['cost'] for r in load))}, the usual load makes {money(usual)} by the finder's prices, "
+            f"1 in 10 less than {money(made[len(made) // 10])}. {'ENOUGH' if usual >= least else 'NOT ENOUGH'}: a very fast craft has to make about {least:g} in all.")
+
+
 def cmd_finish(a) -> int:
     """Half-finished rares one step from done: which of those on sale pay, and for how much. A short craft lives off many such starts, not off one."""
     since = datetime.now(timezone.utc) - timedelta(hours=a.fresh)
-    fresh = Counter(r["base"] for r in market.every() if r["time"] >= since and not r["corrupted"] and r["div"] <= a.bank)
+    fresh, found = Counter(r["base"] for r in market.every() if r["time"] >= since and not r["corrupted"] and r["div"] <= a.bank), []
     for base in a.base or sorted((b for b in priced_bases() if fresh[b] >= 5), key=lambda b: -fresh[b]):   # with fewer, no search for its starts was made
         try:
             rows = last_steps(base, a.fresh, a.bank)
@@ -945,9 +961,11 @@ def cmd_finish(a) -> int:
             print(f"{base}: {e}")
             continue
         pays = [r for r in rows if r["profit"] >= a.least]
+        found += pays
         print(f"{base}: {len(rows)} with a place free seen in the last {a.fresh:g} h, {len(pays)} make {a.least:g} div or more" + (f", {statistics.median(r['profit'] for r in pays):.1f} in the middle" if pays else f"; the best {rows[0]['profit']:+.1f}" if rows else ""), flush=True)
         for r in pays[:a.show]:
             print(f"  {r['profit']:+.1f} div, loses {r['loses']:.0%}: pay {money(r['ask'])} (sells as it is for {money(r['now'])}), then {r['use']} ({money(r['cost'])})\n      {'; '.join(r['lines'])}\n      most often: " + ", ".join(f"{t} {p:.0%}" for t, p in r["ends"]))
+    print(one_load(found))
     print("Before you build on one: what do finished ones ask today (a search of them), and is the start still there?")
     return 0
 
@@ -1052,9 +1070,10 @@ def unready(r: dict, made: dict) -> list[str]:
     """Why no reader gets this craft yet. Eight of the first 17 failed on prices nobody had looked up, or paid only on average (2027-01-01). made: it as the app's page has it, whose figures count."""
     out, kind, now = [], length(r), datetime.now(timezone.utc)
     least = craft_rules.goal(kind)
-    old = (now - records_time(r["start_seen"])).total_seconds() / 86400 if r["start_seen"] else math.inf
-    if old > TODAY or not r["start_listed"]:
-        out.append("nobody has looked today what the start costs: " + (f"last seen {old:.0f} days ago" if r["start_listed"] else "none was ever seen on sale") + ". Ask for a search of it (craft_starts.py)")
+    last, listed = (made.get("seen"), made.get("listed")) if made.get("calc") else (r["start_seen"], r["start_listed"])   # a weapon's page is made from what is on sale now, not when it was found
+    old = (now - records_time(last)).total_seconds() / 86400 if last else math.inf
+    if old > TODAY or not listed:
+        out.append("nobody has looked today what the start costs: " + (f"last seen {old:.0f} days ago" if listed else "none was ever seen on sale") + ". Ask for a search of it (craft_starts.py)")
     if not made.get("calc"):   # a weapon's page is made from today's asks as it is
         asks, top = rivals(r)
         if len(asks) < RIVALS:
@@ -1062,12 +1081,12 @@ def unready(r: dict, made: dict) -> list[str]:
         elif asks[1] < 0.8 * top["sells"]:
             out.append(f"near copies of the finished item ask {asks[0]:g} and {asks[1]:g} div, and the plan sells it at {top['sells']:.1f}")
     b = made.get("batch")   # several made at once, as the owner makes them: then the usual batch counts, not the usual one (he wants to make several at a time; decided 2027-01-01)
-    if b and min(b["each"], b["mean"]) >= least:
+    if b and craft_batch.pays(b, made.get("uses"), least):
         if b["third"] < 0:
             out.append(f"{b['n']} made together lose money if all sell for a third less: {b['third']:.1f} div each")
         return out
     if min(made["sure"], made["middle"]) < least:
-        out.append(f"a {kind} craft has to make {least:g} div on average and with ordinary luck: this one makes {made['sure']:.1f} and {made['middle']:.1f}" + (f", and {b['n']} made together usually {b['each']:.1f} each" if b else ""))
+        out.append(f"a {kind} craft has to make {least:g} div on average and with ordinary luck: this one makes {made['sure']:.1f} and {made['middle']:.1f}" + (f", and {b['n']} made together usually {b['each']:.1f} each, {b['total']:.0f} in all" if b else ""))
     if (made.get("third") or 0) < 0 or made.get("third") is None and careful(r) < 0:
         out.append(f"it loses money if the finished items sell for a third less: {made.get('third') if made.get('third') is not None else careful(r):.1f} div")
     return out
@@ -1085,7 +1104,9 @@ def cmd_review(a) -> int:
         a.part = a.part or ("page" if ready else "craft")
         import craft_page   # imports this file
         import prices
-        if not a.anyway and (why := unready(r, craft_page.page([r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": 0.0}], [], prices.Book().rate("c"))["crafts"][0])):
+        import craft_weapon
+        made = craft_page.page([r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": 0.0}], [], prices.Book().rate("c"))["crafts"][0]
+        if not a.anyway and (why := unready(r, made)):
             raise SystemExit("NOT READY FOR READERS:\n- " + "\n- ".join(why) + "\nFind another craft, or say why this one is read all the same: --anyway \"<why>\"")
         if held := review_causes.gate(CAUSES_OF[a.part], r["craft"]):
             raise SystemExit(held)
@@ -1096,7 +1117,10 @@ def cmd_review(a) -> int:
             return 0
         said = lambda part: subprocess.run([sys.executable, str(Path(__file__).with_name("last_read.py")), "brief", part], capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()  # noqa: E731   run, not imported: it reads receipts, which read crafts
         print("\n\n".join(f"What a reader of the {part} gets first:\n{said(part)}\n{asks}" for part, asks in ASKS.items() if a.part in (None, part)) + "\n")
-        print(r["name"] + "\n" + "\n".join(bought_words(r) + steps(r)) + f"\nClaimed: {money(min(r['profit'], r['promised']))} div profit on average, {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time, spends {money(r['spent'])} and 1 in 10 over {money(r['spent_bad'])}")
+        if craft_weapon.can(r):   # its figures and steps are the page's: the finder's plan names other starts and higher prices, and a reader would take them for the craft's
+            print((craft_weapon.batch_words(r, made["batch"], made["uses"]) + "\n\nOne of them alone, and every step:\n" if made.get("batch") else "") + craft_weapon.told(r))
+        else:
+            print(r["name"] + "\n" + "\n".join(bought_words(r) + steps(r)) + f"\nClaimed: {money(min(r['profit'], r['promised']))} div profit on average, {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time, spends {money(r['spent'])} and 1 in 10 over {money(r['spent_bad'])}")
         print(f"\nAnswer with WORTH: yes or no, VERDICT: pass or fail, and one line for each cause: <the cause> | <where> | {review_causes.FORM}. Only when your verdict stands, read on.\n\n{review_causes.known_text(CAUSES_OF[a.part])}")
         return 0
     if not (a.reviewer and a.part and a.why):
@@ -1134,8 +1158,8 @@ def cmd_batch(a) -> int:
     import prices
     for craft in [x for x in a.crafts if not re.search(r":\d+$", x)]:   # no number given: as many as are on sale and sell
         r = route(craft)
-        b = craft_page.page([r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": 0.0}], [], prices.Book().rate("c"))["crafts"][0].get("batch") if craft_weapon.can(r) else None
-        print(craft_weapon.batch_words(r, b) if b else f"{r['name']}: no batch can be worked out. It isn't a weapon that sells by its damage, or fewer than two of its bases are on sale and sell in {craft_weapon.SELLS_IN} days. Say how many: {craft}:3")
+        c = craft_page.page([r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": 0.0}], [], prices.Book().rate("c"))["crafts"][0] if craft_weapon.can(r) else {}
+        print(craft_weapon.batch_words(r, b, c["uses"]) if (b := c.get("batch")) else f"{r['name']}: no batch can be worked out. It isn't a weapon that sells by its damage, or fewer than two of its bases are on sale and sell in {craft_weapon.SELLS_IN} days. Say how many: {craft}:3")
     asks = [(x.rpartition(":")[0], int(x.rpartition(":")[2])) for x in a.crafts if re.search(r":\d+$", x)]
     if not asks:
         return 0
