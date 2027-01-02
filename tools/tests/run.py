@@ -151,6 +151,7 @@ SUITES = [
     ("ladder snapshots", "quick", "unittest", "tools/tests/test_ladder.py"),
     ("dataset sources", "quick", "unittest", "tools/tests/test_datasets.py"),
     ("fight simulation", "quick", "unittest", "tools/tests/test_fights.py"),
+    ("burns that compound", "quick", "unittest", "tools/tests/test_held_burns.py"),
     ("pack clearing", "quick", "unittest", "tools/tests/test_pack_clear.py"),
     ("boss and mana fight", "quick", "unittest", "tools/tests/test_juice_boss.py"),
     ("skill facts from PoB", "pob", "unittest", "tools/tests/test_skill_brief_pob.py"),

@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fight_rows  # noqa: E402
+import held_burns  # noqa: E402
 from fight_play import Ailment, Blow, Change, Echo, Impales, Pool, Trigger, fights, lying, press_times, stage_times, unrolled  # noqa: E402
 
 CASES = ("low", "likely", "high")
@@ -152,6 +153,8 @@ def add_echoes(pob, info: dict, told: dict, rows: list[dict]) -> dict:
 def leaves_out(rows: list[dict], told: dict) -> list[str]:
     """What PoB's number for this loadout doesn't have in it although the build does it, in a few words each."""
     out = [f"the {e['name']}" for e in echoing(rows, told)]
+    if row := compounding(rows):
+        out.append(f"that the Ignites of one use of {row['name']} add up")
     rules, counted = fight_rows.triggers(), [r for r in rows if r["picked"] and r.get("counted")]
     for r in counted:
         for h in fight_rows.hits_on(r["id"], r["part"], r["supports"], {k for k in ("crossbow", "shotgun") if r[k] and r["projectiles"] > 1}):
@@ -392,9 +395,27 @@ def all_hits(rows: list[dict], m: dict) -> dict:
     return {**m, **{f"{res}_leech": m[f"{res}_leech"] + (m.get(f"{res}_on_hit") or 0.0) * times for res in ("mana", "life")}}
 
 
+def compounding(rows: list[dict]) -> dict | None:
+    """The main skill's row when its Ignites from one use Compound, which PoB doesn't count."""
+    return next((r for r in rows if r.get("main") and r["picked"] and r["hits_ps"] > 0 and fight_rows.compounds(r["id"]) and (r.get("ailments") or {}).get("ignite", {}).get("seconds")), None)
+
+
+def held_down(row: dict, life: float, seconds: float, n: int, seed: int, cases=CASES) -> dict:
+    """The fight of such a skill (held_burns.py): low, likely and high are how often the boss makes you let go."""
+    use, takes = fight_rows.compounds(row["id"]), fight_rows.setting("dodge_takes")
+    gaps = {c: fight_rows.setting(f"dodge_every_{c}") for c in CASES}
+    return {"how": f"{row['name']} held for {use['holds_s']:g} s, again and again", "left_out": [], "fights": n, "seed": seed,
+            "cases": {c: held_burns.fights(row, use, every=gaps[c], takes=takes, seconds=seconds, life=life, n=n, seed=seed) for c in cases},
+            "assumed": [f"{row['name']}: every Ignite of one use is added to the next ({use['basis']}): {use['why']} [{use['source']}, keyword/compounding-ignite]",
+                        f"you dodge once in {gaps['likely']:g} s on average ({gaps['low']:g} to {gaps['high']:g}), which ends the use, though never before {use['least_s']:g} s, and costs {takes:g} s",
+                        "Rage is full all the time, and its Mana lasts (mana_fight.py)"]}
+
+
 def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, seconds: float = 0.0, n: int | None = None, seed: int | None = None, cases=CASES, recovery: float = 1.0) -> dict:
     """The fight for these rows of Pob.parts. m: PoB's numbers for the build (its pools). life: the boss's, in PoB's numbers. recovery: what the map leaves of
     life recovery. Pure: no PoB, so a search can ask it at every try."""
+    if (row := compounding(rows)) and not told["plan"].get("cycle"):
+        return held_down(row, life, seconds or fight_rows.setting("longest"), n or int(fight_rows.setting("fights")), seed if seed is not None else int(fight_rows.setting("seed")), cases)
     m = all_hits(rows, m)
     playing, pressed, left = in_play(rows, told)
     told = {**told, "pressed": pressed, "poison_rate": m.get("poison_rate")}
@@ -629,7 +650,7 @@ def report(r: dict) -> str:
             hits, uses = likely["hits_ps"].get(name), likely["uses_ps"].get(name)
             out.append(f"  {short(dps):>9}  {name}" + (f", {hits:.2f} hits a second" if hits else "") + (f", set off {uses:.2f} times a second" if uses else "")
                        + (f", on the boss {likely['up'][name]:.0%} of the time" if name in likely["up"] else ""))
-    out += ["Assumed:"] + [f"  - {a}" for a in dict.fromkeys([*r["assumed"], "every use hits, and you never stop to dodge"])]
+    out += ["Assumed:"] + [f"  - {a}" for a in dict.fromkeys([*r["assumed"], "every use hits" + ("" if any("you dodge once" in a for a in r["assumed"]) else ", and you never stop to dodge")])]
     if r["left_out"]:
         out.append("Not counted, because PoB hasn't picked these parts (count one with plan --counts \"<Skill: Part>\"): " + ", ".join(r["left_out"]))
     out.append(f"{r['fights']} fights, seed {r['seed']}: a model, not a recording")
@@ -664,7 +685,7 @@ def main() -> int:
     q.add_argument("--drop", action="store_true", help="take the saved plan back")
     a = ap.parse_args()
     if a.do == "rows":
-        for t in ("fight_hit", "fight_trigger", "fight_echo", "fight_stage", "fight_release", "pack_burst", "pack_skill", "fight_line", "fight_setting"):
+        for t in ("fight_hit", "fight_trigger", "fight_echo", "fight_stage", "fight_release", "fight_compound", "pack_burst", "pack_skill", "fight_line", "fight_setting"):
             print(f"{t}:")
             for r in fight_rows._table(t):
                 print("  " + "; ".join(f"{k} {v}" for k, v in r.items() if v not in (None, "")))

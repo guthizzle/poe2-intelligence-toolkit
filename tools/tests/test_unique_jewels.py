@@ -96,6 +96,25 @@ class Owed(unittest.TestCase):
             self.assertIn(part, said)
 
 
+class OneMore(unittest.TestCase):
+    """A fifth socket one point away gave a fire breath build 11% damage, and no search had filled it (2027-01-02)."""
+    def asked(self, **gains):
+        class Pob:
+            def describe(self):
+                return {"items": {"Jewel 1": "Rarity: RARE\nMud\nRuby", "Jewel 2": "Rarity: UNIQUE\nMudstone\nDiamond"}}
+
+            def swap_all(self, changes):
+                return [{**WAS, **gains} for _ in changes]
+        new = uj.Room("Jewel 9", "in a new socket, 1 points away (socket 9)", [9], [4], ["Dull Mud"])
+        with mock.patch.object(uj, "rooms", lambda *a: [uj.Room("Jewel 1", "in place of it"), new]), mock.patch.object(uj.upgrades, "worth", lambda m, was: m["dps"] / was["dps"] - 1), \
+                mock.patch.object(uj.upgrades, "broken", lambda *a: []):
+            return uj.one_more(Pob(), {"base": {**WAS, "chaos_res": 75, "rarity": 100}, "context": {"class": "Mud", "level": 90}}, {"items": []})
+
+    def test_a_jewel_it_already_wears_in_one_more_socket(self):
+        self.assertIn("socket 1 in a new socket, 1 points away (socket 9), given back for it: Dull Mud: +11.0% damage", self.asked(dps=111.0)[0])
+        self.assertIsNone(self.asked(dps=100.5))
+
+
 class Sale(unittest.TestCase):
     def test_only_a_copy_with_these_lines_is_this_copy(self):
         day = dt.datetime(2099, 1, 1, tzinfo=dt.timezone.utc)

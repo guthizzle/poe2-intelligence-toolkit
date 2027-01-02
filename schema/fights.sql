@@ -262,6 +262,24 @@ CREATE TABLE "fight_release" (
 INSERT INTO "fight_release" VALUES
   ('BonestormPlayer', 'Bonestorm', 'bonestorm', 0.4, 'estimate', 'The spikes fly out and the next channel starts. Nobody published how long that takes: 0.15 s would give about 15% more', 'D-skill-gems-1_0', '1.0.1');
 
+-- Skills held down whose Ignites from one use Compound: each new one takes the place of the one before and is as strong as all so far together [keyword/compounding-ignite].
+-- PoB counts one Ignite of one hit, at most. holds_s: how long one use is held for nothing more than its Mana. least_s: it can't be let go of sooner. wind_up: uses of PoB's speed before the first hit.
+CREATE TABLE "fight_compound" (
+  "pob_id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "gem" TEXT NOT NULL REFERENCES "gem"("id"),
+  "holds_s" REAL NOT NULL,
+  "least_s" REAL NOT NULL,
+  "wind_up" REAL NOT NULL,
+  "basis" TEXT NOT NULL CHECK ("basis" IN ('measured', 'game text', 'estimate')),
+  "why" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "game_version" TEXT NOT NULL
+);
+
+INSERT INTO "fight_compound" VALUES
+  ('WyvernFlameBreathPlayer', 'Flame Breath', 'flame-breath', 5, 3, 4, 'game text', 'The gem says that Ignites from a single use Compound. Its Rage cost is ignored for 4 s, and 1 s more at 20 quality; held longer it eats the Rage that carries its damage. Nobody has filmed the burn growing', 'D-skill-gems-1_0', '1.0.1');
+
 -- What every simulation assumes unless it is told otherwise.
 CREATE TABLE "fight_setting" (
   "name" TEXT PRIMARY KEY,
@@ -277,6 +295,10 @@ INSERT INTO "fight_setting" VALUES
   ('seed', 1, '', 'The same input always gives the same answer'),
   ('longest', 90, 's', 'A fight longer than this is called unwinnable'),
   ('search_length', 30, 's', 'A search judges the average over a fight of this length when no boss is given'),
+  ('dodge_every_low', 4, 's', 'How often a boss makes you break off a skill you hold down, on average, in the low reading. Our estimate: nobody timed it'),
+  ('dodge_every_likely', 8, 's', 'The same in the likely reading'),
+  ('dodge_every_high', 15, 's', 'The same in the high reading'),
+  ('dodge_takes', 0.6, 's', 'What one dodge costs before the skill can be held again. Our estimate'),
   ('pack_packs', 4, 'packs', 'Packs on one screen in a clearing test. Our estimate'),
   ('pack_size', 10, 'monsters', 'Monsters in a pack. Our estimate; the same for every build, so builds compare'),
   ('pack_spread', 1.4, 'm', 'How far a monster stands from the middle of its pack (one standard deviation). Our estimate'),

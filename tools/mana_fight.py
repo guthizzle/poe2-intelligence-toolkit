@@ -276,6 +276,13 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
         pressed = {c["name"] for c in casts if not c["triggered"]}
         text = plan.get("cycle") or (dealt if dealt in pressed else info["context"]["main_skill"])
         cycle = read_cycle(text, casts, dealt, base["mana_leech"])
+        import fights
+        held = None if plan.get("cycle") else fights.compounding(pob.parts())
+        if held:        # one use pays once, whatever PoB charges for each hit, and its damage is the played-out one
+            use = fight_rows.compounds(held["id"])
+            kill_s = fights.held_down(held, need_s * info["base"]["dps"], longest, int(fight_rows.setting("fights_in_check")), int(fight_rows.setting("seed")), ("low",))["cases"]["low"]["time_s"]
+            cycle = [{**x, "seconds": use["holds_s"], "cooldown": held["cooldown"], "lands": 0.0} for x in cycle[:1]]
+            need_s = kill_s * use["holds_s"] / max(held["cooldown"], use["holds_s"])
         bleeds = any(x["life"] for x in cycle)
         run = lambda pool, life=None: fight_play.play_cycle(pool, cycle, need_s, life)
         how = text + ("" if plan.get("cycle") else " all the time (no cycle given)")

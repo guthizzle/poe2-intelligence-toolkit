@@ -1380,6 +1380,9 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
             spend, using = {"mana": c["mana_ps"], "life": c["life_ps"]}, c["name"]
     if pattern:
         spend["mana"], using = pattern["upkeep_ps"], pattern["skill"]
+    if held := fights.compounding(pob.parts()):      # held for a whole use, which pays once: PoB charges every hit
+        cost = max((c["mana"] for c in casts if c["name"] == held["name"]), default=0.0)
+        spend["mana"], using = cost / max(held["cooldown"], fight_rows.compounds(held["id"])["holds_s"]), held["name"]
     row.update(mana_out=round(spend["mana"], 1), mana_skill=using)
     plan, played = mana_fight.plan_of(path, name), None
     # Played out also when more goes out than comes back: whether the pool and the mana flask carry it is what that shows.
@@ -1727,12 +1730,14 @@ def aura_radius(shown: float, area: float) -> float:
     return shown + BLASPHEMY_M * area ** 0.5
 
 
-def aura_checks(pob: Pob, name: str, view: dict, out: Findings) -> None:
-    """How far each curse in Blasphemy reaches. Leaves PoB on another skill, so it comes last."""
+def aura_checks(pob: Pob, name: str, view: dict, main: str, out: Findings) -> None:
+    """How far each curse in Blasphemy reaches. Looks at each and back at the main skill, which every later check measures."""
     inside = {g["name"] for group in view["groups"] if group["enabled"] and group["gems"] and group["gems"][0]["name"] == "Blasphemy" for g in group["gems"][1:] if not g["support"]}
     for c in [c for c in pob.costs() if c["curse"] and c["name"] in inside and (c["detail"] or {}).get("radius")] if inside else ():
         real = aura_radius(c["detail"]["radius"], pob.show(c["name"])["base"]["area"])
         out.add("aura-radius", "info", name, f"{c['name']} in Blasphemy reaches about {real:.1f} m by calculation, not the {c['detail']['radius']:.1f} m PoB shows: it leaves out Blasphemy's 1 metre of base radius", "gem data and PoB result", c["name"])
+    if inside:
+        pob.show(main)
 
 
 def own_main(pob: Pob, info: dict) -> tuple[dict, str]:
@@ -1824,9 +1829,10 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "", reuse:
             review_checks.weapon_sets(title, view, info["context"]["level"], found)
             review_checks.set_defence(pob, title, view, found)
             one = {"tried": (title, info["context"]["level"] or 999, review_checks.owned(pob, title, info, view, found))}
-            aura_checks(pob, title, view, found)
+            aura_checks(pob, title, view, info["context"]["main_skill"], found)
             if name and name == jewels_at:
                 review_checks.unique_jewels_(pob, title, info, view, found)
+                review_checks.one_more_jewel(pob, title, info, view, found)
             if row["stage"] != "campaign":
                 clear_checks(pob, title, info, row, found)
             if (info["context"]["level"] or 999) <= MAPS_LEVEL:
