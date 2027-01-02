@@ -25,4 +25,4 @@ Five of seven crafts failed review on their sale price, four of them because it 
 
 ## Consequences
 
-Crafts found before `PRICED_SINCE` are out of date. Prices still lean low for dear jewellery and gloves, are rough for kinds never sold, and can't see a kind whose sales were all dumped in one evening: a sale of one is worth more than another rule.
+Crafts found before `PRICED_SINCE` are out of date. Prices are rough for kinds never sold and for a kind's first few sales, lean low for the dearest jewellery, and can't see a kind whose sales were all dumped in one evening: a sale of one is worth more than another rule.
