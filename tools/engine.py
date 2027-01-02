@@ -96,6 +96,8 @@ def profile(skill: str) -> dict:
                          ("remnant or orb collected", r"(leav|creat|spawn)\w* [^.\n]{0,40}(remnant|orb)")):
         if re.search(words, whole, re.I):
             makes[event] = 1, "its own text"
+    if re.search(r"consum\w* (all|your) [^.\n]{0,20}charges|per (power|frenzy|endurance) charge consumed", whole, re.I):
+        makes["charge or infusion spent"] = CHARGES, "every charge you hold, 3 at the usual maximum"
     return {"name": row["name"], "tags": tags, "weapons": row["weapons"] or "", "text": whole, "makes": makes, "wait": number(row["cooldown"] or "0"), "supports": frozenset(x.lower() for x in support_check.fits(row["name"]))}
 
 
