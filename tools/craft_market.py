@@ -1,8 +1,9 @@
 """What a crafted item sells for, what a start costs and how many buyers there are, for tools/route_finder.py. Reads the databases only.
 
-A price is the lower of two: what the model learned from saved listings says (tools/value_model.py), and what the second cheapest listing asks that is at least as
-good on the same base, because a buyer takes that one. Times what the owner's own sales of that slot brought of it. On 49 own staff sales (2026-12-29) this was
-typically 1.2 times off, where the model alone was 1.5. Not a command. Stdlib only.
+A price is what the item should SELL for within a day, in two steps. What ones like it typically ask, learned from saved listings (tools/value_model.py), times what own items of that kind brought of it,
+each on its own day (tools/quick_sale.py, which item_value.py uses too). Then never more than the third cheapest ask that is at least as good, as a buyer takes those first.
+Until 2027-01-02 the price was the lowest of six such ceilings, one of them raised by a quarter, and nine tenths of that on a slot never sold in: five of seven crafts failed review on it. A ceiling says
+what an item can't bring, not what it brings. tools/price_error.py --planned measures it on own sales, each with only the listings and sales from before it. Not a command. Stdlib only.
 """
 from __future__ import annotations
 
@@ -32,30 +33,27 @@ import paths
 import price_match
 import prices
 import records
-import sales as sold_items
+import quick_sale
+import sales
 import value_model
 
-USUAL = 0.9    # what a sale brings of the price here on a slot without own sales: the middle of the eight slots that have some of DEAR items, 54 sales, 2026-12-30
-DEAR = 10      # divines: only sales of items priced at this or more tell it. Cheap ones went for 0.2 to 9 times their price, and the crafts asked for bring 20 and more
-TRUST = 5      # own sales that count for as much as that
+USUAL = 0.9    # what a sale brings of the second cheapest ask, where only asks are known and no item (craft_targets.py)
+UNDER = 0.97   # of a rival's ask: who wants to sell first goes just under it
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
-PRICED_SINCE = "2027-01-01T03:03:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
+PRICED_SINCE = "2027-01-02T07:28:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
-STRONGER = 1.25   # what a weapon can ask over the second cheapest one as strong: of 95 own weapon sales 21 brought more
-NEARLY, STEEP = 0.9, 8   # a weapon a little weaker is what a buyer takes when it's cheaper: its ask counts, raised by the damage it lacks to this power (asks rise by the 3rd to 8th). Where such ones
-# were cheap, own weapons brought 0.6 to 0.8 of what the stronger ones asked, and all of it where there were none; with this the spread over 32 own sales of 10 div and more is 0.33 instead of 0.37 (2026-12-30)
+NEARLY = 0.9   # a weapon a little weaker is what a buyer takes when it's cheaper
+RIVAL, STEEP = 0.95, 8   # and from this share of the damage on it caps the price, its ask raised by the damage it lacks to this power (asks rise by the 3rd to 8th)
+TAKEN = 3      # buyers take the cheapest first, so the third one as good is the most it can ask. On own weapon sales no dear one was then twice too high, while the second cheapest left a sixth of them at under half of what they brought
 ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something
-THIN = 25      # listings of a base below which being better than all of them says nothing: such own sales were 3.3 times off with that cap, 1.5 without
+THIN = 25      # listings of a base from which its page names it as a base to buy
 KNOWN = 60     # listings of a base from which on the two rules below hold: of 23 own armour sales they made no price worse there, and on bases with 14 to 24 listings three
 FEW = 60       # listings of a slot with a line: with fewer, what it adds is taken from the same item without it. Movement speed is on most boots, and boots without it say nothing of boots with it
 HARDER, HARDEST = 0.06, 1.5   # of its armour, evasion or energy shield: how far apart the stronger twins are that an item is held beside, and the strongest
-LONELY = 0.6   # of the model's price for an item no listing is like: 7 such own sales brought 0.53 of it in the middle, 2026-12-29
-WORN = {"amulets", "rings", "belts", "gloves", "boots", "helmets", "body"}   # slots where an item better than every listing it can be held beside is never priced under LONELY of the model: that listing can be
-# far worse, such as the start itself (a 30 div amulet was priced at 10). Own gloves that brought 38 were priced at 0, now 52, and no other own sale of worn items moves
-# by a tenth. Staves the model rates too high for it (2027-01-01)
+WORN = {"amulets", "rings", "belts", "gloves", "boots", "helmets", "body"}
 GOLD = 2.0     # divines for a million gold (owner, 2026-12-29)
 WHITE = 0.5    # divines for a white base of a much crafted kind: ten Sekhema Sandals of item level 82 asked 0.43 to 0.51 in December 2026
 NEAR = 8       # kinds of half-finished start for each number of good lines, the cheapest
@@ -174,17 +172,19 @@ class Pricer:
     """rows: what the model learns from. market: the listings a buyer could take instead, all of `rows` unless given.
     parts: one model for each half of the rows, and the lower price counts. A plan is picked for its high prices, so a price only one half supports is mostly luck."""
 
-    def __init__(self, base: str, rows: list[dict], parts: bool = False, market: list[dict] | None = None, model: value_model.Model | None = None):
+    def __init__(self, base: str, rows: list[dict], parts: bool = False, market: list[dict] | None = None, model: value_model.Model | None = None, sold: dict | None = None):
+        """sold: what sales taught at some moment (quick_sale.saved), instead of the newest."""
         self.base = base
         self.models = [learned(half(rows, n, 2)) for n in (0, 1)] if parts else [model or learned(rows)]
         self.same = sorted((r for r in market or rows if r["base"] == base and not r["corrupted"]), key=lambda r: r["div"])
-        self.slot = [r for r in sorted(market or rows, key=lambda r: r["div"]) if r["features"].get("dps") and not r["corrupted"]]
+        kind = sales.classes().get(base)   # a slot of one-handed weapons holds swords and maces: who wants one doesn't take the other
+        self.slot = [r for r in sorted(market or rows, key=lambda r: r["div"]) if r["features"].get("dps") and not r["corrupted"] and sales.classes().get(r["base"]) == kind]
         dear = dearer(self.slot)
         self.fair = {b: min(1.0, dear.get(base, 1.0) / dear[b]) for b in dear}   # what an ask on another base comes to on this one; never more than it asks
         self.pool = listings.bases().get(base, "")
         self.known = line_worth.Worth.learned(market or rows) if self.pool.startswith("jewels") else item_value.line_worth()   # as it was at the start: new listings land while a search runs, and each process learned them anew
-        self.worn = value_model.slot(self.pool) in WORN
         self.asks = line_asks(self.pool, base)
+        self.kept = quick_sale.saved() if sold is None else sold
         self.told: list[float] = []   # what the model says of each of them, asked for once
 
     def warm(self) -> None:
@@ -194,8 +194,7 @@ class Pricer:
             m.where  # noqa: B018
 
     def item(self, item: dict) -> tuple[float, float | None]:
-        """(price, what the second cheapest listing as good asks, if there is one). Better than anything listed: no more than the second dearest ask among
-        the listings it beats, and less than the model's price when it beats none, as nothing then shows that anybody pays so much. With nothing better on sale it is worth no less than without one of
+        """(what it should sell for, what the TAKEN cheapest listing as good asks, if there are so many). With nothing better on sale it is worth no less than without one of
         its lines: a focus fell from 19 div to 3 by a line of more Spell Damage, as all it then beat were cheap ones (2027-01-01)."""
         price, cap = self._priced(item)
         f = item["features"]
@@ -203,10 +202,16 @@ class Pricer:
             price = max([price, *(self._priced(item | {"features": {k: v for k, v in f.items() if k != gone}})[0] for gone in f if gone not in MAIN and "to level of" not in gone and self.known.pays(self.pool, gone))])
         return max(price, alone(self.asks, item.get("marks", ()))), cap
 
+    def typical(self, item: dict) -> float:
+        """What ones like it ask, before what sales bring of that."""
+        return min(m.estimate(i) for i in self._harder(item) for m in self.models)
+
     def _priced(self, item: dict) -> tuple[float, float | None]:
-        worth = min(m.estimate(i) for i in self._harder(item) for m in self.models)
-        price, cap = self._asked(worth, item["features"])
-        return min(price, self._as_strong(item["features"]), self._undercut(worth), self._stronger(item["features"]), self._one_short(item["features"])), cap
+        typical = self.typical(item)
+        f = item["features"]
+        sells = typical * quick_sale.share(item, typical, self.known, self.kept)["share"]
+        cap = self._rival(f)
+        return min(sells, cap or math.inf, self._as_strong(f), self._undercut(typical), self._one_short(f)), cap
 
     def _harder(self, item: dict) -> list[dict]:
         """The item, and the same with more of its armour, evasion or energy shield: it is worth no more than those. The model has few listings of the strongest and drops off there, so a robe with 850
@@ -240,18 +245,15 @@ class Pricer:
         asks = [r["div"] for r, told in zip(self.same, self.told) if told >= worth]   # self.same is sorted by ask
         return asks[1] if len(asks) > 1 else math.inf
 
-    def _stronger(self, features: dict[str, float]) -> float:
-        """What a weapon can ask while weapons of the slot, on any base, with as much damage and the same +levels are for sale, or nearly as much for less. The owner's own weapon sales follow it closely."""
-        if not features.get("dps") or not self.slot:
-            return math.inf
-        dps, levels = features["dps"], {k: v for k, v in features.items() if "to level of" in k}
-        like = [r for r in self.slot if r["features"]["dps"] >= NEARLY * dps and all(r["features"].get(k, 0) >= v for k, v in levels.items())]
-        ask = lambda r: r["div"] * self.fair.get(r["base"], 1.0)  # noqa: E731
-        asks = sorted(ask(r) for r in like if r["features"]["dps"] >= dps)
-        if len(asks) < 2:
-            return math.inf
-        near = sorted(ask(r) * max(1.0, dps / r["features"]["dps"]) ** STEEP for r in like)
-        return STRONGER * math.sqrt(asks[1] * near[1])
+    def _rival(self, features: dict[str, float]) -> float | None:
+        """What the TAKEN cheapest listing as good asks. Of a weapon: one on any base of its class with the same +levels or more and as much damage, or nearly as much for less."""
+        if features.get("dps"):
+            dps, levels = features["dps"], {k: v for k, v in features.items() if "to level of" in k}
+            asks = sorted(r["div"] * self.fair.get(r["base"], 1.0) * max(1.0, dps / r["features"]["dps"]) ** STEEP for r in self.slot
+                          if r["features"]["dps"] >= RIVAL * dps and all(r["features"].get(k, 0) >= v for k, v in levels.items()))
+        else:
+            asks = [r["div"] for r in self.same if price_match.as_good(self.known, self.pool, features, r["features"])]   # self.same is sorted by ask
+        return asks[TAKEN - 1] if len(asks) >= TAKEN else None
 
     def _as_strong(self, features: dict[str, float]) -> float:
         """The second dearest ask among the listings with no more damage or defence than this. Saved searches often asked for a least amount, so a weak
@@ -264,27 +266,6 @@ class Pricer:
         levels = {k for o in pool for k in o["features"] if "to level of" in k} if weapon else ()
         asks = sorted(o["div"] * (self.fair.get(o["base"], 1.0) if weapon else 1.0) for o in pool if o["features"].get(main, 0) <= ALIKE * features[main] and all(o["features"].get(k, 0) <= features.get(k, 0) for k in levels))
         return asks[max(len(asks) - 2, 0)] if asks else 0.0
-
-    def _asked(self, estimate: float, features: dict[str, float]) -> tuple[float, float | None]:
-        known, pool = self.known, self.pool
-        if better := self._second(self.same, lambda o: price_match.as_good(known, pool, features, o)):
-            return min(estimate, better), better
-        worse = self._second(self.same[::-1], lambda o: price_match.as_good(known, pool, o, features))
-        alone = LONELY * estimate
-        if not worse or len(self.same) < THIN:
-            return alone, None
-        return min(estimate, max(worse, alone) if self.worn else worse), None
-
-    @staticmethod
-    def _second(rows: list[dict], fits) -> float | None:
-        """The ask of the second listing that fits, or of the only one."""
-        found = None
-        for r in rows:
-            if fits(r["features"]):
-                if found is not None:
-                    return r["div"]
-                found = r["div"]
-        return found
 
     def __call__(self, shown: dict) -> tuple[float, float | None]:
         return self.item(as_item(self.base, shown)) if shown["ready"] and shown["lines"] else (0.0, None)
@@ -408,32 +389,55 @@ def rates() -> dict[str, float]:
 def own_sales(pool: str) -> list[dict]:
     """The owner's sales of the slot at half a divine or more, as the price model reads them."""
     slot, kinds, book, out = value_model.slot(pool), listings.bases(), prices.Book(), []
-    for r in sold_items.saved():
-        if value_model.slot(kinds.get(r["base"], "")) == slot and (div := sold_items.in_divines(r["price"], prices.when(r["time"]), book) or 0) >= 0.5:
-            stats = r.get("stats") or sold_items.worked_out(r["base"], r["mods"])
+    for r in sales.saved():
+        if value_model.slot(kinds.get(r["base"], "")) == slot and (div := sales.in_divines(r["price"], prices.when(r["time"]), book) or 0) >= 0.5:
+            stats = r.get("stats") or sales.worked_out(r["base"], r["mods"])
             features = price_match.features(listings.own_mods(r["mods"]), stats)
             out.append(with_runes({**item_value.prepared(r["base"], r["mods"], features, r["corrupted"]), "div": div, "time": prices.when(r["time"]), "id": r["id"] or f"{r['name']} {r['time']}", "mods": " | ".join(r["mods"])}, stats))
     return out
 
 
-def brings(rows: list[dict], sales: list[dict]) -> dict:
-    """The share of our price that sales bring: {"share", "sales", "low", "high"}, from items priced at DEAR or more. By our price, not by what they went for: that would
-    pick the lucky ones. Items that never sold aren't in it."""
-    return once("brings-dear", [rows, sales], lambda: _brings(rows, sales), lambda x: x, lambda x: x)
+LIKE, AROUND = 3, 0.15   # so many listings like an item before there is a price for it; of a weapon: so near in the log of its damage
+LATELY = 5               # days: an ask older than this says little of today
 
 
-def _brings(rows: list[dict], sales: list[dict]) -> dict:
-    pricers, found = {}, []
-    model = learned(rows) if sales else None
-    for r in sales:
-        if r["base"] not in pricers:
-            pricers[r["base"]] = Pricer(r["base"], rows, model=model)
-        if (price := pricers[r["base"]].item(r)[0]) >= DEAR:
-            found.append(r["div"] / price)
-    middle = statistics.median(found) if found else USUAL
-    share = math.exp((len(found) * math.log(middle) + TRUST * math.log(USUAL)) / (len(found) + TRUST))
-    low, _, high = statistics.quantiles(found, n=4) if len(found) > 3 else (USUAL / 1.6, 0, USUAL * 1.6)
-    return {"share": min(share, 1.0), "sales": len(found), "low": low, "high": high}
+def alike(base: str, pool: str, features: dict[str, float]) -> int:
+    """How many listings of the last days a price for such an item rests on: weapons of its class with the same +levels and about as much damage; else what has all but one of the lines somebody pays for, at four fifths of the roll."""
+    since, kinds = datetime.now(timezone.utc) - timedelta(days=LATELY), sales.classes()
+    rows = [r for r in kept(pool) if r["time"] >= since and not r["corrupted"]]
+    if dps := features.get("dps"):
+        levels = {k: v for k, v in features.items() if "to level of" in k}
+        return sum(1 for r in rows if kinds.get(r["base"]) == kinds.get(base) and r["features"].get("dps") and abs(math.log(r["features"]["dps"] / dps)) <= AROUND and all(r["features"].get(k) == v for k, v in levels.items()))
+    known = item_value.line_worth()
+    paid = {k: 0.8 * v for k, v in features.items() if known.pays(pool, k)}
+    return sum(1 for r in rows if sum(r["features"].get(k, 0) < v for k, v in paid.items()) <= (len(paid) > 1))
+
+
+def sure(base: str, lines: list[str] = (), dps: float | None = None) -> dict:
+    """How sure the price of a finished item is: {"level": "fair", "rough" or "none", "words"}. lines: its own, as the game writes them. With level "none" there is no price yet, and the words say what search would give one."""
+    pool, got = listings.bases()[base], quick_sale.share({"base": base, "features": {}}, DEARLY, item_value.line_worth())
+    n, name, near = got["sales"], got["kind"].lower(), math.exp(got["off"])
+    if lines:
+        features = price_match.features(list(lines), sales.worked_out(base, list(lines)))
+        features |= {"dps": dps} if dps else {}
+        if (many := alike(base, pool, features)) < LIKE:
+            what = f"{base} or its like at about {dps:.0f} damage a second with the same +levels" if dps else f"{base} or its like with " + ", ".join(t for t in lines)
+            return {"level": "none", "words": f"can't price this yet: {many or 'none'} like it seen on sale in the last {LATELY} days. It needs a search for {what}"}
+        seen = f"{many} like it seen on sale in the last {LATELY} days. "
+    else:
+        seen = ""
+    if n >= quick_sale.FEW:
+        return {"level": "fair", "words": f"{seen}What like ones typically ask, cut to what {n} of your own {name} brought of it. Half of such prices were within {near:.1f} times, and never more than the third cheapest as good asks"}
+    return {"level": "rough", "words": f"{seen}You have sold {n or 'no'} {name}{' so far' * (n > 0)}, so it is counted at {got['share']:.0%} of what like ones typically ask, as your other kinds brought in the middle. Rough: half of such prices are further off than {near:.1f} times, so sell one before making more"}
+
+
+DEARLY = 20.0   # divines: about what a craft is made for
+
+
+def paid(base: str) -> dict:
+    """What a sale takes off a rival's ask, and what the prices here rest on: {"share", "sales", "counted"}. Pricer has what sales bring in its prices already."""
+    got = quick_sale.share({"base": base, "features": {}}, DEARLY, item_value.line_worth())
+    return {"share": UNDER, "sales": got["sales"], "counted": got["share"]}
 
 
 NUMBERS = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)|(?<![\d.(-])(\d+(?:\.\d+)?)")
