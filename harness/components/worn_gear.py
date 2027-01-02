@@ -1,8 +1,8 @@
-"""Gear for agents that call tools: get_top_player_gear, what top players wear (tools/top_gear.py, read from poe.ninja), and get_owned_better, what the player owns that
+"""Gear for agents that call tools: make_poc_gear, legal gear for a build made from its needs (tools/make_gear.py), get_top_player_gear, what top players wear (tools/top_gear.py, read from poe.ninja), and get_owned_better, what the player owns that
 beats what a loadout wears (tools/owned_better.py, in Path of Building), and get_stonefist_gloves, what gloves become on a Martial Artist (tools/stonefist.py). Reads only."""
 from __future__ import annotations
 
-from harness.components.fights import BUILD, EXAMPLE, LOADOUT, played, schema
+from harness.components.fights import BUILD, EXAMPLE, LOADOUT, SECONDS, file_of, played, schema
 from harness.core import Answer, Problem, Tool, next_call, source, tracked_version, warn
 
 NAME = "get_top_player_gear"
@@ -41,6 +41,33 @@ def get_owned_better(build: str, loadout: str = "") -> Answer:
     return Answer(found, [source("Path of Building", "calculated", found["build"], tracked_version(), "calculated")])
 
 
+def make_poc_gear(build: str = "", loadout: str = "", price: bool = False, want: list[str] = (), need: list[str] = (), **rest) -> Answer:
+    import make_gear
+    from pob_headless import Pob, PobError
+    try:
+        needs = make_gear.typed(want, need, **({"class": rest.pop("class_name")} if rest.get("class_name") else {}), **{k: v for k, v in rest.items() if k != "class_name"})
+        if build:
+            file = file_of(build)
+            with Pob(timeout=SECONDS) as pob:
+                pob.load(file)
+                names = pob.loadouts()
+            if loadout and loadout not in names:
+                raise Problem("not_found", f"The build has no loadout '{loadout}'.", choices=names, all_choices=True)
+            got = make_gear.gear_for_build(file, loadout or None, needs)
+        else:
+            got = make_gear.gear_for(needs)
+        cost = {"rough_cost": make_gear.cost(got)} if price else {}
+    except make_gear.Impossible as e:
+        raise Problem("invalid", str(e)) from None
+    except PobError as e:
+        raise Problem("unavailable", f"Path of Building could not work it out: {e}") from None
+    grade = make_gear.grades()[got["grade"]]
+    said = [warn("partial_data", f"A set of grade {got['grade']} ({grade['says']}), made to prove an idea: nobody has these items, and no trade search was made.")]
+    said += [warn("partial_data", f"Can't be: {x}") for x in got["refused"]]
+    return Answer({k: got[k] for k in ("grade", "items", "jewels", "lines", "targets", "refused", "left_out", "illegal", "before", "after") if k in got} | cost,
+                  [source("item_base and modifier", "calculated", "db/game.sqlite", tracked_version(), "calculated")], said)
+
+
 def get_stonefist_gloves(text: str = "", build: str = "", loadout: str = "") -> Answer:
     import stonefist
     row = lambda c: {"modifier": c.was, "becomes": c.becomes, "side": c.side, **({"comes_from": c.comes_from} if c.comes_from else {})}  # noqa: E731
@@ -58,6 +85,19 @@ def get_stonefist_gloves(text: str = "", build: str = "", loadout: str = "") -> 
 
 
 TOOLS = [Tool(
+    "make_poc_gear",
+    "Legal gear for a build that has to be proven, made from the database: real bases, modifiers and runes at sensible rolls, every target of the set met or what is short said, and a wish that can't "
+    "exist refused. With build and loadout, its free slots are filled with what does most there, measured in Path of Building (about 30 seconds); with needs alone, from the wishes. "
+    "items and jewels go into a plan of make_build.py as they are. Not a shopping list.",
+    schema([], build=BUILD, loadout=LOADOUT, class_name={"type": "string", "description": "the class, when there is no build"}, level={"type": "integer", "description": "the level, when there is no build", "minimum": 1, "maximum": 100},
+           want={"type": "array", "items": {"type": "string"}, "description": "lines wanted, the most wanted first, such as \"to Level of all Projectile Skills\"; \"Boots: increased Movement Speed\" for one slot"},
+           need={"type": "array", "items": {"type": "string"}, "description": "targets of the whole set beside the usual ones, such as chaos_res=60, spirit=100; =0 for none"},
+           free={"type": "array", "items": {"type": "string"}, "description": "slots to fill, such as Ring 1. Every armour and jewellery slot without a unique when left out"},
+           weapon={"type": "string", "description": "kind of weapon to make: Crossbow, Warstaff, Wand"}, offhand={"type": "string", "description": "Focus, Quiver, Buckler"},
+           skill={"type": "string", "description": "finds the kind of weapon by the skill instead"}, grade={"type": "string", "description": "how good the gear is", "enum": ["found", "plain", "good", "rich", "top", "best"]},
+           anoint={"type": "string", "description": "the notable on the amulet"}, extra={"type": "array", "items": {"type": "string", "enum": ["desecrated", "crafted"]}, "description": "allow lines only a bone or an essence gives"},
+           price={"type": "boolean", "description": "a rough cost from saved listings too", "default": False}),
+    make_poc_gear, ({"class_name": "Mercenary", "level": 90, "weapon": "Crossbow", "want": ["to Level of all Projectile Skills", "increased Attack Speed"]},)), Tool(
     "get_stonefist_gloves",
     "What glove modifiers become on a Martial Artist with Way of the Stonefist, which Path of Building leaves out. With text, the modifiers holding those words before or after; "
     "with build, that build's rare gloves changed over and measured. Uniques aren't in it. Fill it with fetch_data stonefist.",
