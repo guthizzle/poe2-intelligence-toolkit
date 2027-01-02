@@ -11,6 +11,12 @@
   left-out       --whole: a finished build's reply without the biggest hit it lives through, or nothing in reply or notes on mana and on ailments. Reader after reader asked for the same three
   best-case      --whole: the first damage number told is the best case, not the one to expect
   played-out     last_read.py pack build: the damage is told as Path of Building's number alone, where the played-out boss fight gives clearly less
+  after-use      last_read.py pack build: the notes give what a blow may do right after a use, when the mana is down, and the reply gives only the full state
+  not-for-sale   last_read.py pack build: the notes say that nobody has seen a piece for sale or knows its price, and the reply doesn't
+  new-tree       last_read.py pack build: the notes give back passives, and the reply doesn't say so, or no picture shows that change by itself
+  bar-price      last_read.py pack build: a number is under the owner's bar, and nothing says what reaching it would take
+  left-in-table  last_read.py pack build: a row of a table that comes with it gains damage and effective life, isn't in the build, and the reply is silent about it
+  taken-off      last_read.py pack build: a unique or charm of the loadout before it at the same level is gone, and the reply doesn't name it
   unanswered     with --asked: a skill, support, unique or passive that the owner named, and neither the reply nor the notes say a word about it
   dodges         last_read.py pack: the main skill is held down, and nothing says what it does on a boss that makes you let go
   walks          it says that you walk or move while using the skill, and leaves out how slowly (a build once moved at 9% of normal speed)
@@ -96,7 +102,7 @@ def unanswered(asked: str, *answers: str) -> list[str]:
 SET = (("the biggest hit it lives through, beside effective life", re.compile(r"\b(?:biggest|largest|hardest|worst|single|one|maximum|max)\b[^.\n|]{0,40}\bhits?\b|\bhits? (?:of|up to|for)\b", re.I), False),
        ("whether the mana lasts, and on what", re.compile(r"\bmana\b", re.I), True),
        ("which ailments it puts on, and what it does about those put on you", re.compile(r"\b(?:ailments?|freez\w*|frozen|shock\w*|ignit\w*|bleed\w*|poison\w*|chill\w*)\b", re.I), True),
-       ("what to wear while a dear piece can't be bought", re.compile(r"\buntil (?:then|you|it|one)\b|\bif (?:none|you (?:can't|don't) (?:find|get|afford)|(?:it|one) isn't)\b|\bsecond choice\b|\bmeanwhile\b|\bwhile (?:none|you save|it isn't)\b", re.I), True))   # what, how it reads, whether the notes may say it
+       ("what to wear while a dear piece can't be bought", re.compile(r"\buntil (?:then|you|it|one)\b|\bif (?:none|you (?:can't|don't) (?:find|get|afford)|(?:it|one) isn't)\b|\bsecond choice\b|\bmeanwhile\b|\bwhile (?:none|you save|it isn't)\b", re.I), False))   # what, how it reads, whether the notes may say it
 EXPECTED = re.compile(r"\bexpect|played|real|\bfight", re.I)
 MILLIONS = re.compile(r"(\d+(?:\.\d+)?) ?(?:M|million)\b")
 
@@ -234,6 +240,105 @@ def answer(asked: str, text: str, notes: str = "", shown: list[str] = ()) -> lis
     if MILLIONS.search(text) and WHOLE.search(text):      # it hands over a whole build, finished or not
         out += [("left-out", x) for x in left_out(text, notes)]
     return out
+
+
+AFTER = re.compile(r"(?:right |just )?after (?:a|each|every|the) (?:throw|use|cast|shot|attack|slam)\b", re.I)
+UNSEEN = re.compile(r"\b(?:seen|saw|found) no (?:such |single )?cop(?:y|ies)|\bno (?:such )?cop(?:y|ies)\b[^.\n]{0,30}\b(?:seen|saw|found|for sale)|\b(?:nobody|no one) has a price|\bno price (?:for|is)\b", re.I)
+BACK = re.compile(r"\bgive back (\d+) passives", re.I)
+UNDER = re.compile(r"\bunder (?:the|your) (\d+)\b(?![.,]?\d| ?(?:M|million|k)\b)", re.I)
+GAIN = re.compile(r"^\s*\+(\d+(?:\.\d+)?) ?%")
+WORTH_SAYING = 2   # percent of both damage and effective life: less is within what a roll changes
+
+
+def beside(text: str, notes: str, shown: list[str] = (), beside_it: str = "", gone: list[str] = ()) -> list[tuple[str, str]]:
+    """What a finished build's reply keeps from its own notes, lists and gear. beside_it: the other texts it comes with; gone: what taken_off found."""
+    out = []
+    if any(re.search(r"\bhit\b", x, re.I) and AFTER.search(x) for x in notes.split("\n")) and not AFTER.search(text):
+        out.append(("after-use", "the notes say what a blow may do right after a use, when the mana is down. Put it beside the full one: that is the state it fights in"))
+    if UNSEEN.search(notes) and not UNSEEN.search(text):
+        out.append(("not-for-sale", "the notes say that a piece was never seen for sale, or has no price. Say it where the reply gives the number that hangs on it, and lead with the best version whose pieces were seen"))
+    if (m := BACK.search(notes)) and int(m[1]) > 9:
+        if not re.search(rf"\b{m[1]} (?:passives|points)\b|\brespec", text, re.I):
+            out.append(("new-tree", f"{m[1]} passives are given back, and the reply doesn't say so"))
+        if not any(Path(f).suffix.lower() in PICTURES and not re.search(r"\ball\b", f, re.I) for f in shown):
+            out.append(("new-tree", "no picture shows that change by itself: tree_picture.py --was <the file with the tree before> --loadout <it>"))
+    everything = "\n".join((text, notes, beside_it))
+    for bar in dict.fromkeys(UNDER.findall(everything)):
+        if not re.search(rf"(?<![\d.,]){bar}\b[^.\n]{{0,40}}\b(?:would (?:take|need|cost)|takes|needs|costs|can't be reached|is out of reach)\b", everything, re.I):
+            out.append(("bar-price", f"it stays under the {bar} they asked for. Measure what {bar} would take and cost, and say it in the notes"))
+    for table in tables(beside_it):
+        head = [c.lower() for c in table[0]]
+        at = [next((i for i, c in enumerate(head) if w in c), None) for w in ("damage", "effective life")]
+        for row in table[1:] if None not in at else ():
+            got = [GAIN.match(row[i]) if i < len(row) else None for i in at]
+            names = re.findall(r"[A-Z][\w']+(?: (?:of |the )*[A-Z][\w']+)+", row[0]) + [row[0].split(",")[0]]
+            if all(got) and all(float(m[1]) >= WORTH_SAYING for m in got) and "(in" not in row[0] and not any(n.lower() in text.lower() for n in names):
+                out.append(("left-in-table", f"{row[0]!r} gains damage and effective life by your own table. Build it in, or say in the reply what stands against it"))
+    if left := [n for n in gone if n.lower() not in text.lower()]:
+        out.append(("taken-off", f"{', '.join(left)} was worn in the loadout before it, at the same level, and is gone. Name it, with what stands in its place"))
+    return out
+
+
+MORE = re.compile(r"\b(?:more|max(?:imum)?|bigger|higher|highest|most) (?:max(?:imum)? )?(mana|life|damage|dps|speed|rarity|armour|evasion|energy shield)\b", re.I)
+WORN = re.compile(r"\b(amulet|robe|body armour|helmet|gloves|boots|belt|rings?|quiver|shield|crossbow|bow|staff)\b", re.I)
+COSTS = re.compile(r"\b(?:about|costs?|asks?) (?:about |around |from )?(\d{2,5})(?: div)?(?: more)?\b(?! (?:to|seconds|metres|%|mana|damage|effective|energy))", re.I)
+WHY_APART = re.compile(r"\b(?:estimate|guess|craft\w*|mak(?:e|ing) (?:it|one)|buying|bought ready)\b", re.I)
+
+
+def told(asked: str, text: str, notes: str, game_file: str = "", beside_it: str = "") -> list[tuple[str, str]]:
+    """Whether a finished build's reply answers the words of the request, and its prices and in-game file fit the version it recommends. game_file: the .build's text."""
+    out, latest = [], asked.rsplit("The latest message", 1)[-1]
+    first = next((p for p in text.split("\n\n") if p.strip()), "")
+    for stat in dict.fromkeys(m.lower() for m in MORE.findall(latest)):
+        word = "damage|PoB|M\\b" if stat in ("damage", "dps") else re.escape(stat)
+        if not re.search(rf"\d[\d,.]*M?%? (?:[\w']+ )?(?:{word})", first, re.I):
+            out.append(("asked-first", f"they asked for more {stat}, and the first lines give no number for it. Rank the versions by what was asked, start from what the owner has, and open with that number, then and now"))
+    if re.search(r"\bto finish\b", notes, re.I) and re.search(r"\byour own \w+", text, re.I) and not re.search(r"\bfinish|\bstill needs?\b|\blines? to add\b", text, re.I):
+        out.append(("not-ready", "the notes say a piece the owner has still has to be finished, and the reply reads as if it can be worn now. Say there what is still to be done to it"))
+    pick = re.search(r"^\|\s*\*\*([^*|]+)\*\*\s*\|", text, re.M)
+    if game_file and pick and pick[1].lower() not in game_file.lower():
+        out.append(("in-game-end", f"the reply recommends {pick[1]!r}, and the in-game file never names it: it ends at another version. Make the recommended one its last stage (in_game stages, with a respec where its tree is another)"))
+    if re.search(r"\bBoons?\b", notes) and re.search(r"\bcapped|\bcap everything|\bcaps\b", text, re.I) and not re.search(r"\bBoons?\b|\blogbook", text):
+        out.append(("needs-quest", "the numbers and the resistances count Boons from quests, and the reply doesn't name them: whoever follows it ends up short. Name all a version needs in its list of changes: quests, jewels, runes"))
+    return out + ceiling(text, beside_it) + apart(notes)
+
+
+def ceiling(text: str, beside_it: str) -> list[tuple[str, str]]:
+    """A "most" in the reply that the maker's own table of ideas beats. Saying what it is limited to ("with your gear") is fine."""
+    out = []
+    for line in text.split("\n"):
+        if not (m := re.search(r"\b(mana|life|damage|speed)\b[^.]{0,30}\b(?:near its ceiling|ceiling|at its limit|maxed)\b", line, re.I)) or re.search(r"\bwith (?:your|this|the same)\b", line, re.I):
+            continue
+        said = [int(x.replace(",", "")) for x in re.findall(r"\d{1,3}(?:,\d{3})+", line)]
+        found = [(int(x.replace(",", "")), row[0]) for t in tables(beside_it) if m[1].lower() in " ".join(t[0]).lower()
+                 for row in t[1:] for i, h in enumerate(t[0]) if h.strip().lower() == m[1].lower() and i < len(row) for x in re.findall(r"^\d{1,3}(?:,\d{3})+", row[i].strip())]
+        if said and found and max(found)[0] > max(said):
+            out.append(("false-ceiling", f"the reply calls {max(said):,} {m[1].lower()} the top, and your own table has {max(found)[0]:,}: {max(found)[1]!r}. Offer the best of it as a choice with its cost, or say what the top is limited to"))
+    return out
+
+
+def apart(notes: str) -> list[tuple[str, str]]:
+    """Two prices more than three times apart for the same kind of piece with the same % line, where neither says what makes the difference."""
+    seen: dict[str, list[tuple[int, str]]] = {}
+    for step in re.split(r"\n(?= {0,3}\d+\. )|\n\s*\n", notes):
+        said, worn = re.split(r"(?<=[.:]) (?=[A-Z])|\n", step), None
+        for before, part in zip(["", *said], said):
+            near = f"{before} {part}"
+            for m in COSTS.finditer(part):
+                piece = (WORN.findall(part[:m.start()]) or WORN.findall(before) or [worn])[-1]
+                if piece and re.search(r"% (?:increased )?(?:maximum )?mana\b", f"{before} {part[:m.start()]}") and not WHY_APART.search(near):
+                    seen.setdefault(piece.lower(), []).append((int(m[1]), part.strip()[:60]))
+            worn = (WORN.findall(part) or [worn])[-1]
+    return [("priced-apart", f"two {piece}s with the same kind of line cost {min(v)[0]} and {max(v)[0]}: {min(v)[1]!r} and {max(v)[1]!r}. Price both the same way, or say what makes the difference (crafted or bought, an estimate, no copy seen)")
+            for piece, v in seen.items() if max(v)[0] > 3 * min(v)[0]]
+
+
+def taken_off(root) -> list[str]:
+    """Uniques and charms worn in one loadout and not in the next of the same level. root: a Path of Building file's XML."""
+    titled = {i.get("id"): next((ls[1] for ls in [[x.strip() for x in (i.text or "").strip().splitlines()]] if len(ls) > 1 and ls[0] == "Rarity: UNIQUE"), "") for i in root.iter("Item")}
+    level = re.compile(r"\(lvl (\d+)\)")
+    sets = [(level.search(s.get("title") or ""), {titled.get(x.get("itemId"), "") for x in s.iter("Slot")} - {""}) for s in root.iter("ItemSet")]
+    return list(dict.fromkeys(n for (a, had), (b, has) in zip(sets, sets[1:]) if a and b and a[1] == b[1] for n in sorted(had - has)))
 
 
 def main() -> int:

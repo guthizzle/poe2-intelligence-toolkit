@@ -338,7 +338,8 @@ def check_item(raw, turned=frozenset()):
         if rune and rune[1] != "None" and rune[1] not in bases():
             out.append(("FAIL" if removed_base(rune[1]) else "UNCONFIRMED", rune[1], "rune not in data/item-bases"))
         anoint = re.search(r"Allocates (.+)$", line)
-        if anoint and anoint[1] not in tree()[1]:
+        # Voices allocates sockets, not a notable; how many is checked as its roll is.
+        if anoint and anoint[1] not in tree()[1] and not re.fullmatch(r"\d+ Sinister Jewel sockets?", anoint[1]):
             out.append(("FAIL", line, "no such notable on the 1.0 tree"))
     title = lines[1]
     picked = {x.split(": ")[1] for x in lines if re.match(r"Selected (Alt )?Variant", x)}
