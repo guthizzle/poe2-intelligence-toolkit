@@ -7,7 +7,8 @@
   character       a build that is being played, planned without a fresh look at the character: level, tree, what it wears (characters.py)
   respec-order    a campaign stage that gives passives back in no order that keeps the worn gear's attributes (respec_order.py)
   empty-slot      charm slots with no charm, and rune sockets with no rune
-  no-recovery     no life comes back but by a pressed flask
+  no-recovery     no life comes back but by a pressed flask: no regeneration, no leech, and under a tenth of the damage taken recouped
+  short-aura      what works only on enemies in your Presence, or in the circle of a Curse aura, on a build that stands further off or doesn't say where it stands
   rests-on        damage that holds only at one distance, or while stacks are full that a hit takes away
   enablers        an endgame build whose enablers nobody looked at with their payoffs (packages.py)
   owner-bar       what the owner asked of a finished build and it misses, by the build's own numbers and the played-out fight (tools/builds.py bar)
@@ -196,9 +197,38 @@ def left_empty(name: str, view: dict, base: dict, out) -> None:
         out.add("empty-slot", "warn", name, "no rune where one fits: " + ", ".join(f"{slot} ({'an empty socket' if n else 'no socket made yet'})" for slot, n in sorted(bare.items())), "PoB result", "runes")
 
 
-def no_recovery(name: str, base: dict, out) -> None:
-    if base["life_regen"] <= 0 and base["life_leech"] <= 0 and base["life"] > 1:
-        out.add("no-recovery", "warn", name, "life comes back only from a pressed flask: regeneration and leech are both 0", "PoB result")
+RECOUP = re.compile(r"^(\d+(?:\.\d+)?)% of (?:Damage|Hit Damage|Damage from Hits) taken Recouped as Life$", re.I)
+RECOUPED = 10.0          # percent of the damage taken: less than this isn't a way to live, our choice
+
+
+def no_recovery(name: str, base: dict, lines: list[dict], out) -> None:
+    """`lines`: charge_budget.lines_of."""
+    back = sum(float(m[1]) for r in lines if (m := RECOUP.match(r["line"])))
+    if base["life_regen"] <= 0 and base["life_leech"] <= 0 and base["life"] > 1 and back < RECOUPED:
+        out.add("no-recovery", "warn", name, "life comes back only from a pressed flask: regeneration and leech are both 0"
+                + (f", and {back:g}% of the damage taken comes back as life" if back else "") + ". A lone boss gives no kills either", "PoB result")
+
+
+PRESENT = re.compile(r"\b(?:enem(?:y|ies)|targets?)\b[^.]{0,20}\bin your Presence\b", re.I)
+CIRCLE = re.compile(r"^Curse radius is (\d+(?:\.\d+)?) metres?$", re.I)
+WIDER = re.compile(r"^(?:Socketed|Supported) Skills have \+(\d+(?:\.\d+)?) metres? to base radius$", re.I)
+LARGER = re.compile(r"^Supported (?:Curse )?Skills have (\d+(?:\.\d+)?)% increased Area of Effect$", re.I)
+
+
+def short_aura(name: str, lines: list[dict], base: dict, settings: list[dict], out) -> None:
+    """What PoB counts on the enemy from any distance and the game only near you. `lines`: charge_budget.lines_of; `settings`: pob.settings()."""
+    at = next((float(s.get("value") or 0) for s in settings if s["var"] == "enemyDistance"), 0.0) / 10
+    reach = {f"{r['from']} (\"{r['line']}\")": base["presence"] for r in lines if PRESENT.search(r["line"])}
+    for group in {tuple(r["inside"]) for r in lines if r.get("gem") and "Blasphemy" in r.get("inside", ())}:
+        mine = [r["line"] for r in lines if r.get("gem") and tuple(r["inside"]) == group]
+        add, more = (sum(float(m[1]) for x in mine if (m := p.match(x))) for p in (WIDER, LARGER))
+        if circle := next((float(m[1]) for x in mine if (m := CIRCLE.match(x))), 0):
+            reach[" + ".join(group)] = (circle + add) * math.sqrt(1 + more / 100)
+    short = {what: r for what, r in reach.items() if not at or round(r, 1) < at}
+    if short:
+        out.add("short-aura", "warn", name, "; ".join(f"{what} reaches {r:.1f} m" for what, r in short.items()) + ". PoB counts it at any distance. "
+                + (f"The file has the enemy {at:g} m away" if at else "The file doesn't say how far away the enemy stands")
+                + ": set enemyDistance to where the main skill is really used from, and bring that, or the reach, in line", "PoB result and the lines", "reach")
 
 
 def rests_on(pob: Pob, name: str, base: dict, out) -> None:
@@ -282,7 +312,9 @@ BETTER_ANOINT = math.log(1.10)                            # as much as 10% more 
 
 STANDING = {     # what holds for every build, so the maker settles it at every stage before anybody reads it: mended, or a reason in the reasons file (last_read.py pack)
     "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint", "unique-jewels",
-    "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear", "slack-branches", "clear", "res-runes", "dear-rune"}
+    "short-aura", "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear", "slack-branches", "clear", "res-runes", "dear-rune"}
+DRAFT = STANDING - {     # the same for a draft of one stage, which a reader sees before the others are made: without what needs the other stages, and with what a reader of an idea asks first
+    "points", "rewards", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "planner-stale", "late-gear", "costly-or-narrow"} | {"no-recovery", "idle-passive"}
 MOST_SKILLS = 9          # skill gems that fit in the skill panel
 AURA = 30                # the least Spirit that buys another skill: most persistent buffs ask 30
 SHIELD = 0.5             # mana under this share of life takes too little of a hit to be a shield: our choice
@@ -291,11 +323,11 @@ SOON = 8                 # points to such a passive, its way counted
 SHIELDS = re.compile(r"^Mind Over Matter$")
 
 
-def unsettled(findings: list[dict]) -> list[dict]:
+def unsettled(findings: list[dict], rules: set[str] | frozenset = frozenset(STANDING)) -> list[dict]:
     """The findings that stop a first read: every open fault, and every open warning about a standing rule."""
     def standing(f: dict) -> bool:
         ident = f["id"].split("@")[0]
-        return ident in STANDING or ident.split(":")[0] in STANDING
+        return ident in rules or ident.split(":")[0] in rules
     return [f for f in findings if not f["reason"] and (f["level"] == "fail" or f["level"] == "warn" and standing(f))]
 
 

@@ -19,7 +19,7 @@
   python tools/last_read.py again <id>                          what pack would refuse that earlier one for today; a cause counts as caught only when it stands here
 
 pack waits until the standing rules are met: every open fault and every open warning of a standing rule (review_checks.STANDING) is mended or has its reason, the in-game file beside the build is shown, and the reply
-or the notes answer everything the request names. Two minutes of a tool, not a reader's round.
+or the notes answer everything the request names. A concept's draft is asked the same, without what needs the other stages (review_checks.DRAFT), and its words have to match its file. Two minutes of a tool, not a reader's round.
 Do it last: after build_check.py passes and the other reviewers are done, with the reply exactly as it will be sent, without its receipt line.
 The reader is a new agent each time, never a reviewer or the maker, and gets the printed prompt and nothing else: no reasons, no findings, no earlier objections.
 A fail means: a plain bug is fixed, with its test. What is at the source is fixed there, for everything made the same way; then ONE rebuild, one check, pack again, new reader.
@@ -245,6 +245,8 @@ def in_words(kind: str, asked: str, message: str, names: list[str], notes: str, 
     out = message_check.judge(message, OF.get(kind, kind), names)
     if kind in ("build", "concept") and not message_check.dodges(message) and (skill := held_down(files)):
         out.append(("dodges", f"{skill} is held down, and a boss makes you let go of it. Play the fight out with a dodge every 4, 8 and 15 seconds, and say the damage for the one to expect: \"with a dodge every 8 seconds: 9.5M\". Under the bar? Change the idea, not the words"))
+    if kind in ("build", "concept") and not message_check.pace(message):
+        out.append(("pace", "the speed given is the one without a fight. Say the pace of a whole map beside it, with packs on the way (tools/map_speed.py prints it), and say so if either is under what the owner asks for"))
     if silent := message_check.unanswered(asked, message, notes):
         out.append(("unanswered", f"the request names {', '.join(silent)}, and neither the reply nor the notes say a word about it. Say for each whether it is in, what it would replace, and what it changes in damage and effective life"))
     if kind == "interim":
@@ -254,10 +256,17 @@ def in_words(kind: str, asked: str, message: str, names: list[str], notes: str, 
     return out
 
 
-def in_file(file: Path) -> str:
-    """What is open in a finished build's file, or nothing."""
+def in_file(file: Path, draft: bool = False) -> str:
+    """What is open in a finished build's file, or in the draft of a concept, or nothing."""
     import build_check
-    return build_check.told(open_) if (open_ := build_check.unsettled(file)) else ""
+    return build_check.told(open_) if (open_ := build_check.unsettled(file, draft)) else ""
+
+
+def unlike(message: str, file: Path) -> list[tuple[str, str]]:
+    """Numbers of a reply that are not the file's: whoever opens the file finds another one."""
+    import build_check
+    rows = build_check.check(file, reuse=True)["loadouts"]
+    return [("unlike-file", f"the reply says {said}, and {file.name} has {has}. Take it from the file, or say beside it what it counts") for said, has in message_check.unlike(message, rows)]
 
 
 def cmd_again(a) -> int:
@@ -266,7 +275,8 @@ def cmd_again(a) -> int:
     had = [folder / x["name"] for x in r["shown"] if x["name"].endswith(".xml") and (folder / x["name"]).is_file()]
     notes = "\n".join(ET.parse(f).getroot().findtext("Notes") or "" for f in had)
     said = [f"{name}: {what}" for name, what in in_words(r["kind"], r["asked"], r["message"], [x["name"] for x in r["shown"]], notes, had)]
-    said += [x for f in had[:1] if r["kind"] == "build" and (x := in_file(f))]
+    said += [x for f in had[:1] if r["kind"] in ("build", "concept") and (x := in_file(f, r["kind"] == "concept"))]
+    said += [f"{name}: {what}" for f in had[:1] if r["kind"] in ("build", "concept") for name, what in unlike(r["message"], f)]
     print("\n".join(said) or "pack would take it as it was.")
     return 0
 
@@ -302,9 +312,13 @@ def cmd_pack(a) -> int:
     subject = Path(a.subject).name if a.kind == "build" else a.subject
     if held := review_causes.gate(CAUSES[a.kind], subject, job.get("id"), a.kind in ("interim", "concept"), asked):     # they act on an answer now, and an idea has no stages yet: only its own causes hold these up
         raise SystemExit("Not packed. " + held)
+    if a.kind in ("build", "concept"):
+        main = next(f for f in shown if f.suffix.lower() == ".xml")
+        if open_ := in_file(main, a.kind == "concept"):
+            raise SystemExit(f"Not packed: things a reader would only name again. Mend each kind at every stage at once, or give its reason in {receipt.reasons_file(main).name}; then rebuild once:\n{open_}")
+        if "unlike-file" not in fine and (wrong := unlike(message, main)):
+            raise SystemExit("Not packed:\n  " + "\n  ".join(w for _, w in wrong) + '\nOr --fine unlike-file="<why>"')
     if a.kind == "build":
-        if open_ := in_file(shown[0]):
-            raise SystemExit(f"Not packed: things a reader would only name again. Mend each kind at every stage at once, or give its reason in {receipt.reasons_file(shown[0]).name}; then rebuild once:\n{open_}")
         if "played-out" not in fine and (why := of_build(message, shown[0])):
             raise SystemExit(f"Not packed: {why[0][1]}. Or --fine played-out=\"<why>\"")
     import builds
