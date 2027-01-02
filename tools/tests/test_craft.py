@@ -535,11 +535,13 @@ class OwnUse(unittest.TestCase):
 class Prices(unittest.TestCase):
     """The model's price is capped by what a buyer could take instead."""
 
+    pool = "amulets"
+
     def pricer(self, model: float, listed: list[tuple[float, float]]) -> market.Pricer:
         p = object.__new__(market.Pricer)
         p.base, p.models = "Gold Amulet", [mock.Mock(estimate=lambda item: model)]
         p.same = [{"div": div, "features": {"es": good}} for div, good in sorted(listed)]
-        p.told, p.known, p.pool = [0.0] * len(listed), None, "amulets"
+        p.told, p.known, p.pool = [0.0] * len(listed), None, self.pool
         p.asks, p.kept = {}, {}
         return p
 
@@ -557,6 +559,12 @@ class Prices(unittest.TestCase):
         self.assertEqual(self.price(4, [(3, 9), (10, 6), (20, 7)]), (4, 20))
         self.assertEqual(self.price(40, [(3, 9), (10, 6)]), (40, None), "two cheap ones are gone first")
 
+    def test_the_energy_shield_of_a_focus_is_no_ceiling(self):
+        listed = [(1, 0)] * market.THIN + [(3, 4)]
+        self.assertEqual(self.price(40, listed)[0], 1)
+        with mock.patch.object(Prices, "pool", "foci"):
+            self.assertEqual(self.price(40, listed)[0], 40)
+
     def test_better_than_anything_listed(self):
         self.assertEqual(self.price(40, [(1, 0)] * market.THIN + [(10, 3), (30, 4), (60, 2)]), (30, None))
 
@@ -568,6 +576,7 @@ class Prices(unittest.TestCase):
         self.assertIsNone(p._rival(mine))
         p.slot.append(row(10, 480, 4))
         self.assertAlmostEqual(p._rival(mine), 10 * (500 / 480) ** market.STEEP)
+        self.assertIsNone(p._rival(mine | {market.line_worth.BESIDE: 100}), "none of them has the damage the site's number leaves out")
 
     def test_it_says_when_nothing_gives_a_price(self):
         got = {"sales": 9, "kind": "Axes", "off": 0.3, "share": 0.6}

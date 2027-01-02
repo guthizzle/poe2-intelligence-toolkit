@@ -13,8 +13,8 @@ Five of seven crafts failed review on their sale price, four of them because it 
 ## Decision
 
 - **Price = what ones like it typically ask, times the share of that own sales of the kind brought**, each sale held against the asks of its own day (`quick_sale.share`, learned by `price_error.py`).
-- A kind with fewer than five own sales counts at the middle of what the other kinds brought, every kind with one vote, and is called rough. Magic throw-aways count for nothing.
-- **Never more than the third cheapest ask at least as good**: of weapons, the same class, +levels at least as high, and as much damage or nearly.
+- A kind with fewer than two own sales counts at the middle of what the other kinds brought, every kind with one vote. Under five it is called rough. Magic throw-aways count for nothing.
+- **Never more than the third cheapest ask at least as good**: of weapons, the same class, +levels at least as high, and as much damage or nearly, also the elemental damage with attacks that the site's number leaves out.
 - **One rule for the finder, the craft's page and item_value.py.** The page still shows the real asks.
 - **No listings like it, no price:** `craft_market.sure()` says so, and which search would give one. It also says in words how sure a price is.
 - Own sales teach the share; they are no listings. They still never rank one craft above another (decision 0069): a kind never sold gets the middle, not a penalty.

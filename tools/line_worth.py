@@ -23,6 +23,7 @@ FREE = 0.25          # how freely one part moves the price, as in value_model.py
 NOISE = 0.6          # what these parts leave unexplained in the log of an ask
 KEY = math.log(2)    # a key line at least doubles the price, even at the low end of what the listings allow
 PAYS = 0.3           # a line somebody pays for: 1.35 times by the same measure. 0.5 to 1.2 for KEY did as well
+BESIDE = "#% increased elemental damage with attacks"   # damage the site's number leaves out. Staves with it asked 1.4 times what the same damage and levels asked without, yet junk with a high roll hid that from what is learned here (2027-01-02)
 
 
 def slot(pool: str) -> str:
@@ -115,7 +116,7 @@ class Worth:
         return line not in STATS and (bool(LEVELS.search(line)) or self.surely(pool, line) > KEY)
 
     def pays(self, pool: str, line: str) -> bool:
-        return line in STATS or bool(LEVELS.search(line)) or self.surely(pool, line) > PAYS
+        return line in STATS or line == BESIDE or bool(LEVELS.search(line)) or self.surely(pool, line) > PAYS
 
     def weight(self, pool: str, line: str) -> float:
         """How much a line sets two items apart when a buyer compares them."""
