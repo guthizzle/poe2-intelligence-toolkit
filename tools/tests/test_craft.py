@@ -191,6 +191,15 @@ class Market(unittest.TestCase):
         self.assertEqual(plain + double, 70)
         self.assertTrue(40 <= plain <= 50 and 20 <= double <= 26, own)
 
+    def test_three_modifiers_shown_as_two_lines_are_three(self):
+        """Counted as two, a full item seemed to have a place left, and a bone on it a fortune."""
+        pool = [{**self.ROLL, "text": "(101-110)% increased Energy Shield"}, {**self.ROLL, "text": "+(60-70) to maximum Energy Shield"}, {**self.ROLL, "text": "(36-41)% increased Energy Shield\n+(23-28) to maximum Energy Shield"}]
+        shown = [{"text": "+93 to maximum Energy Shield", "side": "prefix", "many": True}, {"text": "140% increased Energy Shield", "side": "prefix", "many": True}]
+        own = [x["text"] for x in market.whole(shown, market.doubles(pool))]
+        self.assertEqual(len(own), 3)
+        flat, more, (a, b) = int(own[0][1:3]), int(own[1].split("%")[0]), own[2].split("\n")
+        self.assertEqual((more + int(a.split("%")[0]), flat + int(b[1:3])), (140, 93))
+
     def test_the_places_of_a_base(self):
         self.assertEqual(market.places(["-1 Prefix Modifier allowed\n-1 Suffix Modifier allowed"]), {"prefix": 2, "suffix": 2})
         self.assertEqual(market.places(["+2 Prefix Modifiers allowed", "-2 Suffix Modifiers allowed"]), {"prefix": 5, "suffix": 1})
@@ -239,10 +248,15 @@ class Market(unittest.TestCase):
         self.assertIn("looked today", why(good, r | {"start_seen": "2026-12-20T10:00:00Z"})[0])
         self.assertIn("ordinary luck", why(good, made={"sure": 15, "middle": 2})[0])
         self.assertIn("a third less", why(good, r | {"brings": 60})[0])
-        batch = {"n": 9, "each": 14.0, "mean": 17.0, "third": 8.0}
+        batch = {"n": 9, "each": 14.0, "mean": 17.0, "total": 126.0, "third": 8.0}
         self.assertEqual(why(good, made={"sure": 15, "middle": 2, "batch": batch}), [], "made nine at a time, the usual batch counts")
         self.assertIn("9 made together usually 4.0", self.unready(good, r, {"sure": 15, "middle": 2, "batch": batch | {"each": 4.0}})[0])
         self.assertIn("a third less", self.unready(good, r, {"sure": 15, "middle": 2, "batch": batch | {"third": -1.0}})[0])
+        self.assertEqual(self.unready(good, r, {"sure": 15, "middle": 2, "uses": 4, "batch": batch | {"each": 5.0, "total": 45.0}}), [], "a very fast one counts as a whole")
+        late = r | {"start_seen": "2026-12-01T00:00:00Z"}
+        self.assertIn("nobody has looked today", self.unready(good, late, {"sure": 15, "middle": 15})[0])
+        seen = {"sure": 15, "middle": 15, "calc": {}, "seen": r["start_seen"], "listed": 4}
+        self.assertEqual(self.unready(good, late, {**seen, "calc": {"steps": 1}}), [], "a weapon's page is made from what is on sale now, whatever was seen when it was found")
 
     def test_one_method_on_several_bases_is_one_craft(self):
         row = lambda base, use, dps=None, start="rare": {"base": base, "start_rarity": start, "places": [{"use": use, "met": 1.0, "dps": dps}, {"use": "Orb of Annulment", "met": 0.1}]}  # noqa: E731
@@ -257,7 +271,7 @@ class Market(unittest.TestCase):
         on_sale = [(120.0, 2.0, "", "a"), (120.0, 3.0, "", "a"), (110.0, 3.0, "", "b"), (60.0, 1.0, "", "c"), (130.0, 90.0, "", "d")]
         sums = lambda made, r, tries: {"sums": {"nets": [0.0, 10.0, 50.0], "spent": r["start_cost"] + 4, "sure": 20 - made["cost"], "third": 9 - made["cost"], "uses": 4}, "needs": [["Test Bone", 1.0 if r["a"] == "a" else 0.1, 1, 1]], "ends": [[700, 20.0]]}  # noqa: E731
         with mock.patch.multiple(craft_weapon, starts=lambda r: on_sale, started=lambda r, t: {**r, "a": t}, bought=lambda m, t: m, work_out=sums):
-            b = craft_weapon.together({}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 1.5)
+            b = craft_weapon.together({"base": "Oak Staff"}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 1.5)
             self.assertEqual((b["n"], b["start"], b["mean"], b["third"]), (3, 3.0, 17.0, 6.0))
             self.assertAlmostEqual(b["each"], b["total"] / 3, delta=0.06)
             self.assertEqual((b["loses"], b["one"]), (0.33, 7.0))
@@ -265,7 +279,25 @@ class Market(unittest.TestCase):
             self.assertEqual(b["cost"], 30.0)
             self.assertEqual(b["needs"], [["Test Bone", 0.7, 1, 1]], "what the bases really bought need, not what the middle one on sale does")
             self.assertIn("The usual single one makes 7.0, and 33% lose money", craft_weapon.batch_words({"name": "x"}, b))
-            self.assertIsNone(craft_weapon.together({}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 0.5), "one alone is no batch")
+            self.assertIsNone(craft_weapon.together({"base": "Oak Staff"}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 0.5), "one alone is no batch")
+
+    def test_the_most_to_pay_lets_the_batch_be_bought(self):
+        import craft_weapon
+        rows, weaker = [[131, 6, 12.9, .32, 10.2], [110, 5, 10.0, .35, 8.2], [40, 3.5, 4.0, .08, 5.6]], [[130, 20.0, 9.0, [3, 9, 30], 4.0], [123, 18.0, 8.0, [3, 9, 20], 3.5], [110, 15.0, 7.0, [3, 9, 20], 3.2]]
+        self.assertEqual(craft_weapon.for_batch(rows, weaker, {"lines": [139, 133, 126], "start": 7.0}), [[125, 7.0, 11.0, .33, 10.5], [110, 5, 10.0, .35, 8.2], [40, 3.5, 4.0, .08, 5.6]])
+        self.assertEqual(craft_weapon.for_batch(rows, weaker, {"lines": [139, 133], "start": 6.0}), rows, "the table allows them already")
+
+    def test_a_very_fast_batch_counts_as_a_whole_and_fits_one_inventory(self):
+        import craft_batch
+        with mock.patch.object(craft_batch, "size", lambda base: {"Staff": (2, 4), "Sword": (2, 3), "Ring": (1, 1)}[base]):
+            needs = [["Test Bone", 1.0, 1, 1], ["Test Orb", 2.0, 3, 3]]
+            self.assertEqual([craft_batch.room(b, needs) for b in ("Staff", "Sword", "Ring")], [6, 6, 45])
+            self.assertEqual(craft_batch.room("Staff", needs * 7), 5, "the materials need a cell for each kind and stack")
+            self.assertFalse(craft_batch.fits(["Staff"] * 6 + ["Sword"], []))
+        batch = {"n": 6, "each": 8.0, "mean": 11.0, "total": 48.0}
+        self.assertEqual([craft_batch.pays(batch, uses, 20) for uses in (4, 30, None)], [True, False, False])
+        self.assertFalse(craft_batch.pays(batch | {"total": 30.0}, 4, 20))
+        self.assertEqual(craft_batch.drawn([[2.0], [[1.0, 3.0]]])[0], 5.0)
 
     def unready(self, sale, r, made):
         with mock.patch.object(craft.market, "kept", lambda pool: sale):

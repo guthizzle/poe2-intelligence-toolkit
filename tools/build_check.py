@@ -1479,7 +1479,9 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     review_checks.slow_while_using(name, info["context"]["main_skill"], base, out)
     if when != "campaign":
         review_checks.left_empty(name, view, base, out)
-        review_checks.no_recovery(name, base, out)
+        said = charge_budget.lines_of(pob)[0]
+        review_checks.no_recovery(name, base, said, out)
+        review_checks.short_aura(name, said, base, pob.settings(), out)
         review_checks.rests_on(pob, name, base, out)
     if late:
         row["fight_average"] = average_played(pob, info, path, name)
@@ -1912,8 +1914,10 @@ def room() -> int:
     return max(1, free // 4_000_000)
 
 
-def unsettled(path: Path) -> list[dict]:
-    """What has to be settled in this file before anybody reads it (review_checks.unsettled). Runs the check, unless these very bytes were just checked by this toolkit."""
+def unsettled(path: Path, draft: bool = False) -> list[dict]:
+    """What has to be settled in this file before anybody reads it (review_checks.unsettled), or in a draft of one stage. Runs the check, unless these very bytes were just checked by this toolkit."""
+    if draft:
+        return review_checks.unsettled(check(path, reuse=True)["findings"], review_checks.DRAFT)
     file = _kept(path)
     if file.is_file() and file.stat().st_mtime > max(f.stat().st_mtime for f in Path(__file__).parent.glob("*.py")):
         return json.loads(file.read_text(encoding="utf-8"))

@@ -145,6 +145,17 @@ class Wording(unittest.TestCase):
         self.assertEqual(self.names("[here](https://example.com/" + "a" * mc.LONG + ")"), [], "an address isn't read")
 
 
+    def test_a_number_that_the_file_does_not_have_is_named(self):
+        rows = [{"effective_life": 23670, "travel_speed": 9.7, "dps": 1573305}]
+        said = mc.unlike("PoB shows 1.57M Full DPS. 23,670 effective life, 12 m/s rolling between packs, 9.7 m/s by rolling.", rows)
+        self.assertEqual(said, [("12 m/s rolling", "9.7 m/s of travel")])
+        self.assertEqual(mc.unlike("Effective life 31k.", rows)[0][0], "Effective life 31k")
+        self.assertFalse(mc.pace("9.7 m/s rolling between packs."))
+        self.assertTrue(mc.pace("9.7 m/s rolling, 7.2 m/s counting the packs on the way."))
+        self.assertTrue(mc.pace("One button."))
+        self.assertEqual(mc.unlike("You fly at 5 m/s while you breathe.", rows), [], "the speed while using isn't travel")
+
+
 class Reader(Case):
     def setUp(self):
         super().setUp()
@@ -153,7 +164,7 @@ class Reader(Case):
         self.note.write_text(READER + SET, encoding="utf-8")
         self.rule("calm")
         self.open, self.best = [], []
-        for p in (mock.patch.object(build_check, "unsettled", lambda file: self.open), mock.patch.object(lr, "of_build", lambda text, file: self.best), mock.patch.object(mc, "names", lambda: {"loud teapot": "Loud Teapot", "teapot": "Teapot", "mud and clay": "Mud and Clay"})):
+        for p in (mock.patch.object(build_check, "unsettled", lambda file, draft=False: self.open), mock.patch.object(lr, "unlike", lambda text, file: []), mock.patch.object(lr, "of_build", lambda text, file: self.best), mock.patch.object(mc, "names", lambda: {"loud teapot": "Loud Teapot", "teapot": "Teapot", "mud and clay": "Mud and Clay"})):
             p.start()
             self.addCleanup(p.stop)
         for name, stands in (("build_text", lambda file, only: "what PoB shows"), ("pictures", lambda file, only, folder: [])):
@@ -182,6 +193,14 @@ class Reader(Case):
         self.assertNotIn("words of calm", (folder / lr.FIRST).read_text(encoding="utf-8"))   # the rules come second, or they are all a reader looks at
         with self.assertRaises(SystemExit):
             self.pack("--show", receipt.reasons_file(self.file))
+
+    def test_a_draft_meets_the_standing_rules_before_a_reader_judges_its_idea(self):
+        """Two readers named poor tree arms, no life back on a boss and an aura too short, all of which a check could say before."""
+        self.open = [{"id": "short-aura:reach", "loadout": "L", "what": "the aura reaches 4.0 m"}]
+        ask = ("pack", "concept", "a mudball", "--asked", "x", "--message", self.note, "--show", self.file)
+        self.assertIn("the aura reaches 4.0 m", self.fails(*ask))
+        self.open = []
+        self.assertIn("LR-", self.call(lr, *ask))
 
     def test_every_review_starts_with_the_big_things(self):
         said = self.call(lr, "pack", "build", self.file, "--asked", "a calm mudball please", "--message", self.note)

@@ -450,8 +450,8 @@ def doubles(pool: list[dict]) -> list[dict]:
         if m["src"] in ("roll", "essence", "abyss") and m["text"].count("\n") == 1:
             a, b = m["text"].split("\n")
             if len(spans(a)) == len(spans(b)) == 1:
-                singles = [spans(x["text"])[0] for x in pool if x["side"] == m["side"] and "\n" not in x["text"] and shape(x["text"]) == shape(a) and len(spans(x["text"])) == 1]
-                out.append({"side": m["side"], "level": m["level"], "a": (shape(a), *spans(a)[0]), "b": (shape(b), *spans(b)[0]), "singles": singles})
+                singles, beside = ([spans(x["text"])[0] for x in pool if x["side"] == m["side"] and "\n" not in x["text"] and shape(x["text"]) == shape(t) and len(spans(x["text"])) == 1] for t in (a, b))
+                out.append({"side": m["side"], "level": m["level"], "a": (shape(a), *spans(a)[0]), "b": (shape(b), *spans(b)[0]), "singles": singles, "beside": beside})
     return sorted(out, key=lambda m: -m["level"])
 
 
@@ -478,6 +478,25 @@ def polished(shown: dict, cost: dict[str, float]) -> tuple[dict, dict | None]:
     return shown, None
 
 
+def _three(b: dict, own: list[dict], pairs: list[dict], value) -> dict | None:
+    """Both lines of a modifier added to another modifier's: three modifiers shown as two lines. Takes its part out of both and returns it."""
+    def part(x: dict, of: tuple, singles: list[tuple[float, float]]) -> int | None:
+        rest = next(((lo, hi) for lo, hi in singles if lo + of[1] <= value(x) <= hi + of[2]), None)
+        return rest and round(min(max((of[1] + of[2]) / 2, value(x) - rest[1]), value(x) - rest[0]))
+
+    for m in pairs:
+        for a in own:
+            if a is not b and a.get("many") and a["side"] == b["side"] == m["side"] and shape(a["text"]) == m["a"][0] and shape(b["text"]) == m["b"][0]:
+                one, two = part(a, m["a"], m["singles"]), part(b, m["b"], m["beside"])
+                if one and two:
+                    said = [x["text"].replace(f"{value(x):g}", f"{n:g}", 1) for x, n in ((a, one), (b, two))]
+                    for x, n in ((a, one), (b, two)):
+                        x["text"] = x["text"].replace(f"{value(x):g}", f"{value(x) - n:g}", 1)
+                        x.pop("many")
+                    return {**b, "text": "\n".join(said), "made": "roll", "locked": False}
+    return None
+
+
 def whole(own: list[dict], pairs: list[dict]) -> list[dict]:
     """The trade site shows a modifier of two lines as two, and adds its first number to a line of the same words ("many": more than one tier there).
     Put back as the modifiers they are."""
@@ -489,6 +508,9 @@ def whole(own: list[dict], pairs: list[dict]) -> list[dict]:
         if alone := next((a for m, a in fits if not a.get("many") and m["a"][1] <= value(a) <= m["a"][2]), None):
             own.remove(alone)
             b["text"] = alone["text"] + "\n" + b["text"]
+            continue
+        if b.get("many") and (split := _three(b, own, pairs, value)):
+            own.append(split)
             continue
         for m, a in fits:
             rest = next(((lo, hi) for lo, hi in m["singles"] if lo + m["a"][1] <= value(a) <= hi + m["a"][2]), None)

@@ -5,6 +5,8 @@
   python tools/upgrades.py build.xml --loadout "..." --slot Amulet,Gloves --max-divines 20 --steps 3 -o better.xml
   python tools/upgrades.py build.xml --loadout "..." --budget 20 --price "Amulet: +3 to Level=12" -o better.xml
 
+For real pieces from the saved listings, over several slots at once: tools/listed_set.py.
+
 gear_search.py makes a whole new set of gear. This keeps yours and says what each change is worth:
 
 - another modifier on a rare or a plain jewel, in the place of the one that is missed least (or in a free place)
@@ -180,8 +182,10 @@ class Step:
     """One thing to do: new texts for slots, or attribute passives to turn."""
 
     def __init__(self, kind: str, slot: str, says: str, items: dict[str, str] | None = None, attributes: tuple = (), name: str = "",
-                 gems: dict[tuple[int, int], str] | None = None, take: tuple = (), tree: Leaves | None = None):
+                 gems: dict[tuple[int, int], str] | None = None, take: tuple = (), tree: Leaves | None = None,
+                 price: tuple[float, str] | None = None):
         self.kind, self.slot, self.says, self.items, self.attributes, self.name = kind, slot, says, items or {}, attributes, name
+        self.price = price      # of a listing: (divines, what it asks and when that was seen)
         self.gems, self.take, self.tree = gems or {}, take, tree   # gems: {(group, place): name}; take: passives, paid with those that do least
 
     @property
@@ -692,7 +696,7 @@ class Upgrades(gs.Search):
     # a plan for a budget
     def bill(self, f: Found | list[Step]) -> float | None:
         """What the steps cost together, or None when one has no price."""
-        costs = [self.cost(s)[0] for s in (f.steps if isinstance(f, Found) else f)]
+        costs = [self.cost(s)[0] for s in getattr(f, "steps", f)]
         return None if None in costs else sum(costs)
 
     def priced(self, groups: list[Found], budget: float) -> list[Found]:
@@ -774,6 +778,8 @@ class Upgrades(gs.Search):
         for words, x in self.told_prices:
             if words in f"{s.slot}: {s.says}".lower():
                 return x, f"{x:.3g} div (--price)"
+        if s.price:
+            return s.price
         if s.kind in ("attributes", "passive"):
             return 0.0, "the gold to change them"
         if s.kind == "support":

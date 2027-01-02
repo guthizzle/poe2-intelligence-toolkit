@@ -130,6 +130,34 @@ def dodges(text: str) -> bool:
     return any(DODGES.search(part) and MILLIONS.search(part) for line in text.splitlines() for part in re.split(r"(?<=[.!?])\s", line))
 
 
+FILED = (("effective_life", "effective life", re.compile(r"(\d[\d,]{3,}|\d+(?:\.\d+)?k) effective life\b|\beffective life:? (\d[\d,]{3,}|\d+(?:\.\d+)?k)\b", re.I)),
+         ("travel_speed", "m/s of travel", re.compile(r"\b(\d+(?:\.\d+)?) ?m/s (?:by |when |while )?(?:roll|travel|between|walk|run|mov)\w*", re.I)),
+         ("dps", "Full DPS", re.compile(r"\b(\d+(?:\.\d+)?)M Full DPS\b", re.I)))
+LIKE = 0.04              # rounding
+
+
+PACE = re.compile(r"\b(?:whole|full|real) map\b|\b(?:with|through|between|counting|including)\b[^.\n]{0,25}\bpacks?\b[^.\n]{0,40}\bm/s|\bm/s\b[^.\n]{0,40}\b(?:with|counting|including)\b[^.\n]{0,25}\bpacks?\b", re.I)
+SPEED = re.compile(r"\b\d+(?:\.\d+)? ?m/s\b", re.I)
+
+
+def pace(text: str) -> bool:
+    """A reply that gives a speed gives the one of a map too: the packs on the way, with the time the skill takes for them."""
+    return not SPEED.search(text) or bool(PACE.search(text))
+
+
+def unlike(text: str, rows: list[dict]) -> list[tuple[str, str]]:
+    """(what the reply says, what the file has) for each number that no loadout of the file has."""
+    out = []
+    for key, what, pattern in FILED:
+        has = [float(r[key]) for r in rows if r.get(key)]
+        for m in pattern.finditer(text):
+            n = next(x for x in m.groups() if x)
+            value = float(n.replace(",", "").rstrip("kK")) * (1000 if n[-1] in "kK" else 1_000_000 if key == "dps" else 1)
+            if has and not any(abs(value - h) <= LIKE * h for h in has):
+                out.append((m[0].strip(), f"{' / '.join(f'{h:,.0f}' if h > 1000 else f'{h:g}' for h in has)} {what}"))
+    return out
+
+
 def best_case(text: str) -> bool:
     """Whether the first damage number told isn't the one to expect: nothing in its sentence, or over or before its cell, says so."""
     above: list[str] = []
