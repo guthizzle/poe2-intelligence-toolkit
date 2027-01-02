@@ -294,6 +294,20 @@ INSERT INTO "craft_goal" VALUES
   ('medium', 10.0, 'the owner, 2027-01-01: 10 divines is fine at the lower end of a medium craft'),
   ('long', 20.0, 'the owner, 2026-12-30 and 2027-01-01: about 20 divines is the normal aim, and a long craft has to bring clearly more than a medium one');
 
+-- Several items made at the same time: when a batch counts as very fast, what it then has to make, and what fits in the inventory (tools/craft_batch.py, decision 0079).
+CREATE TABLE "craft_batch" (
+  "name" TEXT PRIMARY KEY,
+  "value" REAL NOT NULL,
+  "why" TEXT NOT NULL
+);
+
+INSERT INTO "craft_batch" VALUES
+  ('total', 40, 'the owner, 2027-01-02: about 40 divines for the usual batch is good when it is very fast'),
+  ('fast', 5, 'ours: so many uses of a material on average for each item. The owner called a batch of 4 uses each very fast'),
+  ('wide', 12, 'the game: cells of the inventory. The owner, 2027-01-02: a batch has to fit in one'),
+  ('high', 5, 'the game: cells of the inventory'),
+  ('stack', 10, 'ours, careful: omens stack to 10, and no material of a craft to less');
+
 -- Runes that let an extra list of modifiers roll, by the list's name on the pool pages.
 CREATE TABLE "craft_opener" (
   "rune" TEXT PRIMARY KEY REFERENCES item_name(name),
