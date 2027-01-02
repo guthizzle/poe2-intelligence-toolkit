@@ -4,6 +4,8 @@
   python tools/price_error.py          works it out and writes sales/price-error.json in the private folder, which the Money tab reads
   python tools/price_error.py --check  also prices a fifth of the items at a time from the others: does the correction really help?
   python tools/price_error.py --top    also tests the top end again (4 minutes; once a week will do)
+  python tools/price_error.py --planned [--since 2026-12-27]    what a craft would have been planned at for each rare that sold, with only the listings and sales from before it, beside what it
+        brought (a minute and a half). Run it before and after a change to how crafts are priced
   python tools/price_error.py --rebuild    works out our prices for the days on which none was saved, from the listings of those days (3 minutes; once)
 
 `tools/my_listings.py check` runs it after every read of the owner's listings. Real worth here means: the price at which it sells within a day.
@@ -16,7 +18,8 @@ Our price is the one of that day (tools/price_told.py), saved by itself while th
 the share, what it went for against what we said that day, is carried over to today's prices.
 What doesn't, each counted under "left_out": items without a price from that day, or from a day with too few listings saved to price anything; items unsold for under a day; items of 100 divines and more unsold for under three days, as few can
 buy them; what we price under 1 divine, where a sale says more about the owner's patience; sales of which nobody knows how long they were
-up; tablets, jewels, uniques and plain items, which this model doesn't price.
+up; tablets, jewels, uniques, magic and plain items, which this model doesn't price. Magic ones are what a craft throws away: sold for next to nothing within minutes,
+they had pulled every price down (2027-01-02).
 
 Each item's worth against our price is taken to be a start for all, times a slope with the price, times its kind, times its modifiers, and
 chance with room for a few that are far off. Few cases pull little: that is why a modifier needs 5 items to be named. "low" and "high" hold 8 in
@@ -57,6 +60,8 @@ import value_model
 DAY, FAST = 24, 2           # hours
 DEAR, WAIT = 100, 72        # from this many divines on, an unsold item counts only after so many hours
 LEARNED = 20                # items of earlier days before a price of an earlier day gets corrected
+RARE = 3                    # lines from which an item is a rare one: a magic one has two at most
+KINDS, KNOWN_FROM = 4, 3    # kinds sold before they say something of one that wasn't, and our price from which an item does
 FEWEST = 5                  # items before a kind or a modifier gets a number
 GIVE = 0.35                 # log: how far a price at which it sold may be from what it is worth
 SPREAD = {"start": 1.0, "slope": 0.3, "kind": 0.5, "mod": 0.4}   # log: how far each is expected to stray
@@ -159,8 +164,8 @@ def cases(book: prices.Book, seen_all: list[dict] | None = None, lines: bool = T
                 stats |= sales.worked_out(name, own)
             stats["corrupted"] = float(bool(x.get("corrupted")))
         item = None if rarity in ("unique", "normal") else item_of(base, own, stats)
-        if not item:
-            why["tablets, jewels, uniques and plain items: we don't price those this way"] += 1
+        if not item or item["lines"] < RARE:
+            why["tablets, jewels, uniques, magic and plain items: we don't price those this way"] += 1
             continue
         own_steps = [s | {"div": sale["div"] if s["sold"] else sales.in_divines(s["price"], s["at"], book)} for s in steps(seen["looks"], sale)] if seen else []
         before = max((t for t in reads if sale and prices.when(t) < sale["at"]), default=None)
@@ -171,7 +176,7 @@ def cases(book: prices.Book, seen_all: list[dict] | None = None, lines: bool = T
         if "why" in said:
             why[said["why"]] += 1
         else:
-            out.append({**said, "id": i, "at": at, "item": item, "kind": sales.kind(item["base"]), "mods": quick_sale.wanted(item, item_value.line_worth()) if lines else []})
+            out.append({**said, "id": i, "at": at, "item": item, "own": own, "stats": stats, "kind": sales.kind(item["base"]), "mods": quick_sale.wanted(item, item_value.line_worth()) if lines else []})
     return out, why
 
 
@@ -404,7 +409,20 @@ def kept_fit(draws: list[dict], rows: list[dict]) -> dict:
     # A quarter of all draws of Student's t with 3 degrees of freedom lies beyond 0.765
     return {"n": len(rows), "most": round(max(c["said"] for c in rows)), "start": mean(lambda d: d["start"]), "slope": mean(lambda d: d["slope"]), "half": round(0.765 * statistics.fmean(d["off"] for d in draws), 4),
             "seen": [round(q, 4) for q in middle_80([math.log(c["sold"] / c["said"]) for c in rows if c["sold"]])],   # what 8 in 10 sales really went at
-            "kinds": {k: mean(lambda d: d["kind"][k]) for k in draws[0]["kind"]}, "mods": by}  # noqa: B023
+            "kinds": {k: mean(lambda d: d["kind"][k]) for k in draws[0]["kind"]}, "mods": by, "counts": dict(Counter(c["kind"] for c in rows if c["sold"] and c["said"] >= KNOWN_FROM)), **other_kinds(rows)}  # noqa: B023
+
+
+def other_kinds(rows: list[dict]) -> dict:
+    """What a kind that was hardly ever sold is taken to bring: {"others", "others_off"}, in logs, the middle of what each kind brought of our price and how far apart the kinds are. One sale is pulled half way to even."""
+    kinds = defaultdict(list)
+    for c in rows:
+        if c["said"] >= KNOWN_FROM:
+            kinds[c["kind"]].append(math.log((c["sold"] or c["under"]) / c["said"]))
+    each = [statistics.median(v) * len(v) / (len(v) + 1) for v in kinds.values()]
+    if len(each) < KINDS:
+        return {}
+    middle = statistics.median(each)
+    return {"others": round(min(middle, 0.0), 4), "others_off": round(statistics.median(abs(x - middle) for x in each), 4)}
 
 
 def told(rows: list[dict], known: list[dict], why: Counter) -> list[dict]:
@@ -499,12 +517,88 @@ def write(check: bool = False, top: bool = False) -> dict:
     return {**out, "top_old": not tested or now - prices.when(tested) > timedelta(days=TOP_DAYS)}
 
 
+# --- what crafts are planned at ---------------------------------------------------
+LEARNERS = 15   # items that sold or stood unsold earlier, before a planned price is held against a sale
+
+
+_history: list[dict] = []
+
+
+def _with_history(found: list[dict]) -> None:
+    metrics.worker()
+    _history[:] = found
+
+
+def _planned(job: tuple) -> list[dict]:
+    """What the finder's Pricer says of the items that sold in one half day, from the listings and sales before it."""
+    import craft_market
+    at, kept, of = job
+    then, out = price_told.as_it_was(at, _history), []
+    every = item_value.saved(None, then, without=("tablet",))
+    if len(every) < price_told.ENOUGH:
+        return []
+    shown = {str(i["id"]): i for i in then}
+    for slot in {value_model.slot(c["item"]["pool"]) for c in of}:
+        mine = [craft_market.with_runes(c["item"] | {"mods": " | ".join(c["own"])}, c["stats"]) | {k: c[k] for k in ("id", "at", "kind", "hours")} | {"div": c["sold"]} for c in of if value_model.slot(c["item"]["pool"]) == slot]
+        its = {tuple(sorted(i["words"].values())) for i in mine}   # an item's own listing says nothing of it
+        rows = [craft_market.with_runes(r, listings.stats_of(shown[str(r["id"])])) for r in every if value_model.slot(r["pool"]) == slot and tuple(sorted(r["words"].values())) not in its]
+        if len(rows) < craft_market.KNOWN:
+            continue
+        model, pricers = value_model.Model(rows), {}
+        for i in mine:
+            p = pricers.setdefault(i["base"], craft_market.Pricer(i["base"], rows, model=model, sold=kept))
+            p.asks = {}   # searches for one line were made later
+            price, cap = p.item(i)
+            out.append({k: i[k] for k in ("id", "base", "div", "at", "kind", "hours")} | {"said": price, "typical": p.typical(i), "cap": cap})
+    return out
+
+
+def planned(since: str = "") -> list[dict]:
+    """Every rare that sold, with what a craft ending in it would have been planned at the half day before: {"said", "div": what it brought, "typical": what like ones asked, "hours": how long it was up}."""
+    rows, _ = cases(prices.Book())
+    past_, sold = told(rows, price_told.rows(), Counter()), {c["id"]: c for c in rows if c["sold"]}
+    hours = {i: round(own[-1]["hours"]) for i, x in own_looks().items() if i in sold and (own := steps(x["looks"], sold[i]))}
+    days, work = defaultdict(list), []
+    for c in sold.values():
+        if f"{c['at']:%Y-%m-%d}" >= since:
+            days[c["at"].replace(hour=c["at"].hour // 12 * 12, minute=0, second=0, microsecond=0)].append(c | {"hours": hours.get(c["id"])})
+    for at, of in sorted(days.items()):
+        before = [c for c in past_ if c["at"] < at and c["said"] >= 1 and not c["past"]]
+        if len(before) >= LEARNERS:
+            work.append((at, kept_fit(fit(before), before), of))
+    pool = ProcessPoolExecutor(min(4, os.cpu_count() or 1), initializer=_with_history, initargs=(listings.history(),))   # which measures each worker too
+    with pool:
+        return [x for got in pool.map(_planned, work[::-1]) for x in got]
+
+
+def off(rows: list[dict]) -> str:
+    miss = [math.log(r["div"] / r["said"]) for r in rows]
+    size = sorted(map(abs, miss))
+    return (f"{len(rows)} sales: brought {math.exp(statistics.median(miss)):.2f} of the planned price in the middle, {sum(r['div'] for r in rows) / sum(r['said'] for r in rows):.2f} of all of it. Typically {math.exp(statistics.median(size)):.2f} times off, "
+            f"8 in 10 within {math.exp(size[int(0.8 * (len(size) - 1))]):.2f}. Planned at over 1.5 times what it brought: {sum(m < -math.log(1.5) for m in miss) / len(miss):.0%}, at over 2 times: {sum(m < -math.log(2) for m in miss) / len(miss):.0%}")
+
+
+def show_planned(rows: list[dict], least: float = 8.0) -> None:
+    for r in sorted(rows, key=lambda r: (r["kind"], r["at"])):
+        if max(r["said"], r["div"]) >= least:
+            print(f"  {r['at']:%d %b %H:%M}  {r['kind']}, {r['base']}: planned {r['said']:.1f}, brought {r['div']:.1f}" + (f" after {r['hours']} hours" if r["hours"] is not None else "") + f"; like ones asked {r['typical']:.0f}")
+    dear = [r for r in rows if r["typical"] >= least]
+    for name, of in [(f"where like ones asked {least:g} div or more", dear), *((k, [r for r in dear if r["kind"] == k]) for k in sorted({r["kind"] for r in dear}))]:
+        if len(of) >= 3:
+            print(f"{name}: {off(of)}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help="test the correction on items it hasn't seen")
     ap.add_argument("--top", action="store_true", help="test the top end again")
     ap.add_argument("--rebuild", action="store_true", help="first work out our prices for days on which none was saved")
+    ap.add_argument("--planned", action="store_true", help="what crafts would have been planned at for each rare that sold, beside what it brought")
+    ap.add_argument("--since", default="", help="with --planned: only sales from this day on")
     a = ap.parse_args()
+    if a.planned:
+        show_planned(planned(a.since))
+        return 0
     if a.rebuild:
         print(f"{rebuild()} prices of earlier days worked out and saved")
     out = write(a.check, a.top)

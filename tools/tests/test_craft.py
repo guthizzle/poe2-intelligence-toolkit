@@ -293,15 +293,18 @@ class Market(unittest.TestCase):
             self.assertIn("The usual single one makes 7.0, and 33% lose money", craft_weapon.batch_words({"name": "x"}, b))
             self.assertIsNone(craft_weapon.together({"base": "Oak Staff"}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 0.5), "one alone is no batch")
 
-    def test_a_weak_weapon_is_worth_what_the_owner_got_for_one_not_what_a_start_asks(self):
+    def test_the_page_prices_a_weapon_as_the_finder_does_and_shows_only_real_asks(self):
         import craft_weapon
         now, key = datetime.now(timezone.utc), "# to level of all melee skills"
-        row = lambda dps, div, open_: {"features": {"dps": dps, key: 4.0}, "corrupted": False, "base": "Oak Staff", "time": now, "div": div, "open": open_}  # noqa: E731
-        with mock.patch.multiple(craft_weapon, on_sale=lambda pool: [row(400, 5.0, 3), row(700, 7.0, 0), row(800, 15.0, 1)]), \
-             mock.patch.object(craft_weapon.market, "own_sales", lambda pool: [row(600, 1.0, 0), row(750, 2.0, 0), row(650, 9.0, 0)]), \
+        row = lambda dps, div: {"features": {"dps": dps, key: 4.0}, "corrupted": False, "base": "Oak Staff", "time": now, "div": div, "open": 1}  # noqa: E731
+        finder = mock.Mock(return_value=mock.Mock(**{"item.side_effect": lambda x: (x["features"]["dps"] / 100, None)}))
+        with mock.patch.multiple(craft_weapon, on_sale=lambda pool: [row(400, 5.0), row(700, 14.0), row(800, 20.0)]), mock.patch.multiple(craft_weapon.market, Pricer=finder, sure=lambda base: {"words": "how sure"}), \
              mock.patch.object(craft_weapon.craft_sim, "bases", lambda: {"oak staff": {"name": "Oak Staff", "class": "Staves"}}):
-            got = craft_weapon.asked.__wrapped__("Oak Staff", "staves", "+4 to Level of all Melee Skills")
-        self.assertEqual(got, ([[600, 1.0, "Oak Staff"], [700, 7.0, "Oak Staff"], [800, 15.0, "Oak Staff"]], 2))
+            asks = craft_weapon.asked.__wrapped__("Oak Staff", "staves", "+4 to Level of all Melee Skills")[0]
+            shares, how = craft_weapon.counted.__wrapped__("Oak Staff", "staves", "+4 to Level of all Melee Skills")
+        self.assertEqual((asks, how), ([[400, 5.0, "Oak Staff"], [700, 14.0, "Oak Staff"], [800, 20.0, "Oak Staff"]], "how sure"))
+        for (ask, part), dps in zip(shares, (400, 700, 800)):
+            self.assertAlmostEqual(ask * part, dps / 100, delta=0.02)
 
     def test_the_most_to_pay_lets_the_batch_be_bought(self):
         import craft_weapon
@@ -462,17 +465,6 @@ class Market(unittest.TestCase):
         self.assertNotIn("Fire", " ".join(craft.free_of(r)))
 
 
-    def test_cheap_sales_say_nothing_about_what_dear_items_bring(self):
-        class Fixed:
-            def __init__(self, *a, **k): pass
-            def item(self, r): return r["ours"], ""
-        sales = [{"base": "Oak Stick", "div": d, "ours": o} for d, o in ((1, 5), (1, 9), (20, 2), (12, 10), (24, 20), (36, 30))]
-        with mock.patch.object(market, "Pricer", Fixed), mock.patch.object(market, "learned", lambda rows: None):
-            got, none = market._brings([], sales), market._brings([], sales[:3])
-        self.assertEqual((got["sales"], got["share"]), (3, 1.0))
-        self.assertEqual((none["sales"], none["share"]), (0, market.USUAL))
-
-
 class Pace(unittest.TestCase):
     def test_only_own_sales_say_how_fast_a_thing_sells(self):
         sale = lambda base, day, div=20: {"base": base, "div": div, "time": datetime(2026, 1, day)}  # noqa: E731
@@ -543,30 +535,52 @@ class OwnUse(unittest.TestCase):
 class Prices(unittest.TestCase):
     """The model's price is capped by what a buyer could take instead."""
 
-    def pricer(self, model: float, listed: list[tuple[float, float]], worn: bool = False) -> market.Pricer:
+    def pricer(self, model: float, listed: list[tuple[float, float]]) -> market.Pricer:
         p = object.__new__(market.Pricer)
         p.base, p.models = "Gold Amulet", [mock.Mock(estimate=lambda item: model)]
         p.same = [{"div": div, "features": {"es": good}} for div, good in sorted(listed)]
         p.told, p.known, p.pool = [0.0] * len(listed), None, "amulets"
-        p.worn, p.asks = worn, {}
+        p.asks, p.kept = {}, {}
         return p
 
-    def price(self, *a):
-        with mock.patch.object(price_match, "as_good", lambda known, pool, mine, other: other["es"] >= mine["es"]), mock.patch.object(market.item_value, "line_worth"):
+    def price(self, *a, share=1.0):
+        with mock.patch.object(market.quick_sale, "share", lambda *_: {"share": share}), mock.patch.object(price_match, "as_good", lambda known, pool, mine, other: other["es"] >= mine["es"]), mock.patch.object(market.item_value, "line_worth"):
             return self.pricer(*a).item({"features": {"es": 5}})
 
-    def test_the_second_cheapest_as_good_is_the_most_it_brings(self):
-        self.assertEqual(self.price(40, [(3, 9), (10, 6), (20, 7), (1, 2)]), (10, 10))
-        self.assertEqual(self.price(4, [(3, 9), (10, 6)]), (4, 10))
+    def test_a_price_is_what_sales_bring_of_the_typical_ask(self):
+        """Until 2027-01-02 the lowest ceiling was the price, and what sales bring was left out of it."""
+        self.assertEqual(self.price(40, [], share=0.5), (20, None))
+        self.assertEqual(self.price(40, [(3, 9), (10, 6), (15, 7)], share=0.5), (15, 15), "no cut on top of what a rival asks")
+
+    def test_the_third_cheapest_as_good_is_the_most_it_brings(self):
+        self.assertEqual(self.price(40, [(3, 9), (10, 6), (20, 7), (1, 2)]), (20, 20))
+        self.assertEqual(self.price(4, [(3, 9), (10, 6), (20, 7)]), (4, 20))
+        self.assertEqual(self.price(40, [(3, 9), (10, 6)]), (40, None), "two cheap ones are gone first")
 
     def test_better_than_anything_listed(self):
         self.assertEqual(self.price(40, [(1, 0)] * market.THIN + [(10, 3), (30, 4), (60, 2)]), (30, None))
-        self.assertEqual(self.price(40, [(10, 3), (30, 4), (60, 2)]), (24, None), "three listings say nothing about what a better one brings")
-        self.assertEqual(self.price(40, []), (24, None))
-        beaten = [(1, 0)] * market.THIN + [(10, 3), (10, 4)]
-        with mock.patch.object(market.Pricer, "_as_strong", lambda *_: 99):   # an amulet has no defence of its own
-            self.assertEqual(self.price(40, beaten, True), (24, None), "what a worn item beats can be its own start: that ask says little")
-            self.assertEqual(self.price(40, beaten), (10, None))
+
+    def test_a_rival_weapon_is_of_the_same_class_as_strong_and_has_the_levels(self):
+        p = self.pricer(40, [])
+        row = lambda div, dps, level, base="Axe": {"div": div, "base": base, "features": {"dps": dps, "# to level of all melee skills": level}}  # noqa: E731
+        p.fair, mine = {}, {"dps": 500, "# to level of all melee skills": 4}
+        p.slot = [row(1, 400, 4), row(2, 600, 3), row(10, 500, 4), row(11, 600, 5)]
+        self.assertIsNone(p._rival(mine))
+        p.slot.append(row(10, 480, 4))
+        self.assertAlmostEqual(p._rival(mine), 10 * (500 / 480) ** market.STEEP)
+
+    def test_it_says_when_nothing_gives_a_price(self):
+        got = {"sales": 9, "kind": "Axes", "off": 0.3, "share": 0.6}
+        with mock.patch.object(market.quick_sale, "share", lambda *_: got), mock.patch.object(market.listings, "bases", lambda: {"Axe": "axes"}), mock.patch.multiple(market.item_value, line_worth=mock.DEFAULT), \
+             mock.patch.object(market.sales, "worked_out", lambda *_: {}), mock.patch.object(market, "alike", lambda *_: many):
+            many = 2
+            said = market.sure("Axe", ["+4 to Level of all Melee Skills"], 700)
+            self.assertEqual(said["level"], "none")
+            self.assertIn("needs a search for Axe or its like at about 700 damage", said["words"])
+            many = 3
+            self.assertEqual(market.sure("Axe", ["+4 to Level of all Melee Skills"], 700)["level"], "fair")
+            got["sales"] = 0
+            self.assertEqual(market.sure("Axe")["level"], "rough")
 
     def test_a_weak_item_never_costs_what_only_strong_ones_ask(self):
         """All saved listings came from a search for strong ones: nothing shows that anybody pays for a weak one."""
@@ -616,7 +630,7 @@ class Asks(unittest.TestCase):
         shown = lambda *codes: {"ready": True, "lines": [["", "prefix", "roll", False, c] for c in codes]}  # noqa: E731
         f = types.SimpleNamespace(slot="", kind="Ring", aim=None, share=0.5, cost={}, line_asks={}, asks=[(route_finder.good_of(shown("P1", "P2", "x")), 12.0)])
         pool = lambda items: [(100.0, None)] * len(items)  # noqa: E731
-        self.assertEqual(route_finder.Finder.value(f, pool, [shown("P1", "P2"), shown("P1", "x"), shown("P1", "P2", "S1"), shown("P1", "P1")]), [6.0, 6.0, 50.0, 50.0])
+        self.assertEqual(route_finder.Finder.value(f, pool, [shown("P1", "P2"), shown("P1", "x"), shown("P1", "P2", "S1"), shown("P1", "P1")]), [6.0, 6.0, 100.0, 100.0])
         line = "+4 to Level of all Melee Skills"
         f.line_asks, locked = {(market.shape(line), True): [(4.0, 45.0)]}, lambda lock: {"ready": True, "lines": [[line, "suffix", "roll", lock, "P1"]]}  # noqa: E731
         self.assertEqual(route_finder.Finder.value(f, pool, [locked(False), locked(True)]), [6.0, 22.5], "but a lock that searches found to be worth more is one")

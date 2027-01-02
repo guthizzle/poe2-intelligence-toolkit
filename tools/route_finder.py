@@ -403,11 +403,11 @@ class Finder:
         self.cost = {n: p + gold.get(n, 0) for n, p in self.cost.items()}
         with metrics.step("what sales bring"):
             sales = market.own_sales(self.pool)
-            self.sales, self.sales_made = market.brings(self.rows, [] if self.stated else sales), sales
+            self.sales, self.sales_made = market.paid(base), sales
         self.share = self.sales["share"]
-        # A buyer who paid is better evidence than an ask: each sale counts as a listing at the ask it stands for.
+        # Own sales say what of an ask is paid (market.paid). They are no listings: one of last week stood here at last week's price, for a buyer who could no longer have it.
         self.sold = {str(r["id"]) for r in sales}
-        self.known = self.rows + [{**r, "div": r["div"] / self.share} for r in sales if not self.stated]
+        self.known = self.rows
         self.engine = Engine()
         self.open({})
         # The halves guard against a search that picks items for their luckily high prices. A named item isn't picked for its price, and the lower of two halves
@@ -431,7 +431,7 @@ class Finder:
         if self.costing:
             aim.sells = max(10 * self.priciest, 1000.0)   # far too much: the first plan then does whatever finishes one, and what that costs is the next price
         self.prices, self.judge = (market.Unpriced(), market.Unpriced()) if self.stated else (market.Pool(base, self.learn, not aim, market=self.known), market.Pool(base, market.half(self.known, 1, 1) if honest else self.known, market=self.known))
-        self.note(f"{self.own} listings of {base}, {len(self.rows)} of its slot; {self.sales['sales']} own sales bring {self.share:.2f} of the price; lines that count: "
+        self.note(f"{self.own} listings of {base}, {len(self.rows)} of its slot; {self.sales['sales']} own sales of its kind: {self.sales['counted']:.2f} of what like ones ask is counted; lines that count: "
                   + ", ".join(dict.fromkeys(n for c, n in self.found["names"].items() if c[0] != "v")))
 
         self.rivals = self.listed_like_it() if aim else []
@@ -522,9 +522,9 @@ class Finder:
             rest = iter(self.value(pool, [s for i, s in enumerate(shown) if i not in best]))
             return [best[i] if i in best else next(rest) for i in range(len(shown))]
         ready = [market.polished(s, self.cost) for s in shown] if self.kind == "Amulet" else [(s, None) for s in shown]
-        found = [p * self.share - (last["cost"] if last else 0) for (p, _), (_, last) in zip(pool([s for s, _ in ready]), ready)]
+        found = [p - (last["cost"] if last else 0) for (p, _), (_, last) in zip(pool([s for s, _ in ready]), ready)]
         if any(last for _, last in ready):   # a cheap one is sold as it is: made up first it came to less than nothing, and every amulet's search stopped there (2027-01-01)
-            found = [max(f, p * self.share) for f, (p, _) in zip(found, pool(shown))]
+            found = [max(f, p) for f, (p, _) in zip(found, pool(shown))]
         if self.aim:   # a miss brings no more than the second cheapest saved listing with at least the lines it has of the aim: what else is on it is luck, and a plan would live off the prices the model gets wrong
             for i, s in enumerate(shown):
                 if not self.aim.met(s):

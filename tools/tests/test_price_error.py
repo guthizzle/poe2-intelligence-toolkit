@@ -108,6 +108,34 @@ class Fit(unittest.TestCase):
             with mock.patch.object(quick_sale, "saved", lambda: kept), mock.patch.object(pe.sales, "kind", lambda _: kind):  # noqa: B023
                 self.assertAlmostEqual(quick_sale.sells({"base": "x", "features": {}}, 150, WORTH)["middle_share"], share)
 
+    def test_a_kind_hardly_ever_sold_counts_at_the_middle_of_the_others(self):
+        """One sale and a few junk items unsold once put every talisman at a twelfth of its asks."""
+        kept = {"most": 900, "start": 0.0, "slope": 0.0, "half": 0.5, "n": 90, "seen": [-3.0, 0.0], "mods": {}, "kinds": {"Gloves": -1.0, "Talismans": -2.5}, "counts": {"Gloves": quick_sale.FEW, "Talismans": 1}, "others": -0.7, "others_off": 0.6}
+        for kind, log in (("Gloves", -1.0), ("Talismans", -0.7), ("Axes", -0.7)):
+            with mock.patch.object(pe.sales, "kind", lambda _: kind):  # noqa: B023
+                self.assertAlmostEqual(quick_sale.share({"base": "x", "features": {}}, 20, WORTH, kept)["share"], math.exp(log))
+        with mock.patch.object(quick_sale, "saved", lambda: None), mock.patch.object(pe.sales, "kind", lambda _: "Axes"):
+            self.assertEqual(quick_sale.share({"base": "x", "features": {}}, 20, WORTH)["share"], math.exp(quick_sale.UNSOLD), "a copy without sales of its own")
+
+    def test_magic_throwaways_say_nothing_about_rares(self):
+        looks = {i: {"looks": {at(40): ["5 divine", at(41)], at(1): ["5 divine", at(41)]}, "base": "x", "mods": "a", "stats": "", "first": at(41)} for i in ("magic", "rare")}
+        with mock.patch.multiple(pe, own_looks=lambda: looks, item_of=lambda *_: {"base": "x", "lines": next(lines), "features": {}}), mock.patch.object(pe.money, "sales", lambda _: []), \
+             mock.patch.object(pe.sales, "every", lambda **_: []), mock.patch.object(pe.sales, "kind", lambda _: "A"):
+            lines = iter((2, 3))
+            got, why = pe.cases(Book(divine=1.0), lines=False)
+        self.assertEqual(([c["id"] for c in got], sum(why.values())), (["rare"], 1))
+
+    def test_each_kind_has_one_vote_and_only_sales_count_as_sales(self):
+        rows = [case(10, sold=1, kind="Belts")] * 50 + [case(10, sold=s, kind=k) for s, k in ((4, "A"), (5, "B"), (6, "C")) for _ in range(9)] + [case(10, under=1, kind="D")]
+        self.assertAlmostEqual(math.exp(pe.other_kinds(rows)["others"]), 0.44, 1)
+        self.assertEqual(pe.other_kinds(rows[:50]), {})
+        self.assertEqual(pe.kept_fit(pe.fit(rows, 60, 20), rows)["counts"], {"Belts": 50, "A": 9, "B": 9, "C": 9})
+
+    def test_how_far_off_plans_were(self):
+        said = pe.off([{"said": 10, "div": d} for d in (4, 6, 10, 12, 20)])
+        self.assertIn("Typically 1.67 times off", said)
+        self.assertIn("at over 1.5 times what it brought: 40%, at over 2 times: 20%", said)
+
 
 class OwnDay(unittest.TestCase):
     def test_a_sale_is_held_against_our_price_of_its_own_day_or_not_at_all(self):
