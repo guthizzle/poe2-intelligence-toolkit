@@ -60,7 +60,7 @@ function needs(c, x = null, plays = 150) { x ||= begun(c); const sum = new Map()
 function ask(c, x) { const t = x.text || "", holes = (t.match(/^Sockets: (.*)$/m)?.[1].match(/S/g) || []).length, q = +(t.match(/^Quality[^\n]*?\+(\d+)%/m)?.[1] || 0), needs = [], fixed = x.over;
   if (!fixed && !c.plan) { const all = Math.max(holes, Math.round(c.weapon.runes / RUNE)), has = +(t.match(/^(\d+)% increased Physical Damage \(rune\)/m)?.[1] || 0), n = all - holes; if (n > 0) needs.push(`give it ${n > 1 ? `${n} sockets with ${n} Artificer’s Orbs` : `${holes ? "another" : "a"} socket with an Artificer’s Orb`}`); if (has < all * RUNE) needs.push(`put a ${c.rune} in ${all > 1 ? "every socket" : "the socket"}${holes ? ", over any other rune" : ""}`); }
   if (!fixed && (c.quality || !c.plan) && q < 20) needs.push("bring it to 20% quality"); if (!fixed && c.plan && c.rune) needs.push(`put a ${c.rune} in each empty socket`);
-  return { prices: c.plan ? [P.of(c).sells(x.it)] : W.tags(c, W.of(c).best(x.it)), needs }; }
+  return { prices: c.plan ? [P.of(c).sells(x.it)] : W.tags(c, W.of(c).best(x.it)), needs, dps: c.plan ? 0 : Math.round(W.of(c).power(x.it)) }; }
 
 /* Whether `after` can be `before` once its step is done: true, false, or null where the lines can't tell. An example is compared by kind of line alone, as its rolls are only likely ones. */
 function follows(c, before, after) { const like = before.example || after.example ? shape : clean, left = after.lines.map(l => [like(l.text), l.locked]), gone = []; for (const { text: t, locked } of before.lines) { const i = left.findIndex(([x, l]) => x === like(t) && (!locked || l)); if (i < 0) gone.push(locked); else left.splice(i, 1); }
