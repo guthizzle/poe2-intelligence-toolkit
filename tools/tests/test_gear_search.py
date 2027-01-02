@@ -395,6 +395,29 @@ class Whole(unittest.TestCase):
             s.uniques()
         asked.assert_called_with(s.w.level)
 
+    def test_a_rune_is_tried_with_the_modifiers_it_opens(self):
+        """Kolr's Hunt alone does next to nothing, so gloves never got the projectile modifiers it opens (2027-01-02)."""
+        self.assertEqual(gs.opened("gloves-str-dex", "Iron Rune", 82), [])
+        levels = lambda ilvl: [m["text"] for m in gs.opened("gloves-str-dex", "Kolr's Hunt", ilvl) if "Level of all Projectile" in m["text"]]  # noqa: E731
+        self.assertEqual((levels(50), levels(82)), (["+1 to Level of all Projectile Skills"], ["+2 to Level of all Projectile Skills"]))
+        p = plan()
+        p["loadouts"][0]["items"]["Gloves"] = {"base": "Steelmail Gauntlets", "mods": ["+20 to maximum Life"], "runes": ["Iron Rune"]}
+        build = self.folder / "opens.xml"
+        make_build.make(p, build)
+        args = mock.Mock(rarity=0, chaos=0, minutes=1, ilvl=82, keep=[], ban=[], goal="", hold=[], aims=None, life=0, max_divines=5, max_mods=6, no_corrupted=False, best_rolls=False, budget=None, campaign=False)
+        s = gs.Search(build, NAME, args)
+        self.addCleanup(s.w.close)
+        s.worn["Gloves"] = s.start("Gloves")
+        with mock.patch.object(s, "cheap", lambda key, name: name == "Kolr's Hunt"):
+            s.runes("Gloves")
+        x = s.worn["Gloves"]
+        self.assertEqual(x.runes, ("Kolr's Hunt",))
+        self.assertTrue(any("Projectile" in m["text"] and m["needs"] == "Kolr's Hunt" for m in x.mods if "needs" in m), x.mods)
+        self.assertEqual(gs.obtainable.check_item(s.text(x)), [])
+        self.assertTrue(s.opens(x, 0), "the rune stays while they are on it")
+        self.assertTrue(any("needs" in m for m in s.shortlist("Gloves", x)))
+        self.assertFalse(any("needs" in m for m in s.shortlist("Gloves", x.but(runes=("Iron Rune",)))), "without the rune they don't roll")
+
     def test_a_jewel_with_chosen_lines_is_tried_in_a_socket_further_on(self):
         """Megalomaniac was only tried where a jewel was worn: a player had to name it, and the socket two points away that did more."""
         args = mock.Mock(rarity=0, chaos=0, minutes=1, ilvl=82, keep=[], ban=[], goal="", hold=[], aims=None, life=0, max_divines=5, max_mods=6, no_corrupted=False, best_rolls=False)

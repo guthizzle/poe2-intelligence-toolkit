@@ -219,6 +219,10 @@ class Making(unittest.TestCase):
             pob.load(out)
             return rows[0], warnings, pob.view(), out
 
+    def test_boons_is_all_three_of_them(self):
+        *_, view, _ = self.loadout(passives=["Boons"])
+        self.assertEqual(sorted(n["name"] for n in view["nodes"] if n["name"].endswith("Boon")), ["Medved's Boon", "Uhtred's Boon", "Vorana's Boon"])
+
     def test_a_skill_an_item_gives_is_the_main_skill_with_supports(self):
         for item, slot, skill, giver in (("Shiversting", "Weapon 1", "Arctic Cyclone", {}), ("Byrnabas", "Belt", "Storm Caster", {"from": "Belt"}),
                                          ("Earthbound", "Weapon 1", "Spark", {"from": "Weapon 1"})):

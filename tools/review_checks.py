@@ -229,7 +229,7 @@ def short_aura(name: str, lines: list[dict], base: dict, settings: list[dict], o
     short = {what: r for what, r in reach.items() if not at or round(r, 1) < at}
     if short:
         out.add("short-aura", "warn", name, "; ".join(f"{what} reaches {r:.1f} m" for what, r in short.items()) + ". PoB counts it at any distance. "
-                + (f"The file has the enemy {at:g} m away" if at else "The file doesn't say how far away the enemy stands")
+                + (f"The file has the enemy {at:g} m away" if at else "The file doesn't say how far away the enemy stands (PoB leaves its own 20, 2 m, out of the file: write 19 when that is really where it is played)")
                 + ": set enemyDistance to where the main skill is really used from, and bring that, or the reach, in line", "PoB result and the lines", "reach")
 
 

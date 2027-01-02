@@ -253,7 +253,8 @@ class Tune:
         sure = all(m["side"] in count for m in mods) and not affix_check.upgraded_corruption(lines, [row["mod_pool"]]) and "Corrupted" not in lines
         made = [m for m in mods if m["kind"] == "essence" or any("{crafted}" in lines[i] for i in m["lines"])]
         out = []
-        for new in self.gear.families.get(row["mod_pool"], []):
+        runes = {x.removeprefix("Rune: ").strip() for x in lines if x.startswith("Rune: ")}
+        for new in [*self.gear.families.get(row["mod_pool"], []), *(m for r in sorted(runes) for m in gear_search.opened(row["mod_pool"], r, self.gear.ilvl))]:
             side, groups = new["generation_type"], set(new["groups"])
             if any(groups & m["groups"] for m in mods) or self.aims.no("modifier", new["text"], slot):
                 continue   # one of a kind is all an item can have, and a better roll of the same line isn't another choice

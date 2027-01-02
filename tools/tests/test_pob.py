@@ -18,6 +18,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import juice_boss  # noqa: E402
+import make_build  # noqa: E402
 import own_data  # noqa: E402
 import packages  # noqa: E402
 import pob_headless  # noqa: E402
@@ -340,6 +341,17 @@ class Corrected(unittest.TestCase):
         staff = "Rarity: RARE\nTry\nChiming Staff\n{}Implicits: 1\nGrants Skill: Level 20 Sigil of Power\n"
         got = [self.pob.read_item(staff.format(x))["skills"][0]["level"] for x in ("", "Item Level: 82\n", "Item Level: 47\n")]
         self.assertEqual(got, [19, 18, 12])
+
+    def test_flame_breath_pays_once_a_use_not_once_a_hit(self):
+        """A search called a build short of 5,000 mana a second that pays 43 (2027-01-02)."""
+        with tempfile.TemporaryDirectory() as d:
+            make_build.make({"class": "Druid", "ascendancy": "Shaman", "loadouts": [{"name": "Endgame (lvl 90)", "skills": [{"gems": ["Flame Breath"], "full_dps": True}], "items": {"Weapon 1": {"base": "Changeling Talisman", "mods": []}}}]}, Path(d) / "x.xml")
+            with Pob() as pob:
+                pob.load(Path(d) / "x.xml")
+                m, row = pob.eval({}), pob.costs()[0]
+        self.assertGreater(row["cooldown"], 4)
+        self.assertGreater(m["speed"], 2)
+        self.assertAlmostEqual(m["mana_cost_ps"], m["mana_cost"] / max(row["cooldown"], 5), places=1)
 
     def test_eviscerate_pays_once_a_use_not_once_a_strike(self):
         """Three Frenzy Charges give nine Strikes a use, with one sword and with two."""

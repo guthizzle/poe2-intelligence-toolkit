@@ -252,6 +252,7 @@ class MadeUpBuild(unittest.TestCase):
         self.assertRegex(self.fails("detour"), r"^\d+ travel passives where \d+ reach everything else")
         self.assertIn("(Oracle)", self.fails("locked"))
         self.assertIn("Gembloom Skull", self.found["rewards:campaign"]["what"])
+        self.assertIn("Uhtred's Boon (+10 to Spirit)", self.found["rewards:boons"]["what"])
         self.assertIn("pick Kabala Clan Relic or Sun Clan Relic", self.found["no-choice:22820"]["what"])
         self.assertIn("Life Recovery from Flasks or 30%", self.found["no-choice:64768"]["what"], "choices with one name are told by what they do")
 
@@ -856,12 +857,19 @@ class NewWarnings(unittest.TestCase):
         self.assertIn("conditionReloadedRecently", bc.supplied_settings({"groups": [row("Explosive Shot", full_dps=True)]}, []))
         self.assertEqual(bc.supplied_settings({"groups": [row("Trinity", enabled=False, full_dps=False)]}, []), {})
 
-    def test_affinity_counts_the_elements_that_are_often_the_highest(self):
+    def test_affinity_is_what_the_hits_hold_on_average(self):
         hit = lambda **rolls: {"counted": True, "minion": False, "hits_ps": 2.0, "rolls": {"fire": (0, 0), "cold": (0, 0), "lightning": (0, 0), **rolls}}  # noqa: E731
         self.assertEqual(bc.affinity([hit(fire=(90, 110))]), 100)
-        self.assertEqual(bc.affinity([hit(fire=(90, 110), cold=(80, 120))]), 200)
+        self.assertAlmostEqual(bc.affinity([hit(fire=(90, 110), cold=(80, 120))]), 190, delta=8)   # 200 is only the most: some hits run one way
         self.assertEqual(bc.affinity([hit(fire=(90, 110), cold=(10, 40), lightning=(1, 70))]), 100, "one that is never the highest loses what it has")
-        self.assertEqual(bc.affinity([hit(fire=(90, 110)), hit(cold=(90, 110)), {**hit(lightning=(90, 110)), "counted": False}]), 200)
+        self.assertAlmostEqual(bc.affinity([hit(fire=(90, 110)), hit(cold=(90, 110)), {**hit(lightning=(90, 110)), "counted": False}]), 190, delta=8)
+        two = [hit(fire=(90, 110), cold=(80, 120))]
+        self.assertLess(bc.affinity(two, (59.0, 8.0)), 175, "for eight seconds at a time Elemental Conflux makes one element the highest of every hit")
+        self.assertGreater(bc.affinity([hit(fire=(90, 110), cold=(70, 80))], (59.0, 4.0)), 110, "and now and then lifts one that never was")
+        gem = lambda on=True: [{"enabled": on, "gems": [{"name": "Elemental Conflux", "lines": ["8 second duration between Element randomisations", "Buff grants 59% more damage with the affected Element"]}]}]  # noqa: E731
+        self.assertEqual(bc.confluxed(gem(), []), (59.0, 8.0))
+        self.assertIsNone(bc.confluxed(gem(False), []))
+        self.assertIsNone(bc.confluxed(gem(), [{"var": "elementalConfluxElement", "value": "Fire"}]))
         self.assertEqual(bc.affinity([hit()]), 300)
 
     def test_an_infusion_is_consumed_only_where_one_is_made(self):

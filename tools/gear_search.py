@@ -12,7 +12,7 @@ one to three minutes; --minutes limits it.
 
 WEAK START: from level 90 it first puts on the gear of whichever saved endgame build does most here (--no-lend: doesn't; weapons only of the
 kind worn), as one slot at a time never gets from bare gear to a good set. Every slot is then searched as usual, so a rare of that build stays only
-where nothing that rolls normally comes close. On full juice and super investment a resistance rune is taken only while a cap is short (tools/res_runes.py). A rare typed without rune sockets gets the ones an orb can add.
+where nothing that rolls normally comes close. On full juice and super investment a resistance rune is taken only while a cap is short (tools/res_runes.py). A rune that opens modifiers of its own (Kolr's Hunt) is tried with them. A rare typed without rune sockets gets the ones an orb can add.
 
 What it keeps: fire, cold and lightning resistance at 75%, chaos at --chaos, rarity at --rarity, the attributes the build needs,
 Spirit, mana that lasts a juiced boss fight with the pool and flask it has (--mana endless: that never runs down), and three quarters of the life it got back a second. Between builds that keep those it prefers damage, then movement speed and effective life.
@@ -333,6 +333,23 @@ def openers() -> set[str]:
     return {n for (n,) in db.game().execute("select name from socketable where grants like '%can roll % modifiers%'")}
 
 
+@lru_cache(None)
+def opened(pool: str, rune: str, ilvl: int) -> list[dict]:
+    """The best tier of each modifier that rolls on this kind of item only while the rune is in it, marked "needs": the rune."""
+    found = db.game().execute("select grants from socketable where name = ? and grants like '%can roll % modifiers%'", (rune,)).fetchone()
+    if not found:
+        return []
+    way = f"{re.search(r'can roll (.+?) modifiers', found[0], re.I)[1].lower()} tag"
+    ids = {i for (i,) in db.game().execute("select modifier_id from pool_addition where pool = ? and way = ?", (pool, way))}
+    best: dict[tuple, dict] = {}
+    for m in db.rows(ROOT / "data/item-mods/mods.jsonl"):
+        if m["id"] in ids and m["generation_type"] in ("prefix", "suffix") and m["ilvl"] <= ilvl:
+            key = m["generation_type"], m["family"]
+            if key not in best or m["ilvl"] > best[key]["ilvl"]:
+                best[key] = {**m, "needs": rune}
+    return list(best.values())
+
+
 def rune_names(base: dict, level: int = 100) -> list[str]:
     """What fits this item's sockets and can be used at this character level."""
     return sorted({n for n, target, _, needs in socketables() if needs <= level and craft_rules.socket_fits(target, base["item_class"], base["class_name"])})
@@ -504,7 +521,15 @@ class Search:
         return self.by_level[ilvl]
 
     def families(self, slot: str, x: Worn) -> list[dict]:
-        return [m for m in self.rares(self.level_of(slot)).families.get(x.base["mod_pool"], []) if not self.aims.no("modifier", m["text"], slot)]
+        return [m for m in self.rolls(x, self.level_of(slot)) if not self.aims.no("modifier", m["text"], slot)]
+
+    def rolls(self, x: Worn, ilvl: int) -> list[dict]:
+        """What this item can roll at this item level, with what a rune in it opens."""
+        return [*self.rares(ilvl).families.get(x.base["mod_pool"], []), *(m for r in sorted(set(x.runes)) for m in opened(x.base["mod_pool"], r, ilvl))]
+
+    def shortlist(self, slot: str, x: Worn) -> list[dict]:
+        """The slot's best modifiers, without those whose rune isn't in it any more."""
+        return [m for m in self.short[slot, x.base["mod_pool"]] if m.get("needs", "") in ("", *x.runes)]
 
     def rebuild(self, slot: str, x: Worn) -> tuple[float, Worn]:
         """The item from nothing: the best modifier beside those already on it, six times over. Sets the slot's shortlist."""
@@ -591,7 +616,7 @@ class Search:
         """Swap one modifier of the slot at a time while it helps."""
         x = self.worn[slot]
         while not x.raw and not self.late:
-            rows = self.short[slot, x.base["mod_pool"]]
+            rows = self.shortlist(slot, x)
             if not self.better([{slot: x.but(mods=tuple(m if j == i else y for j, y in enumerate(x.mods)))}
                                 for i in range(len(x.mods)) if "as_is" not in x.mods[i] for m in rows if m not in x.mods and x.room(m, i)]):
                 return
@@ -606,10 +631,10 @@ class Search:
             for i, need in enumerate(x.mods):
                 if "as_is" in need or not CARRY.search(need["text"]):
                     continue
-                into = [m for m in self.short[a, x.base["mod_pool"]] if m not in x.mods and x.room(m, i)][:3]
+                into = [m for m in self.shortlist(a, x) if m not in x.mods and x.room(m, i)][:3]
                 for b in (s for s in live if s != a):
                     y = self.worn[b]
-                    same = next((m for m in self.short[b, y.base["mod_pool"]] if m["family"] == need["family"]), None)
+                    same = next((m for m in self.shortlist(b, y) if m["family"] == need["family"]), None)
                     if not same or same in y.mods:
                         continue
                     changes += [{a: x.but(mods=tuple(m if j == i else z for j, z in enumerate(x.mods))),
@@ -652,6 +677,27 @@ class Search:
                     continue
             if self.better(options):
                 x = self.worn[slot]
+        self.open_up(slot)
+
+    def open_up(self, slot: str) -> None:
+        """Try each rune that opens modifiers of its own together with the best one or two of them: alone it does next to nothing (2027-01-02: Kolr's Hunt)."""
+        x, options = self.worn[slot], []
+        for i in range(0 if self.aims.runes_stay(slot) else len(x.runes)):
+            for n in openers() & set(rune_names(x.base, self.w.level or 100)) - set(x.runes):
+                if self.opens(x, i) or limits().get(n) in self.once(slot, i) or self.no_rune(n) or not self.cheap("runes", n):
+                    continue
+                new, rows = x.but(runes=(*x.runes[:i], n, *x.runes[i + 1:])), [m for m in opened(x.base["mod_pool"], n, self.level_of(slot)) if not self.aims.no("modifier", m["text"], slot)]
+                for _ in range(2):
+                    ways = [new.but(mods=(*new.mods, m)) for m in rows if new.room(m)]
+                    ways += [new.but(mods=tuple(m if j == k else y for j, y in enumerate(new.mods))) for k, was in enumerate(new.mods) if "as_is" not in was and "needs" not in was for m in rows if m not in new.mods and new.room(m, k)]
+                    if not ways or self.late:
+                        break
+                    got = self.tries([{slot: w} for w in ways])
+                    new = ways[got.index(max(got))]
+                    options.append({slot: new})
+        if self.better(options):
+            x, key = self.worn[slot], (slot, self.worn[slot].base["mod_pool"])
+            self.short[key] = [*(m for m in self.short.get(key, []) if "needs" not in m), *(m for r in x.runes for m in opened(key[1], r, self.level_of(slot)) if not self.aims.no("modifier", m["text"], slot))]
 
     def anoint(self) -> None:
         """The best notable an anoint can give: only those with a recipe."""
@@ -875,7 +921,7 @@ class Search:
         out = []
         for ilvl in CHEAPER:
             if ilvl < self.level_of(slot):
-                rows = {(m["generation_type"], m["family"]): m for m in self.rares(ilvl).families.get(x.base["mod_pool"], [])}
+                rows = {(m["generation_type"], m["family"]): m for m in self.rolls(x, ilvl)}
                 low = tuple(m if "as_is" in m else rows.get((m["generation_type"], m["family"])) for m in x.mods)
                 out.append(x.but(mods=tuple(m for m in low if m)))
         return out
@@ -904,7 +950,7 @@ class Search:
             out += self.lower(slot, x)
             out += [x.but(mods=(*x.mods[:i], *x.mods[i + 1:])) for i, m in enumerate(x.mods) if "as_is" not in m]
         for i, r in enumerate(x.runes):
-            if unknown and i != unknown[0]:
+            if unknown and i != unknown[0] or self.opens(x, i):
                 continue
             price = self.bill_of_rune(r)
             new = sorted((n for n in rune_names(x.base, self.w.level or 100) if n not in limits() and self.bill_of_rune(n) < price / 2 and not self.no_rune(n)), key=self.bill_of_rune)[:6]
@@ -964,7 +1010,7 @@ class Search:
             changes = [{s: y} for s, rows in poor.items() if self.worn[s].raw for y in rows]
             for slot in (s for s in self.open if not self.worn[s].raw):
                 x = self.worn[slot]
-                tiers = [m for ilvl in (*CHEAPER, self.level_of(slot)) if ilvl <= self.level_of(slot) for m in self.rares(ilvl).families.get(x.base["mod_pool"], []) if not self.aims.no("modifier", m["text"], slot)]
+                tiers = [m for ilvl in (*CHEAPER, self.level_of(slot)) if ilvl <= self.level_of(slot) for m in self.rolls(x, ilvl) if not self.aims.no("modifier", m["text"], slot)]
                 changes += [{slot: x.but(mods=tuple(m if j == i else y for j, y in enumerate(x.mods)))} for i in range(len(x.mods)) if "as_is" not in x.mods[i] for m in tiers if m not in x.mods and x.room(m, i)]
                 changes += [{slot: x.but(mods=(*x.mods, m))} for m in tiers if x.room(m)]
             got = self.tries(changes) if changes else []
