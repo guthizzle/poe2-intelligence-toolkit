@@ -23,3 +23,4 @@
 /* a phone has no Ctrl+V: what landed is pressed */
 @media(pointer:coarse){.crafting .guide .table,.crafting .paste>p{display:none}.crafting .taps{display:grid;gap:6px;margin-top:6px}.crafting .taps h3{margin-top:8px;font-size:16px}.crafting .guide .slim{display:block}}
 @container crafting (max-width:520px){.crafting .guide .table{display:none}.crafting .taps{display:grid;gap:6px;margin-top:6px}.crafting .taps h3{margin-top:8px;font-size:16px}.crafting .guide .slim{display:block}}
+.crafting .guide td small { display: block; }

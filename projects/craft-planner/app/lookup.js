@@ -11,6 +11,7 @@ const begun = c => { if (c.plan) return ofPlan(P.of(c).start(), { example: true 
 
 /* A copied text as an item of this craft, or { no: why it can't be looked up }. last: the step done just before ({ use, omens, bone }), which alone says what hid a line. */
 function read(c, text, last = null) { if (c.plan) { const x = P.of(c).parse(text, last); return x.no ? x : ofPlan(x.it, { over: x.over, text }); }
+  if (/^Rarity: (Magic|Rare)/im.test(text) && /^Item Level/m.test(text) && !/^\{ /m.test(text) && !/^Unidentified/im.test(text)) return { no: "That copy doesn’t say which lines are prefixes and suffixes. Press Ctrl+Alt+C, not Ctrl+C." };
   const own = API.split(text); if (!own.ok) return { no: "That isn’t a copied item. In the game, hold the mouse over it and press Ctrl+Alt+C." }; const x = W.parse(c, own), lines = own.mods.map(m => ({ text: clean(m.text), side: m.side, locked: !!m.locked, bone: !!m.bone, hidden: VEILED.test(m.text) })); if (x.no) return x.lost ? { ...x, text, lines } : x; return { ...ofWeapon(x.it, { hidden: x.hidden || false, marked: x.marked, bone: last?.bone }), over: OVER.exec(text)?.[1].toLowerCase(), text, lines }; }
 
 /* A weapon as it was bought, before the essence that makes it rare: that step, and the weapon after it. */
@@ -40,6 +41,8 @@ function offers(c, x = null) { x ||= begun(c); const ends = t => [...new Set([W.
   const g = x.hidden ? x.bone && boned(c, x) : next(c, x).step; if (!g?.s || g.s.kind !== "bone" || x.hidden === "suffix") return null; const S = W.of(c), seen = new Set(), points = [];
   const own = S.results(x.it, g), all = g.lord ? [...own, ...S.results(x.it, { ...g, lord: undefined }).filter(o => !own.some(y => y.q > 0 && y.news[0].id === o.news[0].id))] : own;   // a lord's omen promises one line of that lord: the others can be anybody's
   for (const o of all) if (o.q > 0) for (const [a, text] of [0, .25, .5, .75, 1].map(a => [a, clean(o.news[0].text).replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (_, lo, hi) => String(Math.round(+lo + a * (hi - lo))))])) { if (seen.has(text)) continue; seen.add(text); const b = S.best({ ...x.it, p: [...x.it.p, S.read(text, 0, { bn: true })] }); points.push({ kind: kind(text), text, v: b.go ? b.worth : b.sells }); }
+  const level = +(x.text?.match(/Item Level: (\d+)/) || [])[1] || 0, mask = x.it.p.reduce((m, y) => m | y.l.mask, 0);   // a base of a higher level than the craft counts on can be offered stronger lines
+  for (const l of S.L) if (!l.side && !l.bone && !l.w && l.level > c.level && l.level <= level && !(l.mask & mask)) for (const text of ends(clean(l.text))) if (!seen.has(text)) { seen.add(text); const b = S.best({ ...x.it, p: [...x.it.p, S.read(text, 0, { bn: true })] }); points.push({ kind: kind(text), text, v: b.go ? b.worth : b.sells }); }
   return { points, once: g.echo ?? null }; }
 
 /* A base before any step: { most: the most to pay for it, 0 when it isn't worth making, brings: what it makes before its own price, why }. */

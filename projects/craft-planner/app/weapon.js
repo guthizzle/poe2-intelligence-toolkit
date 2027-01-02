@@ -129,8 +129,8 @@ const short = (c, it, g) => `${g.marks?.length > 1 ? `${g.marks.length} ${g.s.us
 const ECHO = "Omen of Abyssal Echoes", with_ = (c, it, g) => [...of(c).omens(g.s, it), ...(g.lord ? [g.lord[0]] : []), ...(g.echo != null ? [ECHO] : [])];
 /* A step in full, for the item in hand. */
 const told = (c, it, g) => { const o = with_(c, it, g), on = g.marks ? `, on ${g.marks.map(x => `“${mid(x.l.text)}”`).join(" and ")}` : ""; return `Use ${g.marks?.length > 1 ? `${g.marks.length} ${g.s.use}s` : an(g.s.use)}${o.length ? ` with ${o.join(" and ")}` : ""}${on}${g.s.kind === "bone" ? ", then reveal it" : ""}`; };
-/* What to ask: what the cheapest as strong asks, then down to what the profit counts on. */
-function tags(c, b) { const first = of(c).ask(b.power); return first > 1.15 * b.sells && first - b.sells > .5 ? [first, Math.sqrt(first * b.sells), b.sells] : [Math.max(first, b.sells), .8 * b.sells]; }
+/* What to list it at, then the one lower price, which the profit counts on. Never what others ask where that is far dearer: it has to go within hours. Every screen and every sum takes the price from here. */
+function tags(c, b) { const first = of(c).ask(b.power); return first > 1.15 * b.sells && first - b.sells > .5 ? [Math.sqrt(first * b.sells), b.sells] : [Math.max(first, b.sells), .8 * b.sells]; }
 /* How often the item ends ahead of selling it now when the page is followed to the sale, every cost taken off, what it brings then and otherwise: 400 plays from here. */
 function odds(c, it, plays = 400) { const S = of(c), now = S.sells(it), met = new Map(), ends = [], costs = [], need = new Map(); let seed = 1; const rng = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
   const at = x => { const k = S.key(x); if (!met.has(k)) { const b = S.best(x); let t = 0; if (b.go) { b.uses = uses(c, x, b.go); b.l = S.results(x, b.go); b.up = b.l.map(o => t += o.q); } met.set(k, b); } return met.get(k); };
