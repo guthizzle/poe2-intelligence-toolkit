@@ -14,9 +14,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import fight_rows  # noqa: E402
 import fights  # noqa: E402
+import formula  # noqa: E402
 import held_burns as hb  # noqa: E402
 
-USE = {"holds_s": 5.0, "least_s": 3.0, "wind_up": 0.0}
+USE = {"holds_s": 5.0, "least_s": 3.0, "wind_up": 0.0, "rests_s": 0.0, "free_s": 5.0, "rage_ps": 6.0}
 ROW = {"id": "WyvernFlameBreathPlayer", "name": "Mud Breath", "main": True, "picked": True, "hits_ps": 10.0, "crit": 50.0, "plain": 0.0, "crit_hit": 0.0, "cooldown": 6.0,
        "ailments": {"ignite": {"plain": 50.0, "crit": 150.0, "on_hit": 100, "on_crit": 100, "seconds": 5.0}}}
 
@@ -50,6 +51,26 @@ class Held(unittest.TestCase):
         self.assertGreater(r["likely"]["dps"], 20 * 100)
         self.assertIsNone(fights.compounding([{**ROW, "id": "MadeUpPlayer"}]))
         self.assertEqual(fight_rows.compounds("WyvernFlameBreathPlayer")["gem"], "flame-breath")
+
+    def test_a_hit_that_misses_leaves_no_ignite(self):
+        how = {"every": 8.0, "takes": 0.6, "seconds": 30.0, "life": 0.0, "n": 5, "seed": 1}
+        all_, most = hb.fights(ROW, USE, **how), hb.fights(ROW, USE, **how, lands=0.5)
+        self.assertAlmostEqual(most["dps"] / all_["dps"], 0.5, places=2, msg="half the hits were added to the burn that never landed")
+
+    def test_held_past_its_free_time_it_eats_the_rage_its_damage_hangs_on(self):
+        long = {**USE, "holds_s": 8.0, "rests_s": 2.0}
+        play = lambda back: hb.play(0.0, 100.0, 10.0, 5.0, 6.0, long, every=1e9, takes=0.6, seconds=60.0, rage={"max": 90.0, "back": back, "without": 0.5})  # noqa: E731
+        whole, fading = play(9.0), play(1.0)
+        self.assertAlmostEqual(whole["rage"], 70.0, delta=3.0, msg="three seconds at 6 a second, and two at 9 to get them back")
+        self.assertGreater(whole["burned"], 1.1 * fading["burned"], "Rage that never comes back cost no damage")
+        self.assertEqual(hb.played(long, {"max": 90.0, "back": 0.0, "without": 0.5})["holds_s"], 5.0, "a build that regenerates none was told to hold on")
+        self.assertEqual((hb.period(long, 6.0), hb.period(USE, 6.0)), (10.0, 6.0))
+
+    def test_what_makes_its_burn_bigger_is_judged_by_the_burns_of_a_whole_use(self):
+        goal = formula.Formula(fight_rows.compound_goal("Flame Breath"))
+        of = lambda burn: goal.of({"speed": 20, "hit": 100, "hit_dps": 1e6, "dot_dps": burn, "skills": {"Flame Breath": {"cooldown": 6.0}}})  # noqa: E731
+        self.assertGreater(of(1.1e5) / of(1e5), 1.08, "a tenth more burn is worth nearly a tenth, where PoB's DPS says one percent")
+        self.assertEqual(fight_rows.compound_goal("Comet"), "", "every other skill is judged by PoB's DPS")
 
 
 if __name__ == "__main__":
