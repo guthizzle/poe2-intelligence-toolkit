@@ -947,7 +947,7 @@ def one_load(rows: list[dict]) -> str:
     made = craft_batch.drawn([r["nets"] for r in load])
     usual, least = made[len(made) // 2], craft_batch.rule("total")
     return (f"One inventory of the best {len(load)} ({', '.join(f'{n} {b}' for b, n in Counter(r['base'] for r in load).most_common())}): costs {money(sum(r['ask'] + r['cost'] for r in load))}, the usual load makes {money(usual)} by the finder's prices, "
-            f"1 in 10 less than {money(made[len(made) // 10])}. {'ENOUGH' if usual >= least else 'NOT ENOUGH'}: a very fast craft has to make about {least:g} in all.")
+            f"1 in 10 less than {money(made[len(made) // 10])}. {'ENOUGH if those prices hold: search finished ones first, they fell to a fiftieth on 2027-01-02' if usual >= least else 'NOT ENOUGH'}: a very fast craft has to make about {least:g} in all.")
 
 
 def cmd_finish(a) -> int:
