@@ -165,7 +165,7 @@ def link(spec: dict | None, corrupted: bool = False) -> str | None:
     args = [spec["item"]] if spec["item"] else ["--category", spec["category"]]
     args += ["--rarity", spec["rarity"]] + [x for m in spec["mods"] for x in ("--mod", m)] + [x for f in spec["filters"] for x in ("--filter", f)]
     args += ["--group", spec["group"]] if spec.get("group") else []
-    args += ["--filter", "corrupted=yes"] if corrupted else []
+    args += ["--filter", f"corrupted={'yes' if corrupted else 'no'}"]   # like with like: a copy that can still be improved asks more
     try:
         a = trade_link.parser().parse_args(args)
         a.league = trade_link.default_league()

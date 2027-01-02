@@ -176,6 +176,10 @@ def parse(raw: str, base_names: dict[str, dict]) -> dict:
         else:
             item["implicit" if left > 0 else "explicit"].append(resolve(x))
         left -= 1
+    if item["base"] in base_names and base_names[item["base"]]["item_class"] != "Amulet":   # only an amulet is anointed: elsewhere, as on Megalomaniac, an allocated passive is the item's own line
+        own = [x for x in item["rune_lines"] if x.startswith("Allocates ")]
+        item["explicit"] += own
+        item["rune_lines"] = [x for x in item["rune_lines"] if x not in own]
     return item
 
 
@@ -311,7 +315,7 @@ class Planner:
             raise PobError("none of its mods are on the trade site")
         spec = {"how": "rare", "f": {"category": category, **({"lvl": cap} if cap < 80 else {})}, "m": mods}
         if (holes := len(item["sockets"].split())) > affix_check.base_sockets().get(item["base"], holes):
-            spec |= {"sockets": holes, "corrupted": item["corrupted"]}
+            spec["sockets"] = holes
         guards = self.guards(item, cap)
         if "dps" in guards and pob is not None and not self.weapon_damage_used(pob, slot, item):
             del guards["dps"]  # its own damage does nothing here: asking for it only makes it dearer
@@ -797,12 +801,8 @@ def search(job: dict, category: dict, *, defence: float, must: list, some: list,
         put("lvl", {"max": job["f"]["lvl"]})
     if "ilvl" in job["f"]:
         put("ilvl", {"min": job["f"]["ilvl"]})
-    if job.get("sockets"):  # more than the base drops with
+    if job.get("sockets"):  # for the runes the build needs: a corrupted copy takes runes, but no new socket
         put("rune_sockets", {"min": job["sockets"]})
-        if job.get("corrupted"):
-            put("corrupted", {"option": "true"})
-    if job.get("socket"):  # a corrupted item can't be given a socket
-        put("corrupted", {"option": "false"})
     for fid, value in job.get("g", {}).items():
         put(fid, {"min": max(1, round(value * defence))})
 
@@ -820,7 +820,8 @@ def search(job: dict, category: dict, *, defence: float, must: list, some: list,
         query["stats"] = stats
     if filters:
         query["filters"] = filters
-    return {"query": query, "sort": {"price": "asc"}}
+    made = {"query": query, "sort": {"price": "asc"}}
+    return tl.to_change(made) if job.get("change") and not tl.stuck(query) else made
 
 
 def needed(e: dict, planner: Planner) -> list[list]:
@@ -915,7 +916,7 @@ def check(query: dict, planner: Planner, league: str) -> None:
         if not rows:
             raise tl.NotFound(f"the site has no item {q.get('name')} {q.get('type')}")
     url = tl.link(query, league)
-    if json.loads(unquote(url.split("?q=", 1)[1])) != tl.settled(query):
+    if json.loads(unquote(url.split("?q=", 1)[1])) != query:
         raise tl.NotFound("link doesn't read back")
 
 
@@ -968,13 +969,24 @@ def in_it(item: dict) -> str:
     return " and ".join(f"{n}x {r}" for r, n in Counter(item["runes"]).items())
 
 
+def is_changed(e: dict) -> bool:
+    """Whether the build still changes the item after buying, which a corrupted or sanctified one doesn't allow: an anointment or a catalyst. Runes go into it all the same."""
+    return not e["item"]["corrupted"] and (any(x.startswith("Allocates ") for x in e["item"]["rune_lines"]) or bool(affix_check.catalyst_of(e["raw"])))
+
+
+def quality_note(e: dict) -> str:
+    """What a copy that can't be changed has to have already."""
+    much = e["item"]["quality"]
+    return f". A corrupted or sanctified copy needs its {much}% quality already" if much and not e["item"]["corrupted"] and not is_changed(e) and (e["slot"] in GEAR and e["slot"].startswith(("Weapon", *SOCKETS))) else ""
+
+
 def by_hand(item: dict, slot: str = "") -> str:
     """What the plan has on the item that no link brings: its anointment and its corruption; blank without any."""
     own = [x for x in item["rune_lines"] if not item["runes"]]
     anoint = [x.removeprefix("Allocates ") for x in item["rune_lines"] if x.startswith("Allocates ")]
     corrupted = [x for x in own if not x.startswith("Allocates ")] if item["corrupted"] else []
     more = f". Needs {len(item['runes'])} sockets, which only a corruption gives it" if item["corrupted"] and slot in SOCKETS and len(item["runes"]) > SOCKETS[slot] else ""
-    return more + ("" if not anoint else ". Anoint it with " + " and ".join(anoint)) \
+    return more + ("" if not anoint else (". It must already be anointed with " if item["corrupted"] else ". Anoint it with ") + " and ".join(anoint)) \
         + ("" if not corrupted else ". The plan counts this corruption on it: " + "; ".join(corrupted))
 
 
@@ -1014,7 +1026,7 @@ def entry_line(e: dict, planner: Planner, league: str) -> str:
             links.append(f"[{text or label}]({tl.link(query, league)})")
             seen.append(query)
     return f"**{links[0]}**" + (f" ({', '.join(links[1:])})" if links[1:] else "") + f": {when(e)}{say(e, planner, seen[0]) or 'any copy will do'}" \
-        + (". Socket " + " and ".join(f"{n}x {r}" for r, n in rune_names(e).items()) if e.get("runes") else f". Runes the plan has in it: {in_it(item)}" if item["runes"] else "") + by_hand(item, e["slot"]) + "".join(f". Read the item: {t}" for t in e.get("told", ())) + "".join(f". Note: {w}" for w in e["warn"])
+        + (". Socket " + " and ".join(f"{n}x {r}" for r, n in rune_names(e).items()) if e.get("runes") else f". Runes the plan has in it: {in_it(item)}" if item["runes"] else "") + by_hand(item, e["slot"]) + quality_note(e) + "".join(f". Read the item: {t}" for t in e.get("told", ())) + "".join(f". Note: {w}" for w in e["warn"])
 
 
 def in_words(gem) -> str:
@@ -1265,7 +1277,9 @@ def main() -> int:
         e["last"] = last_level(e, todo)
         if id(e) not in checked and not e["slot"].startswith("Weapon"):
             e["counted"] = planner.counted_on(e["item"])
-        e["job"]["socket"] = bool(e["runes"])
+        e["job"]["change"] = is_changed(e)
+        if holes := 0 if e["job"].get("change") else max(e["job"].get("sockets", 0), len(e["item"]["runes"]), sum(e["runes"].values())):
+            e["job"]["sockets"] = holes
         (rare_links if e["kind"] == "rare" else item_links)(e, planner)
     league = args.league or planner.leagues[0]
     import make_build
