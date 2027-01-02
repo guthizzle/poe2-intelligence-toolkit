@@ -6,7 +6,8 @@
   python tools/records.py sql "<select ...>"     read anything: python tools/records.py sql "select claim from combo where result = 'broken'"
   python tools/records.py id <old id>            the rows an id means, also one that was renamed
   python tools/records.py lost                   saved rows that were changed or vanished
-  python tools/records.py accept <n> ... --why "<reason>"     a change that was meant
+  python tools/records.py accept <n> ... --why "<reason>"     a change that was meant; a vanished row still counts
+  python tools/records.py take-out <kind> --has <field>=<value> --why "<reason>" [--yes]     vanished rows that were never real (a test's) count no more
 
 For tools: `rows(kind)` gives every saved row as it was saved, `connect(kind)` a connection for a query of your own, and `add(kind, *rows)` saves
 rows of a kind kept in one file a month.
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import csv
+import fnmatch
 import functools
 import gzip
 import hashlib
@@ -39,7 +41,7 @@ import time
 import zlib
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -673,11 +675,15 @@ def version() -> int:
 _opened: dict[Path, sqlite3.Connection] = {}
 
 
+def _passing(place: Path) -> bool:
+    """Whether this private folder is a test's own, inside the temporary folder."""
+    return Path(tempfile.gettempdir()).resolve() in place.resolve().parents
+
+
 def _place() -> Path:
     """This copy's database: records-<version>-<private folder>.sqlite. Code of another version, or one that reads another folder, has a file of
     its own, so none replaces a file that another program has open. A private folder inside the temporary folder is a test's, so its database goes there too."""
-    temp = Path(tempfile.gettempdir()).resolve()
-    of = folder() / FILE.name if temp in folder().resolve().parents else FILE
+    of = folder() / FILE.name if _passing(folder()) else FILE
     return of.with_name(f"{of.stem}-{version():07x}-{hashlib.sha256(str(folder()).encode()).hexdigest()[:6]}{of.suffix}")
 
 
@@ -1021,7 +1027,12 @@ def read(name: str, place: Path) -> dict[Path, list[dict]]:
 
 
 def add(name: str, *new: dict) -> None:
-    """Saves rows of a kind kept in monthly files (`20*.tsv`). The `at` of a row (2026-12-29T05:00:00Z) picks its month."""
+    """Saves rows of a kind kept in monthly files (`20*.tsv`). The `at` of a row (2026-12-29T05:00:00Z) picks its month.
+    A row of a day to come is a test's or a replay's: it is only saved in a folder of its own, inside the temporary folder."""
+    tomorrow = f"{datetime.now(timezone.utc) + timedelta(days=1):%Y-%m-%dT%H:%M:%SZ}"
+    if any(row["at"] > tomorrow for row in new) and not _passing(folder()):
+        raise SystemExit(f"not saved: a {name} row is dated {max(row['at'] for row in new)}, which is still to come. A test or a replay needs a private folder of its own: "
+                         "set POE2_DATA_DIR to a new temporary folder before it starts")
     for row in new:
         path = folder() / KINDS[name].files[0].replace("20*", row["at"][:7])
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1089,6 +1100,34 @@ def lost(con: sqlite3.Connection | None = None) -> list[tuple]:
     return (con or connect()).execute("select n, what, kind, key, save, noticed_at from lost where accepted is null order by n").fetchall()
 
 
+def vanished(name: str, has: dict[str, str]) -> list[tuple[str, int, dict]]:
+    """(save, line, row) of the rows that are no longer in their file and whose fields look like this ("2027-01-15T*"). A row its file still has is never among them."""
+    found = ((s, n, json.loads(r)) for s, n, r in connect(name).execute(
+        'select r.save, r.line, r.record from saved_row r join "save" s on s.id = r.save where s.kind = ? and (r.line >= ? or s.gone = 1) order by r.save, r.line', (name, GONE)))
+    return [(s, n, row) for s, n, row in found if all(fnmatch.fnmatchcase(str(row.get(f, "")), like) for f, like in has.items())]
+
+
+def take_out(name: str, found: list[tuple[str, int, dict]], why: str) -> None:
+    """These vanished rows count no more, for rows that were never real. The table `lost` keeps each as it was, with the reason."""
+    con, kind = _con(), KINDS[name]
+    con.execute("begin immediate")
+    try:
+        for save, line, row in found:
+            at = con.execute("select max(n) from lost where save = ? and kind = ? and key = ? and what = 'vanished' and before = ?",
+                             (save, name, _key(kind, row), json.dumps(row, ensure_ascii=False))).fetchone()[0]
+            if at is None:
+                raise SystemExit(f"nothing taken out: {name} {_key(kind, row)} isn't in the table `lost`, so it would be gone for good")
+        for save, line, row in found:
+            _drop(con, save, line)
+            con.execute("update lost set accepted = ? where save = ? and kind = ? and key = ? and what = 'vanished' and before = ?",
+                        (f"taken out: {why}", save, name, _key(kind, row), json.dumps(row, ensure_ascii=False)))
+        record_keys.settle(con, kind.table)
+        con.execute("commit")
+    except BaseException:
+        con.execute("rollback")
+        raise
+
+
 def named(old: str) -> list[tuple[str, str, str]]:
     """(id now, what it says, where the old id was used) for every row an id can mean. It never picks one."""
     con = connect(*LEDGERS, "old-ids")
@@ -1144,6 +1183,11 @@ def main() -> int:
     a_ = sub.add_parser("accept", help="mark a change as meant")
     a_.add_argument("n", nargs="+", type=int)
     a_.add_argument("--why", required=True)
+    o = sub.add_parser("take-out", help="vanished rows that were never real count no more; without --yes it only lists them")
+    o.add_argument("kind", choices=sorted(KINDS))
+    o.add_argument("--has", action="append", required=True, metavar="FIELD=VALUE", help="only rows with this value; * stands for anything; can be repeated")
+    o.add_argument("--why", required=True)
+    o.add_argument("--yes", action="store_true", help="take them out, after the list was read")
     a = p.parse_args()
     if a.cmd == "sync":
         began = time.time()
@@ -1162,6 +1206,17 @@ def main() -> int:
         con = _con()
         done = sum(con.execute("update lost set accepted = ? where n = ? and accepted is null", (a.why, n)).rowcount for n in a.n)
         print(f"{done} accepted.")
+        return 0
+    if a.cmd == "take-out":
+        has = dict(h.split("=", 1) if "=" in h else p.error(f"--has wants FIELD=VALUE, not {h}") for h in a.has)
+        found = vanished(a.kind, has)
+        if a.yes:
+            take_out(a.kind, found, a.why)
+            print(f"{len(found)} rows taken out of this copy's database. The table `lost` keeps them. Other copies have their own database: run it there too.")
+            return 0
+        for save, line, row in found:
+            print(f"{save} {line}: " + " | ".join(str(v) for v in row.values() if v not in ("", None))[:200])
+        print(f"{len(found)} {a.kind} rows that are no longer in their file would be taken out. Nothing was changed. Read the list, then the same with --yes.")
         return 0
     if a.cmd == "id":
         found = named(a.id)
