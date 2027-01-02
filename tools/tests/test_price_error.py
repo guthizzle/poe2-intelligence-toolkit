@@ -142,6 +142,13 @@ class Fit(unittest.TestCase):
         self.assertIn("at over 1.5 times what it brought: 40%, at over 2 times: 20%", said)
 
 
+class Beside(unittest.TestCase):
+    def test_damage_the_sites_number_leaves_out_is_always_paid_for(self):
+        import line_worth
+        self.assertTrue(line_worth.Worth({}).pays("quarterstaves", line_worth.BESIDE))
+        self.assertFalse(line_worth.Worth({}).pays("quarterstaves", "#% increased light radius"))
+
+
 class OwnDay(unittest.TestCase):
     def test_a_sale_is_held_against_our_price_of_its_own_day_or_not_at_all(self):
         def said(item, hours, div, behind=9000):

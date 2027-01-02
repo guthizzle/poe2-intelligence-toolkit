@@ -43,7 +43,7 @@ UNDER = 0.97   # of a rival's ask: who wants to sell first goes just under it
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
-PRICED_SINCE = "2027-01-02T07:39:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
+PRICED_SINCE = "2027-01-02T08:06:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
 NEARLY = 0.9   # a weapon a little weaker is what a buyer takes when it's cheaper
 RIVAL, STEEP = 0.95, 8   # and from this share of the damage on it caps the price, its ask raised by the damage it lacks to this power (asks rise by the 3rd to 8th)
@@ -186,6 +186,7 @@ class Pricer:
         self.known = line_worth.Worth.learned(market or rows) if self.pool.startswith("jewels") else item_value.line_worth()   # as it was at the start: new listings land while a search runs, and each process learned them anew
         self.asks = line_asks(self.pool, base)
         self.kept = quick_sale.saved() if sold is None else sold
+        self.levelled: dict[tuple, list[tuple[float, float]]] = {}
         self.told: list[float] = []   # what the model says of each of them, asked for once
 
     def warm(self) -> None:
@@ -247,10 +248,11 @@ class Pricer:
         return asks[1] if len(asks) > 1 else math.inf
 
     def _rival(self, features: dict[str, float]) -> float | None:
-        """What the TAKEN cheapest listing as good asks. Of a weapon: one on any base of its class with the same +levels or more and as much damage, or nearly as much for less."""
+        """What the TAKEN cheapest listing as good asks. Of a weapon: one on any base of its class with the same +levels or more and as much damage, or nearly as much for less. The damage line its number leaves out counts like a level: staves with it were planned at under half of what they brought."""
         if features.get("dps"):
-            dps, asks = features["dps"], []
-            for least, its in self._with_levels(features, True):   # cheapest first, and a weaker one only counts for more: once a third is found no dearer one can beat it
+            dps, levels = features["dps"], {k: v if k != line_worth.BESIDE else price_match.GOOD * v for k, v in features.items() if "to level of" in k or k == line_worth.BESIDE}
+            asks: list[float] = []
+            for least, its in self._with_levels(levels, True):   # cheapest first, and a weaker one only counts for more: once a third is found no dearer one can beat it
                 if len(asks) >= TAKEN and least >= asks[TAKEN - 1]:
                     break
                 if its >= RIVAL * dps:
@@ -263,20 +265,21 @@ class Pricer:
         """The second dearest ask among the listings with no more damage or defence than this. Saved searches often asked for a least amount, so a weak
         item has nothing like it among the listings, and the model alone gives it nearly the price of the strong ones. Binds on 2 of 115 own sales."""
         main = max((k for k in MAIN if features.get(k)), key=features.get, default=None)
+        if self.pool.startswith("foci"):
+            return math.inf   # who buys a focus reads its spell lines: by its energy shield one was capped at a fifth of what its like asked
         weapon = main == "dps"   # one with as few +levels on another base of the slot is as good to a buyer; one base alone has few near it
         pool = self.slot if weapon else self.same
         if not main or len(pool) < ENOUGH:
             return math.inf
-        rows = reversed(self._with_levels(features, False)) if weapon else ((o["div"], o["features"].get(main, 0)) for o in reversed(pool))
+        rows = reversed(self._with_levels({k: v for k, v in features.items() if "to level of" in k}, False)) if weapon else ((o["div"], o["features"].get(main, 0)) for o in reversed(pool))
         asks = [ask for ask, its in islice((x for x in rows if x[1] <= ALIKE * features[main]), 2)]   # dearest first
         return asks[-1] if asks else 0.0
 
-    def _with_levels(self, features: dict[str, float], more: bool) -> list[tuple[float, float]]:
+    def _with_levels(self, levels: dict[str, float], more: bool) -> list[tuple[float, float]]:
         """(what it asks, counted on this base, its damage) of each weapon of the slot with the same +levels or more, or with no more than those; cheapest first. Kept: a search asks for hundreds of
         thousands of prices with the same few +levels, and going through the slot each time took two thirds of all its time (2027-01-02)."""
-        levels = {k: v for k, v in features.items() if "to level of" in k}
-        key = len(self.slot), more, *sorted(levels.items())
-        if key not in self.__dict__.setdefault("levelled", {}):
+        key = more, *sorted(levels.items())
+        if key not in self.levelled:
             fits = (lambda f: all(f.get(k, 0) >= v for k, v in levels.items())) if more else (lambda f: all(v <= levels.get(k, 0) for k, v in f.items() if "to level of" in k))
             self.levelled[key] = sorted((r["div"] * self.fair.get(r["base"], 1.0), r["features"]["dps"]) for r in self.slot if fits(r["features"]))
         return self.levelled[key]
@@ -440,8 +443,10 @@ def sure(base: str, lines: list[str] = (), dps: float | None = None) -> dict:
         seen = f"{many} like it seen on sale in the last {LATELY} days. "
     else:
         seen = ""
-    if n >= quick_sale.FEW:
+    if n >= quick_sale.SURE:
         return {"level": "fair", "words": f"{seen}What like ones typically ask, cut to what {n} of your own {name} brought of it. Half of such prices were within {near:.1f} times, and never more than the third cheapest as good asks"}
+    if n >= quick_sale.FEW:
+        return {"level": "rough", "words": f"{seen}What like ones typically ask, cut to what the {n} {name} you have sold brought of it. Rough: so few say little, so sell one before making more"}
     return {"level": "rough", "words": f"{seen}You have sold {n or 'no'} {name}{' so far' * (n > 0)}, so it is counted at {got['share']:.0%} of what like ones typically ask, as your other kinds brought in the middle. Rough: half of such prices are further off than {near:.1f} times, so sell one before making more"}
 
 

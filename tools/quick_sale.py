@@ -10,7 +10,8 @@ import prices
 import sales
 
 CENTRE = 1.5                # log of the price at which the slope does nothing
-FEW = 5                     # own sales of a kind before it speaks for itself. What stood unsold only says "less": one sale and a few unsold junk ones had put a whole kind at a twelfth of its asks
+FEW, SURE = 2, 5            # own sales of a kind before it speaks for itself, and before that is more than rough. At five, sales that came between were planned at half of what they brought: what is learned of a kind is pulled to
+# the others already (half of own sales, kept out of it: typically 1.43 times off, where five gave 1.55, 2027-01-02). What stood unsold only says "less": one sale and a few unsold junk ones had put a whole kind at a twelfth of its asks
 UNSOLD, UNSOLD_OFF = math.log(0.58), math.log(1.9)   # the same for a kind never sold, where this copy has no sales at all: the middle of twelve kinds, 2027-01-02
 LEAST = 0.1          # own sales within a day went at 0.14 to 0.58 of the price in the middle of each price band: far under that is the correction overreaching
 
