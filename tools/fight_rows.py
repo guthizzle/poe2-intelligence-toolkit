@@ -91,6 +91,13 @@ def compounds(pob_id: str) -> dict:
     return next((r for r in _table("fight_compound") if r["pob_id"] == pob_id), {})
 
 
+def compound_goal(skill: str) -> str:
+    """The damage of such a skill as a formula over PoB's numbers (tools/formula.py), "" for every other skill. Judged by PoB's DPS alone, what makes its burn bigger
+    looks worth a tenth of what it is: the burn is most of its damage, and PoB counts one Ignite of a hundred."""
+    use = next((r for r in _table("fight_compound") if r["name"] == skill), None)
+    return use and f"({use['holds_s']:g} - {use['wind_up']:g}/speed) * (hit_dps/max({use['holds_s']:g}, [{skill}].cooldown) + speed*hit/100*dot_dps)" or ""
+
+
 def bursts() -> list[dict]:
     """Every known spread or explosion of a dying enemy."""
     return _table("pack_burst")

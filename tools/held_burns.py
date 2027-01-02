@@ -13,7 +13,7 @@ STEP = 0.05     # seconds
 
 
 def play(hit: float, burn: float, rate: float, lasts: float, cooldown: float, use: dict, *, every: float, takes: float, seconds: float, life: float = 0.0, seed: str = "1") -> dict:
-    """One fight. hit: the average damage of a hit; burn: damage a second of the Ignite one hit leaves; rate: hits a second; lasts: seconds of an Ignite; use: a row of fight_compound."""
+    """One fight. hit: the average damage of a hit; burn: damage a second of the Ignite one hit leaves; rate: hits a second that land; lasts: seconds of an Ignite; use: a row of fight_compound."""
     rng, t, began, free, count = random.Random(seed), 0.0, None, 0.0, 0.0
     dodge = rng.expovariate(1 / every)
     now = before = (0.0, 0.0)        # a burn: (damage a second, when it ends): of this use, and of the one before
@@ -39,12 +39,14 @@ def play(hit: float, burn: float, rate: float, lasts: float, cooldown: float, us
     return {"time_s": t, "hits": hits, "burned": burned, "killed": bool(life) and hits + burned >= life, "held": held, "lit": lit}
 
 
-def fights(row: dict, use: dict, *, every: float, takes: float, seconds: float, life: float, n: int, seed: int) -> dict:
+def fights(row: dict, use: dict, *, every: float, takes: float, seconds: float, life: float, n: int, seed: int, lands: float = 1.0) -> dict:
     """n fights of a row of Pob.parts, in the shape of fight_play.fights."""
     crit, burn = row["crit"] / 100, row["ailments"]["ignite"]
+    rate = row["hits_ps"] * lands       # PoB has the misses in the damage of a hit, and an Attack that misses leaves no Ignite
     hit = row["plain"] * (1 - crit) + row["crit_hit"] * crit
+    hit /= lands
     each = (burn["plain"] * burn["on_hit"] / 100 * (1 - crit) + burn["crit"] * burn["on_crit"] / 100 * crit)
-    all_ = [play(hit, each, row["hits_ps"], burn["seconds"], row["cooldown"], use, every=every, takes=takes, seconds=seconds, life=life, seed=f"{seed}.{i}") for i in range(n)]
+    all_ = [play(hit, each, rate, burn["seconds"], row["cooldown"], use, every=every, takes=takes, seconds=seconds, life=life, seed=f"{seed}.{i}") for i in range(n)]
     time = sum(f["time_s"] for f in all_)
     luck = sorted((f["hits"] + f["burned"]) / f["time_s"] for f in all_)
     return {"dps": sum(f["hits"] + f["burned"] for f in all_) / time, "low_luck": luck[int(0.1 * n)], "high_luck": luck[min(n - 1, int(0.9 * n))], "time_s": time / n, "killed": sum(f["killed"] for f in all_) / n,

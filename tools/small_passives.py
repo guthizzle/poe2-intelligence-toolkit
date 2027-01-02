@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fight_rows  # noqa: E402
 import tree_path as tp  # noqa: E402
 from formula import Formula  # noqa: E402
 
@@ -125,6 +126,8 @@ class OnBuild:
     """One open loadout, scored the way the searches do: percent of the goal, and `life` for a percent of effective life."""
 
     def __init__(self, pob, nodes: dict[int, dict], cls: str, alloc: set[int], goal: str = GOAL, life: float = LIFE):
+        if goal == GOAL and (held := fight_rows.compound_goal(pob.view()["context"]["main_skill"])):
+            goal = f"({held}) * area ** 0.5"
         self.pob, self.nodes, self.goal, self.life, self.alloc = pob, nodes, Formula(goal), life, set(alloc)
         self.graph = tp.main_graph(nodes, self.alloc)
         self.start = next(i for i, n in nodes.items() if isinstance(n, dict) and cls in tp._vals(n.get("classesStart")))

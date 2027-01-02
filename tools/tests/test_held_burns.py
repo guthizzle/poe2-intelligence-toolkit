@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import fight_rows  # noqa: E402
 import fights  # noqa: E402
+import formula  # noqa: E402
 import held_burns as hb  # noqa: E402
 
 USE = {"holds_s": 5.0, "least_s": 3.0, "wind_up": 0.0}
@@ -50,6 +51,17 @@ class Held(unittest.TestCase):
         self.assertGreater(r["likely"]["dps"], 20 * 100)
         self.assertIsNone(fights.compounding([{**ROW, "id": "MadeUpPlayer"}]))
         self.assertEqual(fight_rows.compounds("WyvernFlameBreathPlayer")["gem"], "flame-breath")
+
+    def test_a_hit_that_misses_leaves_no_ignite(self):
+        how = {"every": 8.0, "takes": 0.6, "seconds": 30.0, "life": 0.0, "n": 5, "seed": 1}
+        all_, most = hb.fights(ROW, USE, **how), hb.fights(ROW, USE, **how, lands=0.5)
+        self.assertAlmostEqual(most["dps"] / all_["dps"], 0.5, places=2, msg="half the hits were added to the burn that never landed")
+
+    def test_what_makes_its_burn_bigger_is_judged_by_the_burns_of_a_whole_use(self):
+        goal = formula.Formula(fight_rows.compound_goal("Flame Breath"))
+        of = lambda burn: goal.of({"speed": 20, "hit": 100, "hit_dps": 1e6, "dot_dps": burn, "skills": {"Flame Breath": {"cooldown": 6.0}}})  # noqa: E731
+        self.assertGreater(of(1.1e5) / of(1e5), 1.08, "a tenth more burn is worth nearly a tenth, where PoB's DPS says one percent")
+        self.assertEqual(fight_rows.compound_goal("Comet"), "", "every other skill is judged by PoB's DPS")
 
 
 if __name__ == "__main__":

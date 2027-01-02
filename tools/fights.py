@@ -400,12 +400,12 @@ def compounding(rows: list[dict]) -> dict | None:
     return next((r for r in rows if r.get("main") and r["picked"] and r["hits_ps"] > 0 and fight_rows.compounds(r["id"]) and (r.get("ailments") or {}).get("ignite", {}).get("seconds")), None)
 
 
-def held_down(row: dict, life: float, seconds: float, n: int, seed: int, cases=CASES) -> dict:
+def held_down(row: dict, life: float, seconds: float, n: int, seed: int, cases=CASES, lands: float = 1.0) -> dict:
     """The fight of such a skill (held_burns.py): low, likely and high are how often the boss makes you let go."""
     use, takes = fight_rows.compounds(row["id"]), fight_rows.setting("dodge_takes")
     gaps = {c: fight_rows.setting(f"dodge_every_{c}") for c in CASES}
     return {"how": f"{row['name']} held for {use['holds_s']:g} s, again and again", "left_out": [], "fights": n, "seed": seed,
-            "cases": {c: held_burns.fights(row, use, every=gaps[c], takes=takes, seconds=seconds, life=life, n=n, seed=seed) for c in cases},
+            "cases": {c: held_burns.fights(row, use, every=gaps[c], takes=takes, seconds=seconds, life=life, n=n, seed=seed, lands=lands) for c in cases},
             "assumed": [f"{row['name']}: every Ignite of one use is added to the next ({use['basis']}): {use['why']} [{use['source']}, keyword/compounding-ignite]",
                         f"you dodge once in {gaps['likely']:g} s on average ({gaps['low']:g} to {gaps['high']:g}), which ends the use, though never before {use['least_s']:g} s, and costs {takes:g} s",
                         "Rage is full all the time, and its Mana lasts (mana_fight.py)"]}
@@ -415,7 +415,7 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
     """The fight for these rows of Pob.parts. m: PoB's numbers for the build (its pools). life: the boss's, in PoB's numbers. recovery: what the map leaves of
     life recovery. Pure: no PoB, so a search can ask it at every try."""
     if (row := compounding(rows)) and not told["plan"].get("cycle"):
-        return held_down(row, life, seconds or fight_rows.setting("longest"), n or int(fight_rows.setting("fights")), seed if seed is not None else int(fight_rows.setting("seed")), cases)
+        return held_down(row, life, seconds or fight_rows.setting("longest"), n or int(fight_rows.setting("fights")), seed if seed is not None else int(fight_rows.setting("seed")), cases, max(m.get("hit") or 100, 1) / 100)
     m = all_hits(rows, m)
     playing, pressed, left = in_play(rows, told)
     told = {**told, "pressed": pressed, "poison_rate": m.get("poison_rate")}
