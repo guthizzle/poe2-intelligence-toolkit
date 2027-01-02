@@ -7,8 +7,8 @@ crafts and no note is a source (decision 0047).
 
 1. `python tools/craft.py best --bank <divines>`: routes that passed their readers (step 4) and that this money carries through bad luck, most profit a craft first, with how long each is.
    Older than 3 days: find them again. Agents: `get_crafts`.
-2. **What to craft?** `python tools/craft.py sweep --bank <divines>` (hours, in the background): every base with 12 saved listings, on equal terms. One base: `find "<base>" --bank <divines>`. Missing listings: one booked search (`price.md`). Starts over a day old are mostly gone: book the searches of `craft_starts.py` first, rare ones and `--magic`.
-   A craft is short, medium or long (table `craft_length`, by what it starts from and how much it uses): show that beside its profit, never a profit an hour or minutes. About 10 divines is fine at the lower end of medium, a long one should bring clearly more. Dearest first, leave none out.
+2. **What to craft?** `python tools/craft.py sweep --bank <divines>` (hours, in the background): every base with 12 saved listings, on equal terms. One base: `find "<base>" --bank <divines>`. Listings missing: `price.md`. It tries starts nobody listed too (`find --unseen`): look for those that pay. Starts a day old are mostly gone: first book `craft_starts.py`, also `--magic`.
+   A craft is short, medium or long (table `craft_length`, by what it starts from and how much it uses): show that beside its profit, never a profit an hour. About 10 divines is fine at the lower end of medium, a long one should bring clearly more. Dearest first.
    **You know the finished item?** `find "<base>" --want "<line it must have>" --any "<line>" --any "<line>" --least 2`. Each number is the least that will do. On an amulet +4 is
    `--want "+3 to Level of all Spell Skills" --want "+20% to Maximum Quality"`. Your own start: `--start "<line>; <line> (locked)" --start-cost <div>`.
    **To keep it**? `--own`: the cost until one is finished, failures sold, or not: `--misses-worthless`. Name all six lines, one of them a bone's: the search stops at what is named

@@ -87,6 +87,9 @@ class Engine:
         return self("look", items=items)
 
 
+UNSEEN, UNSEEN_COST = 6, 1.0   # starts nobody listed that a search looks at, and what one is counted at until its price is known
+
+
 def odd_key(text: str) -> str:
     """How finder.js names a line the base can't roll: sim.js norm()."""
     return "~" + re.sub(r"\s+", " ", re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)|\d+(?:\.\d+)?", "#", text.lower().replace("\n", " / "))).strip()
@@ -505,6 +508,25 @@ class Finder:
         return {"rarity": rarity, "lines": out, "runes": [], "sockets": 0, "ilvl": min(level, self.level), "cost": cost, "listed": len(saved), "seen": f"{max(r['time'] for r in saved):%Y-%m-%dT%H:%MZ}" if saved else None,
                 "why": "that very item, at what it asks" + (f": {len(saved)} as good {'was' if len(saved) == 1 else 'were'} listed for no more within {market.LIVE} hours of the newest" if saved else "")}
 
+    def unseen(self, have: list[dict], most: int = UNSEEN) -> list[dict]:
+        """Starts no saved listing offers: magic ones with two of the lines that pay most, and rare ones with one of those locked. What was never searched for was never saved, and so a craft
+        that had sold seven times was called a loss for want of its start (2027-01-02). Each is counted at UNSEEN_COST: how far its profit carries says what such a start may cost, and then somebody
+        looks for it (craft_starts.py --craft)."""
+        tiers = defaultdict(list)
+        for m in self.lines:
+            if m["src"] == "roll" and m["side"] in self.places and (m["level"] or 0) <= self.level and re.search(r"\d", m["text"]):
+                tiers[m["side"], market.shape(m["text"])].append(m)
+        line = lambda m, locked=False: {"text": market.middle(m["text"]), "side": m["side"], "made": "roll", "locked": locked}  # noqa: E731
+        start = lambda rarity, lines: {"rarity": rarity, "lines": lines, "runes": [], "sockets": 0, "ilvl": self.level, "cost": UNSEEN_COST, "listed": 0, "seen": None, "why": "assumed: nobody looked for such a start yet, so its price is a guess"}  # noqa: E731
+        worth = lambda starts: self.value(self.prices, self.engine.look([s | {"rarity": "rare"} for s in starts])) if starts else []  # noqa: E731
+        picks = [l[-2] if len(l) > 3 else l[-1] for l in (sorted(l, key=lambda m: m["level"] or 0) for l in tiers.values())]   # the best tier of a line with many is hardly ever for sale
+        ranked = [m for v, m in sorted(zip(worth([start("rare", [line(m)]) for m in picks]), picks), key=lambda x: -x[0])]
+        side = {s: [m for m in ranked if m["side"] == s][:most] for s in self.places}
+        pairs = [start("magic", [line(a), line(b)]) for a in side.get("prefix", ()) for b in side.get("suffix", ())]
+        pairs = [s for _, s in sorted(zip(worth(pairs), pairs), key=lambda x: -x[0])][:most]
+        locked = [start("rare", [line(m, True)]) for m in ranked[:max(1, most // 2)]] if self.places["prefix"] > 2 else []
+        return [s for s in pairs + locked if not any(h["rarity"] == s["rarity"] and market.covers(h["lines"], s["lines"]) for h in have)]
+
     def note(self, text: str) -> None:
         self.say(f"[{time.time() - self.clock:4.0f} s] {text}")
 
@@ -897,7 +919,7 @@ class Finder:
             p.pool.shutdown(cancel_futures=True)
 
 
-def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, keep: int = 4, dears: tuple[float, ...] = (0.0,), say=print, aim: Aim | None = None, own: tuple[str, float] | None = None, rarity: str = "", deep: int = 0, fresh: float = 0) -> tuple[Finder, list[dict]]:
+def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, keep: int = 4, dears: tuple[float, ...] = (0.0,), say=print, aim: Aim | None = None, own: tuple[str, float] | None = None, rarity: str = "", deep: int = 0, fresh: float = 0, unseen: bool = False) -> tuple[Finder, list[dict]]:
     """The best plans for a base, judged, best first. own: a start named by its lines and its cost, instead of what saved listings offer. rarity: only starts of this kind.
     deep: so many of the best starts are searched once more, each alone."""
     f = Finder(base, level, say, aim=aim)
@@ -936,7 +958,10 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
         return done
 
     done = search(starts, keep)
-    for r in sorted((r for r in done if r["profit"] > 0), key=lambda r: -r["profit"])[:0 if len(starts) == 1 or f.costing else deep]:
+    if unseen and not own and (more := f.unseen(starts)):   # a search of their own: at a guessed price they would push the ones on sale out of this one
+        f.note(f"{len(more)} starts that nobody listed, each counted at {UNSEEN_COST:g} div until somebody looks for one")
+        done += search(more, keep)
+    for r in sorted((r for r in done if r["profit"] > 0), key=lambda r: -r["profit"])[:0 if len(starts) == 1 and not unseen or f.costing else deep]:
         # A search shared by many starts stops before it sees what to do with their misses: one that made 25 sold them, and by itself it made 40 by desecrating them once more.
         f.note(f"alone, as deep as all of them together: {words(f.engine.look([r['start']])[0], f.places)}")
         done += search([r["start"]], 1, (r["dear"],))

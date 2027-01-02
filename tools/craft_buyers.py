@@ -216,6 +216,8 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
         out.append(f"what it starts from is a lucky find, last seen for sale {old:.0f} hours ago: look whether one can be bought before anybody counts on it")
     if any(b["what"] == "start price" and "on other bases" in b["says"] for b in r.get("basis", ())):
         out.append(f"nobody listed such a {r['base']} to start from, only the same lines on other bases: search for one before anybody counts on its price")
+    if any(b["what"] == "start price" and "nobody looked for such a start" in b["says"] for b in r.get("basis", ())):
+        out.append("its start is a guess: no saved listing offers one, as nobody looked. Search for it first (craft_starts.py --craft <id>)")
     if all_sold:
         for text in goods(1):
             kept = sum(p["met"] for p in sold if kinds([text]) <= kinds(goods(p["n"])))

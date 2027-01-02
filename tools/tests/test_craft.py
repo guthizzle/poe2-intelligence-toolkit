@@ -63,6 +63,23 @@ class Streaks(unittest.TestCase):
         self.assertEqual(craft.streaks(rows, {("b", "craft_a")})["craft"][0], 1)
 
 
+class Unseen(unittest.TestCase):
+    def test_starts_nobody_listed_are_looked_at_too(self):
+        mod = lambda side, text, level, src="roll": {"side": side, "text": text, "level": level, "src": src}  # noqa: E731
+        f = route_finder.Finder.__new__(route_finder.Finder)
+        f.level, f.places, f.prices = 82, {"prefix": 3, "suffix": 3}, None
+        f.lines = [mod("prefix", f"Adds {n} to {n} Fire damage to Attacks", n) for n in (10, 20, 30, 40)] + [mod("prefix", "+(5-9) to maximum Life", 1), mod("suffix", "+1 to Level of all Projectile Skills", 20),
+                   mod("suffix", "+2 to Level of all Projectile Skills", 60), mod("suffix", "+3 to Level of all Projectile Skills", 90), mod("suffix", "+9 to Dexterity", 1), mod("suffix", "+99 to Spirit", 1, "abyss")]
+        f.engine = type("E", (), {"look": staticmethod(lambda items: items)})
+        price = {"Fire": 5, "Level": 20, "Life": 1, "Dex": 0}
+        f.value = lambda pool, shown: [sum(v for x in s["lines"] for k, v in price.items() if k in x["text"]) for s in shown]
+        got = f.unseen([], 2)
+        self.assertEqual([x["text"] for x in got[0]["lines"]], ["Adds 30 to 30 Fire damage to Attacks", "+2 to Level of all Projectile Skills"], "the best pair, one tier below the top where there are many, within the item level")
+        self.assertEqual([(s["rarity"], s["lines"][0]["locked"]) for s in got], [("magic", False)] * 2 + [("rare", True)])
+        self.assertTrue(all(s["listed"] == 0 and "nobody looked" in s["why"] for s in got))
+        self.assertEqual(len(f.unseen(got[:1], 2)), 2, "one that is for sale is searched with its own price")
+
+
 class Engine(unittest.TestCase):
     """Only the big physical line is worth anything: 1 white in 20 gets it, and an Orb of Annulment clears a miss."""
 
@@ -304,19 +321,20 @@ class Market(unittest.TestCase):
             b = craft_weapon.together({"base": "Oak Staff"}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 1.5)
         self.assertEqual(sorted(b["lines"]), [60, 118, 120], "one at 0.5 that leaves more than one at 9 is taken before it")
 
-    def test_a_start_with_one_level_more_is_named(self):
+    def test_a_start_with_one_level_more_is_followed_at_prices_of_its_own(self):
         import craft_weapon as w
         lv, fire = "+4 to Level of all Melee Skills", "Adds 1 to 9 Fire Damage"
-        r = {"places": [{"lines": [{"text": fire, "side": "prefix"}, {"text": lv, "side": "suffix"}]}]}
+        r = {"start_cost": 3.0, "places": [{"lines": [{"text": fire, "side": "prefix"}, {"text": lv, "side": "suffix"}]}]}
         on_sale = lambda x: [(100.0, 10.0, "", "strong"), (90.0, 12.0, "", "dear and weaker")] if "+5" in x["places"][0]["lines"][1]["text"] else []  # noqa: E731
-        played = []
-        sums = lambda made, r, tries: played.append(made["buy"]["want"]) or {"sums": {"sure": 20.0, "middle": 6.0, "loses": 0.1}}  # noqa: E731
-        with mock.patch.multiple(w, starts=on_sale, asks=lambda r: [1], work_out=sums):
-            row = w.one_level_more({"sure": 9.0, "buy": {"want": [fire, lv]}}, r)
-        self.assertEqual(played, [["strong", "+5 to Level of all Melee Skills"]], "one that is dearer and weaker isn't played")
-        self.assertIn("2 with +5 to Level of all Melee Skills on sale", row[2])
-        self.assertIn("+20.0 div on average, +6.0 usually, and 10% lose", row[2])
-        self.assertIn("The best on sale, strong at 10 div, makes 20 div on average", row[3], "said beside the base, as it makes more than this craft")
+        played, nets = [], [0.0, 16.0, 74.0]
+        sums = lambda made, r, tries: played.append(made["buy"]["want"]) or {"calc": "its own", "sums": {"sure": 20.0, "middle": 6.0, "loses": 0.1, "nets": nets, "bad": 12.0}, "weaker": [[80, 24.0, 12.0, [0.0, 12.0, 60.0], 1.0]], "stronger": []}  # noqa: E731
+        with mock.patch.multiple(w, starts=on_sale, asks=lambda r: [1], work_out=sums, search=lambda *a: "link"):
+            up = w.one_level_more({"sure": 9.0, "buy": {"want": [fire, lv]}}, r)
+            self.assertIsNone(w.one_level_more({"sure": 30.0, "buy": {"want": [fire, lv]}}, r), "it makes less than the craft itself")
+        self.assertEqual(played[0], ["strong", "+5 to Level of all Melee Skills"], "one that is dearer and weaker isn't played")
+        self.assertEqual((up["levels"], up["calc"], up["link"]), ("+5 to Level of all Melee Skills", "its own", "link"))
+        self.assertEqual(up["table"][0][:3], [100, 13.0, 17.0])
+        self.assertIn("+20.0 div on average, +6.0 usually, and 10% lose", up["rests"][2])
 
     def test_weak_ones_are_priced_by_own_sales_and_a_line_beside_the_damage_counts(self):
         import craft_weapon as w

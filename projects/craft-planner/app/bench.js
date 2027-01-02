@@ -28,7 +28,9 @@ function guide(points, once = null) { if (!points.length) return []; const kinds
   for (const x of good) { const l = levels.at(-1); if (l && side(l[0]) === side(x) && (x.by >= .78 * l[0].by || l[0].by - x.by < .8)) l.push(x); else levels.push([x]); }
   for (let i = 1; i < levels.length; i++) if (one(levels[i]) && one(levels[i]) === one(levels[i - 1]) && side(levels[i][0]) === side(levels[i - 1][0])) levels[i - 1].push(...levels.splice(i--, 1)[0]);
   const ends = l => ({ lo: Math.min(...l.map(x => x.by)), hi: Math.max(...l.map(x => x.by)) }), seen = new Set();
-  return [...levels.map(l => ({ ...ends(l), least: [...kinds].flatMap(([kind, k]) => { const mine = k.filter(x => l.includes(x)); if (!mine.length) return []; const top = !seen.has(kind); seen.add(kind); return [{ kind, text: mine[0].text, top, any: mine[0] === k[0] }]; }) })), ...(rest.length ? [{ ...ends(rest), least: [], rest: true }] : [])]; }
+  return [...levels.map(l => ({ ...ends(l), least: [...kinds].flatMap(([kind, k]) => { const mine = k.filter(x => l.includes(x)); if (!mine.length) return []; const top = !seen.has(kind); seen.add(kind); return [{ kind, text: mine[0].text, top, any: mine[0] === k[0] }]; }) })), ...(rest.length ? [{ ...ends(rest), least: [], rest: true, done: finished(rest) }] : [])]; }
+/* Of lines worth about the same: the kinds that finish the item, where others need one more paid step for it. A price that is sure comes before the same one on average. */
+function finished(l) { const by = new Map(); for (const x of l) by.set(x.kind, [...(by.get(x.kind) || []), x]); const all = [...by].filter(([, k]) => k.every(x => x.done)).map(([kind]) => kind); return all.length < by.size ? all.slice(0, 2) : []; }
 /* The level an offered line stands in, 0 the best: what somebody reads off the guide. */
 const level = (g, kind, text) => { const i = g.findIndex(l => l.least.some(x => x.kind === kind && mean(text) >= mean(x.text) - 1e-9)); return i < 0 ? g.length - 1 : i; };
 return { change, follows, whose, guide, level, mean };

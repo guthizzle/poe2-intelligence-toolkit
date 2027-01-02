@@ -698,7 +698,7 @@ def cmd_find(a) -> int:
         raise SystemExit("--start needs --start-cost: what it asks, in divines")
     if aim:
         aim.left_out = f"{'; '.join(short)}: {a.short}" if short else ""
-    f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True), own=(a.start, a.start_cost) if a.start else None, rarity=a.rarity, deep=a.deep, fresh=a.fresh)
+    f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True), own=(a.start, a.start_cost) if a.start else None, rarity=a.rarity, deep=a.deep, fresh=a.fresh, unseen=a.unseen)
     if not found:
         f.close()
         print(f"{a.base}: no {a.rarity} start on sale")
@@ -764,7 +764,7 @@ def cmd_sweep(a) -> int:
 
     def one(base: str, places: int, deep: int = 0) -> tuple[str, dict | None]:
         t = time.time()
-        got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), "--fresh", str(a.fresh), *(["--deep", str(deep)] if deep else [])], capture_output=True, text=True, encoding="utf-8")
+        got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), "--fresh", str(a.fresh), *([] if a.fresh else ["--unseen"]), *(["--deep", str(deep)] if deep else [])], capture_output=True, text=True, encoding="utf-8")
         with turn:
             rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if not r["aim"]] if not got.returncode else []
             r = max(rows, key=gain, default=None)
@@ -1377,6 +1377,7 @@ def main() -> int:
     f.add_argument("--deep", type=int, default=0, metavar="N", help="search the N best starts once more, each alone with as many places as all had together: twice as good a plan for a craft whose misses can be worked on")
     f.add_argument("--start", help="start from this and nothing else: a rare's lines with their rolls, ; between them, (locked) after a fractured one, (crafted) after a crafted one; \"magic: <lines>\" or \"white\"")
     f.add_argument("--start-cost", type=float)
+    f.add_argument("--unseen", action="store_true", help="also from starts that no saved listing offers, each counted at 1 div: how far the profit carries says what one may cost. What pays gets a search (craft_starts.py --craft <id>)")
     f.add_argument("--account", default="main")
     f.add_argument("--dry", action="store_true", help="don't save")
     f.add_argument("--short", metavar="WHY", help="with --own: why the finished item needs fewer than all its lines, or none that only a bone gives")

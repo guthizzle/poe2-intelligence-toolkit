@@ -29,6 +29,7 @@ import craft
 import craft_market as market
 import craft_page
 import craft_sim
+import craft_weapon
 import prices
 import route_finder
 
@@ -333,7 +334,14 @@ def main() -> int:
         return 0 if mixed_up(made, [start_of(r)], print) else 1
     f = route_finder.Finder(r["base"], say=lambda text: None)
     try:
-        return 0 if check(made, r, f, a.tries) else 1
+        fine = check(made, r, f, a.tries)
+        if up := made["crafts"][0].get("up"):   # the same page's craft from a base with one +level more
+            print("\nFrom one with " + up["levels"] + ":")
+            other = craft_weapon.started(craft_weapon.one_more(r)[1], up["line"])
+            c = made["crafts"][0]
+            c = c | {"calc": up["calc"], "cost": up["cost"], "up": None, "sure": up["sure"], "buy": c["buy"] | {"table": up["table"], "want": [up["levels"] if "to Level of" in w else w for w in c["buy"]["want"]]}}
+            fine = check(made | {"crafts": [c]}, other, f, a.tries // 2) and fine
+        return 0 if fine else 1
     finally:
         f.close()
 

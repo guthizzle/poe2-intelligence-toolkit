@@ -257,21 +257,57 @@ def search(r: dict, least: float, most: dict) -> str | None:
         return None
 
 
-def one_level_more(made: dict, r: dict) -> list | None:
-    """What the same base with one +level more on it makes: a row for what the craft rests on. Two readers found such starts on sale and no word of them (2027-01-02)."""
+def spaced(rows: list[list[float]], by: int = 20) -> set[float]:
+    """The rows of a table that stand at least so far apart: between two of them the page takes what lies between."""
+    out = [rows[0][0]]
+    for x in rows[1:]:
+        if out[-1] - x[0] >= by:
+            out.append(x[0])
+    return set(out)
+
+
+def allowed(rows: list[list[float]], a: float) -> float:
+    """The most to pay for one of this average damage, as the page's own along() in lookup.js reads it off the table."""
+    i = next((i for i, x in enumerate(rows) if a >= x[0]), None)
+    if i is None:
+        return 0.0
+    if not i:
+        return rows[0][1]
+    low, high = rows[i], rows[i - 1]
+    return math.floor(10 * (low[1] + max(high[1] - low[1], 0) * (a - low[0]) / (high[0] - low[0])) + 1e-6) / 10
+
+
+def one_more(r: dict) -> tuple[str, dict]:
+    """(its +levels with the first one higher, r with them)."""
     first, lv = r["places"][0], levels(r["places"][0]["lines"])
     up = re.sub(r"\+(\d+)", lambda m: f"+{int(m[1]) + 1}", lv, count=1)
-    other = r | {"places": [first | {"lines": [x | {"text": up} if x["text"] == lv else x for x in first["lines"]]}, *r["places"][1:]]}
+    return up, r | {"places": [first | {"lines": [x | {"text": up} if x["text"] == lv else x for x in first["lines"]]}, *r["places"][1:]]}
+
+
+def one_level_more(made: dict, r: dict) -> dict | None:
+    """The same craft from a base with one +level more, which the page follows at prices of its own: {"levels", "calc", "table", "cost", "link", "said", "rests": a row for what the craft rests on}, or None where none on sale
+    makes more. Every reader found such bases on sale, and a page that only named them was no use (2027-01-02)."""
+    lv, other = levels(r["places"][0]["lines"]), one_more(r)[1]
+    up = one_more(r)[0]
     some = starts(other) if up != lv else []
     if not some or not asks(other):
         return None
     better = sorted({min((x for x in some if x[1] <= y[1]), key=lambda x: -x[0]) for y in some}, key=lambda x: x[1])[:3]   # nothing cheaper is as strong
-    want = lambda x: bought(made, x[3]) | {"buy": made["buy"] | {"want": [x[3], up]}}  # noqa: E731
+    want = lambda x: bought(made, x[3]) | {"buy": made["buy"] | {"want": [x[3], up]}, "cost": x[1]}  # noqa: E731
     with ThreadPoolExecutor(WIDE) as pool:
-        sums = list(pool.map(lambda x: work_out(want(x), started(other, x[3]) | {"start_cost": x[1]}, 1000)["sums"], better))
-    x, s = max(zip(better, sums, strict=True), key=lambda p: p[1]["sure"])
-    return ["one level more", "worked out", f"{len(some)} with {up} on sale, a craft of its own that this page doesn't follow. The best of them, {x[3]} at {x[1]:.3g} div: {s['sure']:+.1f} div on average, {s['middle']:+.1f} usually, and {s['loses']:.0%} lose.",
-            f"One with {up} is another craft. The best on sale, {x[3]} at {x[1]:.3g} div, makes {s['sure']:.0f} div on average: ask Claude to work it out." if s["sure"] > made["sure"] else None]
+        outs = list(pool.map(lambda x: work_out(want(x), started(other, x[3]) | {"start_cost": x[1]}, 1000), better))
+    x, out = max(zip(better, outs, strict=True), key=lambda p: p[1]["sums"]["sure"])
+    s = out["sums"]
+    if s["sure"] <= made["sure"]:
+        return None
+    half = s["middle"] + x[1]   # what an ordinary one brings before the base's own price: the limit leaves half of it, as for the craft itself
+    limit = round(max(x[1], 0.5 * (half + min(x[1], half))), 1)
+    rows = by_one_rule(worth_paying(other | {"start_cost": x[1]}, s, out["weaker"] or [], x[0], limit), (out["weaker"] or []) + (out["stronger"] or []))
+    rows = [x for i, x in enumerate(rows) if not i or i == len(rows) - 1 or x[0] in spaced(rows)]
+    pay = [y for y in some if y[1] <= allowed(rows, y[0])]
+    said = f"{len(pay)} of the {len(some)} seen on sale {'is' if len(pay) == 1 else 'are'} cheap enough" + (f", such as {x[3]} at {x[1]:.3g} div." if x in pay else ".")
+    return {"levels": up, "line": x[3], "sure": round(s["sure"], 4), "calc": out["calc"], "table": rows, "cost": x[1], "said": said, "link": search(other, rows[-1][0], {"amount": math.ceil(rows[0][1]), "unit": "divine"}),
+            "rests": ["one level more", "worked out", f"{len(some)} with {up} on sale. The best of them, {x[3]} at {x[1]:.3g} div: {s['sure']:+.1f} div on average, {s['middle']:+.1f} usually, and {s['loses']:.0%} lose."]}
 
 
 def onto(made: dict, r: dict, buy) -> dict:
@@ -282,18 +318,18 @@ def onto(made: dict, r: dict, buy) -> dict:
     listed, batch = {}, None
     if out["weaker"]:
         limit["table"] = rows = worth_paying(r, s, out["weaker"], average([{"text": x} for x in limit["want"]]), limit["most"]["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(limit["most"]["unit"], cost["Exalted Orb"]))
-        some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
+        some = [x for x in starts(r) if x[1] <= allowed(rows, x[0])]
         listed = {"listed": len(some), "seen": max(x[2] for x in some)} if some else {"listed": 0}
         brings = sorted([[a, m] for a, m, *_ in out["weaker"] + out["stronger"]] + [[average([{"text": x} for x in limit["want"]]), s["sure"] + made["cost"]]])
         if batch := together(r, made, brings, made["sells"]):
             limit["table"] = rows = for_batch(rows, out["weaker"] + out["stronger"], batch)
             limit["most"] = max(limit["most"], {"amount": math.ceil(batch["start"]), "unit": "divine"}, key=lambda m: m["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(m["unit"], cost["Exalted Orb"]))
-            some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
+            some = [x for x in starts(r) if x[1] <= allowed(rows, x[0])]
             listed = {"listed": len(some), "seen": max(x[2] for x in some)}
         limit["table"] = rows = by_one_rule(rows, out["weaker"] + out["stronger"])
         if rows[0][1] > limit["most"]["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(limit["most"]["unit"], cost["Exalted Orb"]):   # the search has to show the strongest ones too
             limit["most"] = {"amount": math.ceil(rows[0][1]), "unit": "divine"}
-        some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
+        some = [x for x in starts(r) if x[1] <= allowed(rows, x[0])]
         listed = {"listed": len(some), "seen": max(x[2] for x in some)} if some else {"listed": 0}
         if some:   # every figure is for one that can be bought: the middle one of them by what it brings, not the finder's example, which may be better than any on sale
             mid = sorted(some, key=lambda x: line(brings, x[0]) - x[1])[len(some) // 2]
@@ -309,9 +345,9 @@ def onto(made: dict, r: dict, buy) -> dict:
             *([["a lord’s omen", "assumed", "all three lines it offers are that lord’s: the omen’s text promises one of them"]] if out["calc"]["lords"] else []),
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
     keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed", "start price", "why it stops with room left") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
-    if r["start_rarity"] == "magic" and (row := one_level_more(made | {"sure": s["sure"]}, r)):
-        mine.append(row[:3])
-        limit["up"] = row[3]
+    row = one_level_more(made | {"sure": s["sure"]}, r) if r["start_rarity"] == "magic" else None
+    if row:
+        mine.append(row.pop("rests"))
     if batch:   # what to have ready and what comes out are for the bases that are really bought: better ones than the middle one get other steps (a bone's second look for 15% of them, and for nearly all of the best: seen by a reader who made four, 2027-01-01)
         rare = [x for x in out["needs"] if x[0] not in {y[0] for y in batch["needs"]}]
         out |= {"needs": batch.pop("needs") + [[x[0], 0.0, 0, 0] for x in rare], "ends": batch.pop("ends")}
@@ -319,7 +355,7 @@ def onto(made: dict, r: dict, buy) -> dict:
     day = s["sure"] * min(made["sells"], 10, listed.get("listed") or 10)
     return made | {k: round(s[k], 4) for k in ("sure", "middle", "loses", "lost", "spent", "bad", "worst", "brings")} | {"profit": round(s["sure"], 4), "day": round(min(day, s["sure"] * made["day"] / max(made["sure"], 0.01) if made["day"] else day), 4), "uses": round(s["uses"]), "third": None if made["third"] is None else round(s["third"], 2),
                    "backed": round(1 - s["beyond"], 4), "needs": made["needs"] | {"orb": cost.get("Artificer's Orb"), "list": [[n, a, b, cost.get(n), c] for n, a, b, c in out["needs"] if a >= 0.05], "rare": [[n, cost.get(n)] for n, a, _, _ in out["needs"] if a < 0.05], "rounds": None},
-                   "rests": mine + keep, **listed, "priced": listed.get("seen") or made["priced"], "batch": batch, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"]}
+                   "rests": mine + keep, **listed, "priced": listed.get("seen") or made["priced"], "batch": batch, "buy": limit, "places": [first | {"to": [], "beside": ""}], "ends": out["ends"], "calc": out["calc"], "up": row}
 
 
 @lru_cache(None)
