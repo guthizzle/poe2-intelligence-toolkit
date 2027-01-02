@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -139,6 +140,28 @@ class Losing(Folder):
         self.save("ledgers/combos.jsonl", combo(2), combo(3))
         self.assertEqual(sorted(self.ids()), [1, 2, 3])
         self.assertEqual(len(self.lost()), 1, "the same loss was reported twice")
+
+    def test_vanished_rows_that_were_never_real_are_taken_out(self):
+        """A replay had written into the real files, and its rows went on counting after the files were right again (2027-01-02)."""
+        self.save("ledgers/combos.jsonl", combo(1), combo(2, "A test"), combo(3, "A test"))
+        self.assertEqual(self.ids(), [1, 2, 3])
+        self.save("ledgers/combos.jsonl", combo(1), combo(3, "A test"))
+        found = records.vanished("combos", {"claim": "A *"})
+        self.assertEqual([row["id"] for _, _, row in found], [combo(2)["id"]], "a row its file still has was among them")
+        records.take_out("combos", found, "a test's")
+        self.assertEqual((sorted(self.ids()), self.lost()), ([1, 3], []))
+        before, why = records.connect().execute("select before, accepted from lost").fetchone()
+        self.assertEqual((json.loads(before)["claim"], why), ("A test", "taken out: a test's"))
+        self.save("ledgers/combos.jsonl", combo(1), combo(3, "A test"), combo(4))
+        self.assertEqual(sorted(self.ids()), [1, 3, 4], "it came back with the next change of its file")
+
+    def test_a_row_of_a_day_to_come_is_only_saved_in_a_folder_of_its_own(self):
+        row = {"id": "x", "at": f"{datetime.now(timezone.utc) + timedelta(days=5):%Y-%m-%dT%H:%M:%SZ}"}
+        records.add("rolls", row)
+        self.assertEqual(len(records.monthly("rolls")), 1)
+        with mock.patch.object(records, "_passing", lambda place: False), self.assertRaises(SystemExit):
+            records.add("rolls", row)
+        self.assertEqual(len(records.monthly("rolls")), 1)
 
     def test_a_vanished_file_is_reported_and_its_rows_still_count(self):
         path = self.save("ledgers/combos.20261223-120000-aaaaaa.jsonl", combo(1))

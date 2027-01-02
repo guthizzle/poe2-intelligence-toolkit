@@ -48,7 +48,8 @@ Tools read all of it from one database, `db/game.sqlite`, which builds itself in
 (`python tools/db.py`, decision 0030).
 
 What you and your agents save (prices, verdicts, combos, gaps...) is read from a second one, `db/records-<version>-<folder>.sqlite`, which fills itself from the
-private folder (`python tools/records.py`, decision 0031). `python tools/check.py` warns when a saved row was changed or vanished.
+private folder (`python tools/records.py`, decision 0031). `python tools/check.py` warns when a saved row was changed or vanished. `accept` says a change was meant, and
+the row still counts. Rows that were never real (a test wrote them) go with `take-out`, in every copy's own database.
 
 `python tools/get.py snapshot_meta` saves a dated snapshot of the meta: prices by itself, the ladder from a browser capture.
 
