@@ -9,7 +9,7 @@ slots at a time, until neither helps or the time is over. Attribute passives are
 of the item it replaces, as far as its sockets go, and their price is in its own.
 
 Limits: a listing doesn't say which level its modifiers ask for, so only the base's is checked. A listing may be gone: the time it was seen is
-shown. Uniques aren't in it (upgrades.py and gear_search.py try those). It never searches the trade site.
+shown. Uniques aren't in it (upgrades.py and gear_search.py try those), nor what the player owns (owned_set.py: run that first). It never searches the trade site.
 Other options are upgrades.py's own: --keep, --hold and --goal (tools/aims.py), --max-divines for each piece, --minutes, --json.
 """
 from __future__ import annotations
