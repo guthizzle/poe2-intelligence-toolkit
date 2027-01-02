@@ -13,7 +13,7 @@ Usage (from anywhere):
   python tools/ledger.py fields <ledger>                 what a row needs
   python tools/ledger.py add <ledger> --json '{...}'     validate, give id/date, append
   python tools/ledger.py show <ledger> [--where k=v] [--grep text]
-  python tools/ledger.py pitch-check "<pitch or plan text>"
+  python tools/ledger.py pitch-check "<pitch or plan text>"      or --file <idea.md>: its ten answers, and whether each has a source that exists
         past verdicts and broken combos that match the text (run before pitching)
   python tools/ledger.py tricks "<skill, items, ascendancy>" [--most n]    checked combinations with these, the best evidence first
   python tools/ledger.py corrections [--mechanic m]      PoB vs game, per mechanic; in-game measurements first
@@ -372,8 +372,62 @@ def pitch_check(text: str) -> list[tuple[str, dict]]:
     return hits
 
 
+QUESTIONS = {   # the owner's ten, 2 January 2027: what an idea answers while it is thought up
+    "what makes it OP": r"what makes it op",    "what skill": r"what skill", "what interaction, if any": r"what interaction(?:,? if any)?", "what resource": r"what resources?", "how it does damage": r"how (?:does it do|it does) damage",
+    "how it clears": r"how (?:does it clear|it clears)", "how it moves fast": r"how (?:does it move|it moves) fast", "how it survives": r"how (?:does it survive|it survives)",
+    "what you press": r"what (?:do you|you) press", "what it needs": r"what (?:does it need|it needs)"}
+PRESS = "what you press"     # proven by its seconds (message_check.played), not by a source
+CHOICE = "what skill"        # a choice: it needs an answer, not a source
+ANY = "what interaction, if any"     # the one where "none" is an answer
+REF = re.compile(r"(?<![\w/-])(?:[a-z][a-z-]*(?:/[a-z0-9][a-z0-9.'_-]*)+(?:#[a-z0-9-]+)?|(?:R|S|T|PM)-\d{4}|(?:C|PV)-\d{4,}|D-[\w./#-]+)|https?://[^\s)\]>]+")
+IN_GAME = {"measured", "confirmed", "likely"}
+
+
+def answers(text: str) -> dict[str, str]:
+    """{question: the answer under it}, for the questions a text asks itself at the start of a line."""
+    at = sorted((m.start(), m.end(), q) for q, words in QUESTIONS.items() if (m := re.search(rf"^[\W\d_]*{words}\b", text, re.I | re.M)))
+    ends = [a for a, _, _ in at[1:]] + [len(text)]
+    return {q: re.split(r"(?m)^#", text[b:end].lstrip(" ,?*:."))[0].strip() for (_, b, q), end in zip(at, ends)}
+
+
+def source_of(ref: str, pages: dict[str, str]) -> str | None:
+    """What this source is, None when it is nothing that can carry an answer: unknown here, or a row that only Path of Building or nobody has shown."""
+    if ref.startswith("http"):
+        return "a web page: land it raw when a build rests on it"
+    if re.match(r"(?:C|PV)-", ref):
+        row = next((r for name in ("combos", "predictions") for r in rows(name) if r["id"] == ref), None)
+        return str(row.get("claim") or row.get("what") or "")[:90] if row and row.get("confidence") in IN_GAME else None
+    return pages.get(ref) or pages.get(ref.split("#")[0])
+
+
+def pages_here() -> dict[str, str]:
+    import find
+    return {r[1]: r[2] for r in find.records()}
+
+
+def unanswered(text: str, pages: dict[str, str] | None = None) -> list[str]:
+    """What an idea leaves open of the ten questions: not asked, unknown, or without a source that exists here."""
+    said, out = answers(text), []
+    pages = pages_here() if pages is None and said else pages or {}
+    for q in QUESTIONS:
+        a = said.get(q, "")
+        refs = REF.findall(a)
+        if not a:
+            out.append(f"{q}: no answer")
+        elif q == PRESS or q == ANY and re.match(r"\W*none\b", a, re.I):
+            continue
+        elif re.search(r"\bunknown\b|\bunproven\b|\bnot sure\b|\bno source\b", a, re.I):
+            out.append(f"{q}: still unknown. Look it up now, or change the idea")
+        elif not any(source_of(r, pages) for r in refs) and (refs or q != CHOICE):
+            out.append(f"{q}: " + (f"{', '.join(refs)} {'is' if len(refs) == 1 else 'are'} no source for that here (not found, or only calculated)" if refs else "no source named, such as [gem/comet] or [mechanics/leech]"))
+        elif gone := [r for r in refs if not source_of(r, pages)]:
+            out.append(f"{q}: {', '.join(gone)} can't carry it (not found here, or only calculated)")
+    return out
+
+
 PARTS = {"where its damage comes from": r"\bdamage\b|\bdps\b|\bhits?\b|\bignites?\b|\bbleed", "the loop: what starts it again": r"\bloop|again|refill|refuel|gives? back|pays?\b|charges?\b|recover|trigger|remnant",
-         "what keeps you alive": r"\bdefen[cs]e|effective life|\balive\b|life bar|mind over matter|evasion|armour|energy shield|\bblock"}
+         "what resource it spends": r"\bmana\b|\blife\b|energy|charges?\b|\brage\b|ward|\bcosts?\b|spirit|ordnance|combo|no cost", "how it clears": r"\bclear|\bpacks?\b|\bscreen|explo|chain|spread",
+         "how it moves fast": r"\bmov(?:e|es|ing|ement)\b|\bspeed|\btravel|\bblink|\bdash|m/s", "what keeps you alive": r"\bdefen[cs]e|effective life|\balive\b|life bar|mind over matter|evasion|armour|energy shield|\bblock"}
 
 
 def not_a_build_yet(text: str) -> list[str]:
@@ -521,7 +575,7 @@ def main(argv: list[str]) -> int:
     a = sub.add_parser("add"); a.add_argument("ledger", choices=LEDGERS); a.add_argument("--json", required=True)
     s = sub.add_parser("show"); s.add_argument("ledger", choices=LEDGERS)
     s.add_argument("--where", action="append", default=[]); s.add_argument("--grep")
-    p = sub.add_parser("pitch-check"); p.add_argument("text")
+    p = sub.add_parser("pitch-check"); p.add_argument("text", nargs="?", default=""); p.add_argument("--file", help="a whole idea: its ten answers, each with its source")
     tr = sub.add_parser("tricks"); tr.add_argument("text", help="skills, items, supports and an ascendancy"); tr.add_argument("--most", type=int, default=20)
     c = sub.add_parser("corrections"); c.add_argument("--mechanic")
     v = sub.add_parser("value"); v.add_argument("--build"); v.add_argument("--by", default="dps", help="delta key without _pct: dps, ehp, rarity, res...")
@@ -561,8 +615,16 @@ def main(argv: list[str]) -> int:
     elif args.cmd == "tricks":
         print("\n".join(f"- {x}" for x in tricks(*named_in(args.text), args.most)) or "No checked combination has one of these. That says nothing about them.")
     elif args.cmd == "pitch-check":
+        args.text = Path(args.file).read_text(encoding="utf-8") if args.file else args.text
         hits = pitch_check(args.text)
-        if lacks := not_a_build_yet(args.text):
+        if args.file or len(answers(args.text)) > 2:
+            pages = pages_here()
+            open_ = unanswered(args.text, pages)
+            print("\n".join(["NOT THOUGHT THROUGH YET:", *(f"  {x}" for x in open_)]) if open_ else "All ten questions have an answer with a source that exists. Whether each source says that is for you to read:")
+            for q, said in answers(args.text).items():
+                for ref in dict.fromkeys(REF.findall(said)):
+                    print(f"  {q}: {ref} is {source_of(ref, pages) or 'NO SOURCE'}")
+        elif lacks := not_a_build_yet(args.text):
             print(f"NOT A BUILD YET, so no pitch: it doesn't name {'; '.join(lacks)}. A line that breaks a limit is a piece of a build. Find the skill that kills with it, or keep it as a piece.")
         if none_yet("verdicts"):
             print(none_yet("verdicts") + " Only broken combos were checked.")

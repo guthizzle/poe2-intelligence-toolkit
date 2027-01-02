@@ -2,6 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import engine  # noqa: E402
@@ -73,8 +74,26 @@ class Found(unittest.TestCase):
 class Pitch(unittest.TestCase):
     def test_a_broken_limit_alone_is_no_build(self):
         self.assertIn("its main skill", ledger.not_a_build_yet("Turn human: burn all Rage and heal 1% of life for each"))
-        self.assertEqual(ledger.not_a_build_yet("Falling Thunder Invoker: each Power Charge is 50% more damage and pays mana back, which is the life bar"), [])
+        self.assertEqual(ledger.not_a_build_yet("Falling Thunder Invoker: each Power Charge is 50% more damage and pays mana back, which is the life bar; its wave clears packs while you dash on"), [])
+        self.assertEqual(ledger.not_a_build_yet("Falling Thunder Invoker: each Power Charge is 50% more damage and pays mana back, which is the life bar"), ["how it clears", "how it moves fast"])
         self.assertNotIn("its main skill", ledger.not_a_build_yet("Shaman with Maul"))        # a skill that an item gives
+
+    def test_an_idea_answers_ten_questions_with_sources_that_exist(self):
+        pages = {"gem/spark": "Spark", "mechanics/leech": "Leech"}
+        said = {q: f"{q[0].upper()}{q[1:]}? So it does [gem/spark]." for q in ("what makes it OP", "what skill", "what resource", "how does it do damage", "how does it clear", "how does it move fast", "how does it survive", "what does it need")}
+        said |= {"int": "3. What interaction, if any? None.", "press": "What do you press? 0 s Spark."}
+
+        def left(**more):
+            return ledger.unanswered("\n".join({**said, **more}.values()), pages)
+        self.assertEqual(left(), [])
+        self.assertEqual(len(ledger.unanswered("A fine build", pages)), 10)
+        self.assertIn("still unknown", left(**{"how does it clear": "How does it clear? It chains, unproven [gem/spark]."})[0])
+        self.assertIn("no source named", left(**{"what resource": "What resource? Mana."})[0])
+        self.assertIn("gem/sparkle", left(**{"what skill": "**What skill?** [gem/sparkle]"})[0])
+        self.assertEqual(left(int="What interaction, if any? It leeches [mechanics/leech#rate]."), [])
+        with mock.patch.object(ledger, "rows", return_value=[{"id": "C-0001", "confidence": "pob-result", "claim": "much"}, {"id": "C-0002", "confidence": "measured", "claim": "much"}]):
+            self.assertIn("only calculated", left(**{"what skill": "What skill? [C-0001]"})[0])
+            self.assertEqual(left(**{"what skill": "What skill? [C-0002]"}), [])
 
 
 if __name__ == "__main__":

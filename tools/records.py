@@ -493,6 +493,7 @@ KINDS: dict[str, Kind] = {
     "last-reads": Kind("last_read", ("owner-records/last-reads/*.jsonl",), same("id", "at", "job_id", "kind", "subject", "asked", "message", "reader", "verdict", "read_at"), ("id", "at"),
                        lambda row, save: {}, _lines("last_read_line", shown="shown", objections="objection", answered="answered", slips="slip", causes="cause")),
     "review-causes": Kind("review_cause", ("build-records/review-causes/*.jsonl",), same("id", "at", "job_id", "kind", "cause", "event", "sort", "said", "subject", "review", "proof", "reader"), ("id",)),
+    "idea-scores": Kind("idea_score", ("build-records/idea-scores/*.jsonl",), same("id", "at", "job_id", "idea", "question", "score", "basis", "why", "reader", "review"), ("id",)),
     "effort-reviews": Kind("effort_review", ("build-records/effort-reviews/*.jsonl",), same("id", "at", "build", "minutes", "reader"), ("id", "at"), parts=_weighed),
     "owner-tests": Kind("owner_test", ("owner-records/tests/*.jsonl",), same("id", "at", "place", "title", "build", "picked", "minutes", "why", "until", "pass", "fail",
                                                                              "why_dropped", record="film", added="added_at", dropped="dropped_at"), ("id", "at"), _outcome,

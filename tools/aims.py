@@ -21,6 +21,8 @@ Banned can be: passive, item (a unique), modifier, rune, support. Words without 
 --goal   what to raise, a formula over PoB's numbers (tools/formula.py): "[Spark].dps", "dps * area ** 0.5 * move". Without it, Full DPS
 --hold   a line that must be true at the end: "move >= 1.3", "str >= 400", "life_leech - life_cost_ps >= 500". May repeat.
          "travel >= 10" holds metres a second the fastest way this loadout has: Blink, dash, dodge roll or running (tools/map_speed.py)
+         In a build job an endgame loadout is held to the owner's travel speed and to the area its main skill has now, without being asked: a search that
+         only hears of damage sells both, and that is found out at the end. A line or goal of your own about travel, move or roll, or about area or radius, takes its place
 """
 from __future__ import annotations
 
@@ -40,6 +42,7 @@ BAN = ("passive", "item", "modifier", "rune", "support")
 SLOT = re.compile(r"(?:Weapon [123](?: Swap)?|Helmet|Body Armour|Gloves|Boots|Amulet|Ring [123]|Belt|Quiver|Flask [12]|Charm [1-6]|Jewel \d+)", re.I)
 RARITIES = {"uniques": "UNIQUE", "rares": "RARE"}
 SHORT, FELL = 3.0, 0.05   # what falling short of a line costs, in shares of the goal: for all of it, and for falling short at all
+SAME_AREA = 0.95          # of the area it has now: a search may round, not sell it (our choice)
 KIND = "search-aims"
 TRAVEL = re.compile(r"\btravel\b")     # metres a second, in a goal or a line: written out for the loadout at hand (travelling)
 
@@ -268,10 +271,35 @@ def of(a: argparse.Namespace) -> Aims:
     """The aims of a command: the saved set it names, with its own words added. Its own goal counts before the set's."""
     s = saved(a.aims) if a.aims else {}
     goal, hold = a.goal or s.get("goal", ""), [*s.get("hold", ()), *a.hold]
+    hold += usual(a, goal, hold)
     if any(TRAVEL.search(x) for x in (goal, *hold)):
         way = travelling(getattr(a, "build", None), getattr(a, "loadout", None))
         goal, hold = TRAVEL.sub(way, goal), [TRAVEL.sub(way, x) for x in hold]
     return Aims([*s.get("keep", ()), *a.keep], [*s.get("ban", ()), *a.ban], goal, hold, a.aims or "")
+
+
+def usual(a: argparse.Namespace, goal: str, hold: list[str]) -> list[str]:
+    """The lines a search of a build job holds although nobody said them, each unless the goal or a line speaks of it: travel speed and area."""
+    import builds
+    import jobs
+    build, loadout, said = getattr(a, "build", None), getattr(a, "loadout", None), " ".join((goal, *hold))
+    if not build or not isinstance(loadout, (str, type(None))) or (jobs.current() or {}).get("kind") != "build":
+        return []
+    speed, free = builds.least("travel speed"), (not re.search(r"\b(?:travel|move|roll)\b", said), not re.search(r"\b(?:area|radius|areas)\b", said))
+    if not any(free):
+        return []
+    import skill_test
+    from pob_headless import Pob
+    with Pob() as pob:
+        info = pob.load(build)
+        info = pob.loadout(loadout) if loadout else info
+    if (info["context"].get("level") or 0) < skill_test.ENDGAME:
+        return []
+    area = info["base"].get("area") or 0
+    out = [f"travel >= {speed:g}"] * bool(speed and free[0]) + [f"area >= {SAME_AREA * area:.3g}"] * bool(area and free[1])
+    if out:
+        print(f"Held without being asked, as this is a build job: {'; '.join(out)}. A --hold of your own about the same takes its place", flush=True)
+    return out
 
 
 def travelling(build, loadout) -> str:

@@ -4,7 +4,7 @@
   python tools/last_read.py pack build <file.xml> --asked "<the owner's request, word for word>" --message <file with the reply> --show <file> ...
                                   [--build <build>] [--loadout "<name>" ...] [--fine <check>="<why>"]
   python tools/last_read.py pack craft "<craft or list>" --asked "..." --message <file> [--show <file> ...]
-  python tools/last_read.py pack concept "<the build's name>" --show <draft.xml> --asked "..." --message <the nine lines of its idea>
+  python tools/last_read.py pack concept "<the build's name>" --show <draft.xml> --asked "..." --message <the ten answers of its idea>
       BEFORE the other stages are made: one fresh agent plays the draft second by second, in a pack, between packs and on a boss. make_build.py waits for it in a build job
   python tools/last_read.py pack interim "<what the owner would do on it>" --show <a.xml> [--show <b.xml> ...] --asked "..." --message <file> [--loadout "<name>" ...]
       BEFORE any answer the owner would act on in the game while the build isn't finished: a class, a respec, something to buy, a loadout to level with.
@@ -40,7 +40,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
+import idea_score  # noqa: E402
 import ingame_build  # noqa: E402
+import ledger  # noqa: E402
 import message_check  # noqa: E402
 import owner_rules  # noqa: E402
 import paths  # noqa: E402
@@ -68,6 +70,9 @@ CONCEPT = """This is a draft: one stage, before the others are made. Judge the I
 Play it second by second, and write down what you press, where you stand, what you spend and what is on the screen: 10 seconds in a pack, the way to the next one, and the second minute of a boss that hits back.
 Which limit that holds every character back stops applying here (cooldowns, costs, slow recovery, hits bigger than your pool ...), and does the same source scale something else? None makes it an ordinary build: say so, it is no fail.
 Where does it stop, wait, run dry or put you in danger? Then: which one thing does all the damage hang on, has anybody shown that it works, and what is left if it doesn't?
+SCORES. After your verdict, one line for each of the ten questions, by these meanings. Say what you know it from: "measured" (a number in the folder), "game text" (a line you read) or "estimate", which can't score above 2. Then take the worst one and say what would lift it.
+{meanings}
+Each line: <question> | <0-3, or "none" when there is no interaction> | <measured, game text or estimate> | <why>
 """
 MISSING = """4. WHAT IS MISSING? Everything here can be right and the best of it still not be there. Before you look at what is wrong, write down from your own knowledge what you would expect of such a thing at its best: {expect}.
    Then look which of them it has. Gone from the game since you learned it is no gap. What would change what they choose, buy or press is a finding like any other."""
@@ -85,6 +90,7 @@ Be the player. You know the game well, asked for something in your own words, an
 {trees}ROUND 2, the parts: each group of passives, each skill with its links, each piece of gear, each step. What is it for, when doesn't it work, what could go in its place? Note only what you would ask about.
   Don't make excuses for the maker: "acceptable" or a reason you thought of yourself is something the player will ask. What stands under one condition (a weapon set, a state) belongs there, or is odd.
 ROUND 3. Only now open {second}: what they have told us before. Hold the request and each of these against it.
+Trade links and shopping lists are made only when they ask, so a build without them, or an old one beside it, is no finding. Whether the gear can exist and be had is.
 You check no sums. Put what you found together by its cause (question 2), also what the reply admits. "pass" is a good answer when you would expect no complaint, and slips alone are a pass.
 When your verdict stands, and not before, open {third}: is one of your causes named there already?
 Answer with "WORTH: yes" or "WORTH: no" and your lines of round 1, then "MISSING: " with what you looked for and which of it isn't there, then "VERDICT: pass" or "VERDICT: fail", then one line for each cause, the worst first:
@@ -249,6 +255,10 @@ def in_words(kind: str, asked: str, message: str, files: list[Path], notes: str)
         out.append(("dodges", f"{skill} is held down, and a boss makes you let go of it. Play the fight out with a dodge every 4, 8 and 15 seconds, and say the damage for the one to expect: \"with a dodge every 8 seconds: 9.5M\". Under the bar? Change the idea, not the words"))
     if kind in ("build", "concept") and not message_check.pace(message):
         out.append(("pace", "the speed given is the one without a fight. Say the pace of a whole map beside it, with packs on the way (tools/map_speed.py prints it), and say so if either is under what the owner asks for"))
+    if kind == "concept" and (open_ := ledger.unanswered(message)):
+        out.append(("ten-answers", "the idea isn't thought through: " + "; ".join(open_)))
+    if kind == "concept" and (lacks := message_check.played(message)):
+        out.append(("played", " and ".join(f"ten seconds of {x}" for x in lacks) + ": write it second by second under those words (0 s, 1.2 s, 2 s ...): what you press, when it lands, what hits you, what runs low, what comes back"))
     if silent := message_check.unanswered(asked, message, notes):
         out.append(("unanswered", f"the request names {', '.join(silent)}, and neither the reply nor the notes say a word about it. Say for each whether it is in, what it would replace, and what it changes in damage and effective life"))
     if kind == "interim":
@@ -352,9 +362,10 @@ def cmd_pack(a) -> int:
     (folder / SECOND).write_text(second_page(rules, owner_rules.bars(of) if of else []), encoding="utf-8")
     records.save("last-reads", {"id": number, "at": now(), "job_id": job.get("id"), "kind": a.kind, "subject": subject, "asked": asked, "message": message,
                                 "shown": [{"name": f.name, "then": receipt.fingerprint(f)} for f in shown]})
-    prompt = PROMPT.format(folder=folder, first=FIRST, second=SECOND, third=THIRD, trees=TREES if drawn else "", first_look={"interim": INTERIM, "concept": CONCEPT}.get(a.kind, ""), big=brief(OF.get(a.kind, a.kind)), topics=", ".join(TOPICS))
+    prompt = PROMPT.format(folder=folder, first=FIRST, second=SECOND, third=THIRD, trees=TREES if drawn else "", first_look={"interim": INTERIM, "concept": CONCEPT.replace("{meanings}", idea_score.meanings())}.get(a.kind, ""), big=brief(OF.get(a.kind, a.kind)), topics=", ".join(TOPICS))
     print(f"{number}: {len(rules)} rules, {len(names) + len(drawn)} files. Start ONE fresh agent, in the background, with exactly this and nothing else:\n\n{prompt}\n\n"
-          f"Then: python tools/last_read.py save {number} --reader <the agent's name> --worth yes|no --missing \"<what they looked for, and what isn't there>\" --verdict pass|fail --objection \"<its line>\" ... --slips \"<its slips>\"")
+          f"Then: python tools/last_read.py save {number} --reader <the agent's name> --worth yes|no --missing \"<what they looked for, and what isn't there>\" --verdict pass|fail --objection \"<its line>\" ... --slips \"<its slips>\""
+          + (" --scores <file with its ten score lines>" if a.kind == "concept" else ""))
     return 0
 
 
@@ -370,12 +381,17 @@ def cmd_save(a) -> int:
         raise SystemExit("not worth making this way is a fail with one objection, the approach: its details go when it changes")
     if len(a.missing.split()) < 6:
         raise SystemExit("--missing: what the reader looked for and which of it isn't there. \"nothing\" alone says that nobody looked")
+    if r["kind"] == "concept" and not a.scores:
+        raise SystemExit("--scores: the file with the reader's ten score lines (python tools/idea_score.py meanings)")
+    scores = idea_score.read(a.scores.read_text(encoding="utf-8").splitlines()) if a.scores else None
     found = [review_causes.sorted_found(CAUSES[r["kind"]], o) for o in a.objection]
     rows = [{"name": what.strip() or rule, "then": rule.strip() if what else "request"} for rule, _, what in (o.partition(":") for o in a.objection)]
     records.save("last-reads", {**r, "at": now(), "reader": a.reader, "verdict": a.verdict, "read_at": now(), "objections": rows, "slips": [{"name": a.missing, "then": "missing"}] + ([{"name": a.slips, "then": None}] if a.slips else [])})
     print(f"{a.id}: {a.verdict}." + ("" if a.verdict == "pass" else " Mend all of it, each where it comes from, then ONE rebuild, one check, and pack it again for a new reader. To keep one all the same: last_read.py answer " + a.id + " <n> --why \"...\""))
     if a.slips:
         print("Slips, mend them in the reply. No new reader for these.")
+    if scores:
+        print(idea_score.save(r["subject"], a.reader, scores, a.id, r.get("job_id")))
     if a.worth == "no":
         print("NOT WORTH MAKING THIS WAY: change the approach or drop it. Mend none of its details.")
     if found:
@@ -467,6 +483,7 @@ def main() -> int:
     x.add_argument("--objection", action="append", default=[])
     x.add_argument("--missing", default="", help="what the reader looked for and didn't find")
     x.add_argument("--slips", default="")
+    x.add_argument("--scores", type=Path, help="a concept: the reader's ten score lines")
     x = sub.add_parser("brief")
     x.add_argument("kind", choices=JOB)
     x = sub.add_parser("answer")

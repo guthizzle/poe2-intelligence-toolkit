@@ -65,6 +65,18 @@ def hits_on(pob_id: str, part: str, supports: list[str], kinds: set[str]) -> lis
     return own + [r for r in rows if r["covers"] == "support" and r["name"] in supports]
 
 
+def unproven_hits(said: dict[str, float]) -> list[str]:
+    """said: PoB skill id -> how many hits of one use reach one enemy. Each of more than one without a measured or game text row of fight_hit that allows it."""
+    sure = {r["name"]: r for r in _table("fight_hit") if r["covers"] in ("skill", "support") and not r["part"] and r["basis"] in ("measured", "game text")}
+    out = []
+    for skill, n in said.items():
+        row = sure.get(skill)
+        if n > 1 and not (row and (row["high"] is None or n <= row["high"])):
+            out.append(f"{skill} counts {n:g} hits of one use on one enemy, and " + (f"its row of fight_hit allows {row['high']:g} [{row['source']}]" if row else
+                       "no measured or game text row of fight_hit says that they can. Look it up (game text, library, patch notes, forum, footage), land the answer as a row in schema/fights.sql with its source, or count 1"))
+    return out
+
+
 def triggers() -> dict[str, dict]:
     """PoB skill id -> its row of fight_trigger."""
     return {r["pob_id"]: r for r in _table("fight_trigger")}

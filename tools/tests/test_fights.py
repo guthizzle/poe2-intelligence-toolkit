@@ -106,6 +106,13 @@ class KeptUp(unittest.TestCase):
         self.assertLess(throw(100), throw(100, a_throw=0.2))
         self.assertLess(throw(100, a_throw=0.2), throw(250, a_throw=0.2))   # a search that adds maximum mana gets it back
 
+    def test_mana_that_takes_the_hits_too_pays_for_less(self):
+        throw = lambda regen, **more: sim(part(name="Slam Grenade", stored=3, mana=10), m={**BASE, "mana": 100, "mana_regen": regen}, main="Slam Grenade", **more)  # noqa: E731
+        likely = lambda r: r["cases"]["likely"]["dps"]  # noqa: E731
+        self.assertLess(likely(throw(30, shielded=True)), likely(throw(30)) * 0.8)
+        self.assertAlmostEqual(likely(throw(200, shielded=True)), likely(throw(200)), delta=1e-6)
+        self.assertTrue(any("the boss hits" in x for x in throw(30, shielded=True)["assumed"]))
+
     def test_defy_uses_the_skill_without_the_mana(self):
         throw = lambda **more: sim(part(name="Slam Grenade", stored=3, mana=50), m={**BASE, "mana": 100, "mana_regen": 1}, main="Slam Grenade", **more)["cases"]["likely"]["dps"]  # noqa: E731
         self.assertLess(throw(), throw(without_mana={"Slam Grenade"}))

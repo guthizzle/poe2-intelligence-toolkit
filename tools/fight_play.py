@@ -481,14 +481,16 @@ def press_times(cycle: list[dict], seconds: float, pool: "Pool | None" = None, l
 
 # ---------------------------------------------------------------- mana, and life paid as a cost
 class Pool:
-    """A pool of mana, or of life that skills cost, through time. caught: from when to when a drain keeps it empty."""
+    """A pool of mana, or of life that skills cost, through time. caught: from when to when a drain keeps it empty.
+    struck: (share of the full pool a boss hit takes, seconds between hits), for a pool that takes the hits before life."""
 
     def __init__(self, size: float, gain: float, flask: dict | None = None, caught: tuple[float, float] = (0.0, 0.0), siphon: bool = False, refill_at: float = 0.9,
-                 longest: float = 90.0):
+                 longest: float = 90.0, struck: tuple[float, float] = (0.0, 0.0)):
         self.size, self.gain, self.flask, self.refill_at, self.longest = size, gain, flask, refill_at, longest
         self.mana, self.t, self.low = size, 0.0, size
         self.charges, self.uses, self.left = (flask or {}).get("charges", 0), 0, 0.0
         self.caught = caught
+        self.struck, self.next_hit, self.hits, self.past = struck, struck[1], 0, 0
         self.siphon = siphon
         self.first_dry, self.waited, self.held = None, 0.0, 0.0
 
@@ -514,6 +516,11 @@ class Pool:
                     self.left = 0.0                                # a flask stops when the pool is full
             self.left -= h
             self.t += h
+            if self.struck[0] and self.t >= self.next_hit - 1e-9:
+                self.next_hit += self.struck[1]
+                self.hits += 1
+                self.past += self.mana < self.size * self.struck[0]    # the rest of this hit goes to life
+                self.mana = max(0.0, self.mana - self.size * self.struck[0])
             self.low = min(self.low, self.mana)
             self.held += self.mana * h
 
@@ -532,7 +539,8 @@ class Pool:
 
     def result(self, killed: bool) -> dict:
         return {"killed": killed, "time_s": round(self.t, 1), "first_dry_s": None if self.first_dry is None else round(self.first_dry, 1),
-                "waited_s": round(self.waited, 1), "lowest_mana": round(self.low), "average_mana": round(self.held / self.t if self.t else self.size), "mana_left": round(self.mana), "flask_uses": self.uses}
+                "waited_s": round(self.waited, 1), "lowest_mana": round(self.low), "average_mana": round(self.held / self.t if self.t else self.size), "mana_left": round(self.mana), "flask_uses": self.uses,
+                **({"boss_hits": self.hits, "hits_past_mana": self.past} if self.struck[0] else {})}
 
 
 class Presses:

@@ -24,7 +24,11 @@ Mana and Life Remnants count as one every so many seconds, half of them picked u
 Half of all scraps Scrap Collector drops are collected (`scraps_found`), never fewer than the throws need; each pays what collecting a Remnant pays.
 POE2_ASSUME="scraps_found=0.25" before any command that plays fights assumes another share (any setting of `fights.py rows` can be assumed so).
 extra mana is mana a second PoB leaves out, such as a mana flask whose effect is always on. A cost in life is played out the same way,
-against the life that comes back at the boss's reduced recovery; what the boss's hits take is not in it.
+against the life that comes back at the boss's reduced recovery.
+
+With Mind Over Matter the same mana is shield and fuel, so that fight is played once more with the boss taking half the pool
+every 2 seconds (`boss_hit_takes`, `boss_hit_every`): quote the damage it keeps there beside any average. Mana a use gives back
+that PoB doesn't know (charges spent, Well of Power) must be in --cycle as +<mana>, or this reads too low.
 
 A boss with a mana draining aura is fought twice: kept clear of the drain (stand next to the boss), and caught in it once,
 which empties the whole pool. Exit code 0 when it lasts without waiting for mana while clear of the drain, 1 when it doesn't.
@@ -247,7 +251,7 @@ plan_of = fight_rows.plan_of   # how a loadout is played, as saved with fights.p
 def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = None) -> dict:
     """The fight of the loadout PoB is on. scored: what juice_boss.live_ttk says about it.
 
-    {"how", "flask", "free": with endless mana, "clear", "unpressed": without a flask you press, "caught": None when the boss drains nothing, "lasts"}"""
+    {"how", "flask", "free": with endless mana, "struck": with boss hits taken from mana (only with Mind Over Matter; "keeps": share of its damage), "clear", "unpressed": without a flask you press, "caught": None when the boss drains nothing, "lasts"}"""
     need_s = scored["ttk_exact_s"]     # seconds of PoB's full damage the boss takes
     import charge_budget    # it reads cycles with this module
     plan, casts = plan or {}, pob.costs()
@@ -298,6 +302,9 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
            "runs_itself": alone["flasks"], "remnants": [] if plan.get("extra_mana") else found["said"],
            "replaced": round(alone["mana"] + found["mana"], 1) if plan.get("extra_mana") else 0, "life_back_ps": round(back, 1) if bleeds else None,
            "free": run(Pool(1e9, 0, longest=longest)), "clear": run(mana(flask), blood()), "unpressed": run(mana(), blood()), "caught": None}
+    if any(n["name"] == "Mind Over Matter" for n in seen["nodes"]):
+        hit = run(mana(struck=(fight_rows.setting("boss_hit_takes"), fight_rows.setting("boss_hit_every"))), blood())
+        out["struck"] = {**hit, "keeps": round(min(1.0, out["free"]["time_s"] / hit["time_s"]), 2) if hit["killed"] and hit["time_s"] else 0.0}
     rate = max(drain["ring_drain_pct_s"], drain["ground_drain_pct_s"])
     if rate:
         at = fight_rows.setting("drain_catches_at")
@@ -339,6 +346,13 @@ def said(r: dict) -> str:
         return f"no kill within {fight_rows.setting('longest'):g} s, waiting {r['waited_s']} s for mana{blood}"
     dry = "never waits for mana" if r["first_dry_s"] is None else f"runs dry at {r['first_dry_s']} s and waits {r['waited_s']} s in all"
     return f"kill in {r['time_s']} s, {dry}; {r['mana_left']} mana left, {r['lowest_mana']} at the lowest, {r['flask_uses']} flask uses{blood}"
+
+
+def said_struck(r: dict) -> str:
+    """The fight in which boss hits come out of the mana, in words."""
+    takes, every = fight_rows.setting("boss_hit_takes"), fight_rows.setting("boss_hit_every")
+    return (f"the boss takes {takes:.0%} of the mana every {every:g} s: keeps {r['keeps']:.0%} of its damage, "
+            f"{r['hits_past_mana']} of {r['boss_hits']} hits reach past the mana; {said(r)}")
 
 
 def main() -> int:
@@ -388,6 +402,8 @@ def main() -> int:
     print(f"  clear of the drain:     {said(r['clear'])}" if r["caught"] else f"  the fight:              {said(r['clear'])}")
     if r["caught"]:
         print(f"  caught until empty ({r['caught']['seconds_to_empty']} s): {said(r['caught'])}")
+    if r.get("struck"):
+        print(f"  Mind Over Matter, {said_struck(r['struck'])}")
     for when, x in zip(("full", "on average while you attack", "at the lowest, right after a use"), r.get("tough") or []):
         print(f"  Mind Over Matter, mana {when} ({x['mana']:,}): {x['ehp']:,} effective life, biggest plain physical hit {x['phys_max_hit']:,}")
     if r["skills_survived"]:

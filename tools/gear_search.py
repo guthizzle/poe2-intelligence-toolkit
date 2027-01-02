@@ -358,7 +358,7 @@ def rune_names(base: dict, level: int = 100) -> list[str]:
 @lru_cache(None)
 def anointable() -> set[str]:
     """The notables that have an anoint recipe; the rest can't be instilled."""
-    return {r["name"] for r in db.rows(ROOT / "data/passives-1_0/passives.jsonl") if r.get("anoint")} & set(obtainable.allowed("notables"))
+    return obtainable.anointable() & set(obtainable.allowed("notables"))
 
 
 @lru_cache(None)

@@ -11,8 +11,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import receipt  # noqa: E402
 
-LIST = "shopping-list.md"
-
 
 def left(file: Path, names: list[str] | None = None, failed: int | None = None) -> list[str]:
     """What is missing before this build is finished, in the order to do it. names: its loadouts. failed: the check's open faults, when it has just run."""
@@ -30,15 +28,13 @@ def left(file: Path, names: list[str] | None = None, failed: int | None = None) 
     if at := build_place.wrong(file):
         out.append(f"its place: {at}. build_place.py where says the folder and name")
     if names and len(names) < 3 and (why := review_causes.idea(base_ := ingame_build.base_name(file), (jobs.current() or {}).get("id"))):
-        out.append(f"the idea, before its other stages are made ({why}): last_read.py pack concept \"{base_}\" --show \"{file.name}\" --message <the nine lines>. A fresh agent plays it second by second")
+        out.append(f"the idea, before its other stages are made ({why}): last_read.py pack concept \"{base_}\" --show \"{file.name}\" --message <the ten answers>. A fresh agent plays it second by second")
     have = {s.id for n in names or [] if (s := build_stages.named(n))}
     if names and (gone := [s.name for s in build_stages.stages() if s.id not in have]):
         out.append(f"{len(gone)} of {len(build_stages.stages())} stages ({', '.join(gone)}): make_build.py makes them from one plan. Asked for one loadout only? Say which stages it lacks")
     base = ingame_build.base_name(file)
     if not ingame_build.rivals(file.parent, base):
         out.append("the in-game .build file: " + ("quick_build.py files" if names and len(names) == 1 else "\"in_game\" in the plan, or ingame_build.py"))
-    if not (file.parent / LIST).exists():
-        out.append("the shopping list with its price: shopping_list.py")
     _, unread = last_read.standing("build", file, None)
     if unread:
         out.append(f"a fresh agent who reads it as the owner will ({unread}): last_read.py pack build")

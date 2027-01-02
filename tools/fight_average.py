@@ -8,12 +8,15 @@
 For damage that builds up or has gaps: areas laid one by one, curses, stages, stacks, a round of several presses. PoB shows the
 peak, so a search that ranks by it sells duration, mana and cast speed for damage and the build ends up weaker in the fight.
 
-Try `--average sim` first: it plays hits, bleeds, poisons, triggers and delays out from PoB and the database, with nothing to write (tools/fights.py).
+`--average sim` is what a build job uses by itself, `--average peak` switches it off: it plays hits, bleeds, poisons, triggers and delays out from PoB and the database, with nothing to write (tools/fights.py).
 A rule is for what it can't play. It is a short Python file that says which share of the peak the build does on average:
 
   NUMBERS = ("mana_unreserved", "mana_regen", "Despair.duration")    # what the share depends on: PoB's numbers for the loadout,
                                                                      # or "<skill>.<number>" with a number of `costs()`:
                                                                      # duration, cooldown, use_time, speed, mana, limit, areas
+  HITS_ONE_ENEMY = {}                   # how many hits of ONE use the rule lets reach ONE enemy, where that is more than one:
+                                        # {"SparkPlayer": 2}, by PoB's skill id. {} says none does. Projectiles of one use, overlapping
+                                        # areas and repeated pulses all count. Refused without a row of fight_hit that proves it
   def constants(pob): return {...}      # optional: worked out once at the start, such as the damage at each number of stages
   def share(n, k): return 0.8           # n: those numbers by name; k: the constants. 1 is PoB's number all the time
 
@@ -33,6 +36,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import fight_rows
 from fight_play import play_round as play  # noqa: F401 (the name rule files know)
 
 RULE, CONSTANTS = "POE2_AVERAGE", "POE2_AVERAGE_CONSTANTS"   # how a rule reaches the tools that a search starts
@@ -56,8 +60,14 @@ class Rule:
         try:
             spec.loader.exec_module(module)
             self.numbers, self.share = tuple(module.NUMBERS), module.share
+            hits = getattr(module, "HITS_ONE_ENEMY", None)
+            unproven = [] if hits is None else fight_rows.unproven_hits(hits)
         except Exception as e:  # whatever somebody's rule does wrong
             raise BadRule(f"{Path(path).name}: {type(e).__name__}: {e}") from None
+        if hits is None:
+            raise BadRule(f"{Path(path).name} doesn't say whether several hits of one use reach one enemy: add HITS_ONE_ENEMY = {{}} when none do, or name each skill")
+        if unproven:
+            raise BadRule(f"{Path(path).name}: " + "; ".join(unproven))
         self.path, self.work_out, self.constants = Path(path), getattr(module, "constants", None), constants or {}
         self.skills = sorted({n.rpartition(".")[0] for n in self.numbers} - {""})
         self.known: dict[tuple, float] = {}
@@ -134,8 +144,16 @@ def under(rule: str | Path | None, build: Path, loadout: str | None):
                 os.environ[k] = v
 
 
+def usual() -> Path | None:
+    """What a search is judged by when nobody says: the played-out fight while a build job is open, so that the first draft is already ranked by it. PoB's peak found
+    builds that were good at the wrong thing (12 of 12 practice builds failed their first review)."""
+    import jobs
+
+    return Path(SIMULATED) if not os.environ.get(RULE) and (jobs.current() or {}).get("kind") == "build" else None
+
+
 def option(ap: argparse.ArgumentParser) -> None:
-    ap.add_argument("--average", type=Path, metavar="sim|RULE.py", help="judge by the average over the fight, for damage that builds up or has gaps: sim plays it out (tools/fights.py), a rule file is your own (tools/fight_average.py)")
+    ap.add_argument("--average", type=lambda w: None if w == "peak" else Path(w), default=usual(), metavar="sim|RULE.py|peak", help="in a build job sim is the default; peak is PoB's own number. Judge by the average over the fight, for damage that builds up or has gaps: sim plays it out (tools/fights.py), a rule file is your own (tools/fight_average.py)")
 
 
 def again(main, a: argparse.Namespace) -> int:
@@ -153,7 +171,7 @@ def again(main, a: argparse.Namespace) -> int:
             print(f"DPS below is the average over the fight by {a.average.name}, not PoB's peak.")
             return main()
     except BadRule as e:
-        print(e, file=sys.stderr)
+        print(f"{e}\nA rule file of your own plays what sim can't (tools/fight_average.py); --average peak is PoB's best case and no number to choose by", file=sys.stderr)
         return 1
 
 

@@ -16,7 +16,7 @@ import fight_average as fa  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
 BUILD, NAME = HERE / "made-up-build.xml", "Endgame (lvl 90)"
-RULE = 'NUMBERS = ("mana", "Spark.duration")\ndef constants(pob):\n    return {"half": 0.5}\ndef share(n, k):\n    return k["half"] if n["Spark.duration"] > 0 else 0\n'
+RULE = 'NUMBERS = ("mana", "Spark.duration")\nHITS_ONE_ENEMY = {}\ndef constants(pob):\n    return {"half": 0.5}\ndef share(n, k):\n    return k["half"] if n["Spark.duration"] > 0 else 0\n'
 
 
 class Round(unittest.TestCase):
@@ -48,6 +48,32 @@ class Rules(unittest.TestCase):
         self.rule = Path(folder.name) / "rule.py"
         self.rule.write_text(RULE, encoding="utf-8")
 
+    def test_a_build_job_searches_by_the_fight_unless_told_otherwise(self):
+        def asks(kind, *words):
+            ap = fa.argparse.ArgumentParser()
+            with mock.patch("jobs.current", return_value=kind and {"kind": kind}):
+                fa.option(ap)
+            return ap.parse_args(words).average
+        self.assertEqual(asks("build"), Path("sim"))
+        self.assertIsNone(asks("build", "--average", "peak"))
+        self.assertIsNone(asks("craft"))
+        self.assertIsNone(asks(None))
+        with mock.patch.dict(os.environ, {fa.RULE: "sim"}):
+            self.assertIsNone(asks("build"), "already under it: once is enough")
+
+    def test_several_hits_on_one_enemy_need_an_answer_with_a_source(self):
+        def asks(line):
+            self.rule.write_text(RULE.replace("HITS_ONE_ENEMY = {}", line), encoding="utf-8")
+            try:
+                fa.Rule(self.rule)
+            except fa.BadRule as e:
+                return str(e)
+        self.assertIn("doesn't say", asks(""))
+        self.assertIn("no measured or game text row", asks('HITS_ONE_ENEMY = {"BallLightningPlayer": 3}'))
+        self.assertIn("allows 2", asks('HITS_ONE_ENEMY = {"SparkPlayer": 5}'))
+        for fine in ("HITS_ONE_ENEMY = {}", 'HITS_ONE_ENEMY = {"SparkPlayer": 2, "BallLightningPlayer": 1}'):
+            self.assertIsNone(asks(fine))
+
     def test_every_number_is_the_average_inside_and_pobs_own_outside(self):
         def numbers():
             with Pob() as pob:
@@ -71,14 +97,14 @@ class Rules(unittest.TestCase):
                 pob.loadout(NAME)
 
     def test_a_try_the_rule_cannot_judge_is_worth_nothing(self):
-        self.rule.write_text('NUMBERS = ("mana",)\ndef share(n, k):\n    return 10 / n["mana"]\n', encoding="utf-8")
+        self.rule.write_text('NUMBERS = ("mana",)\nHITS_ONE_ENEMY = {}\ndef share(n, k):\n    return 10 / n["mana"]\n', encoding="utf-8")
         r = fa.Rule(self.rule)
         with self.assertRaises(fa.BadRule):
             r.of({"mana": 0})
         self.assertEqual([r.of({"mana": 20}), r.of({"mana": 0})], [0.5, 0.0])
 
     def test_a_try_that_loses_a_skill_of_the_rule_is_worth_nothing(self):
-        self.rule.write_text('NUMBERS = ("Engage.speed",)\ndef share(n, k):\n    return n["Engage.speed"] / 2\n', encoding="utf-8")
+        self.rule.write_text('NUMBERS = ("Engage.speed",)\nHITS_ONE_ENEMY = {}\ndef share(n, k):\n    return n["Engage.speed"] / 2\n', encoding="utf-8")
         r = fa.Rule(self.rule)
         with self.assertRaises(fa.BadRule):
             r.of({"skills": {}})
