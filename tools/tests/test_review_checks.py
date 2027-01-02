@@ -225,6 +225,20 @@ class Order(unittest.TestCase):
         self.assertIn("damage 9,900,000 of 10,000,000", found[0])
         self.assertIn("PoB shows 10,400,000", found[0])
 
+    def test_damage_that_is_there_only_on_the_middle_reading_is_named_to_an_ideas_maker(self):
+        found = []
+        out = mock.Mock(add=lambda code, *rest: found.append(code))
+        base = {"ehp": 30000, "rarity": 120, "dps": 10_400_000}
+        with mock.patch.object(rc.builds, "least", lambda what, gear="", build=None: 10e6 if what == "damage" else None):
+            rc.under_bar("x", base, out, fight=11_500_000, low=9_400_000)
+            rc.under_bar("x", base, out, fight=12_500_000, low=10_100_000)
+            rc.under_bar("x", base, out, fight=12_500_000)
+            self.assertEqual(found, ["on-a-guess"])
+            rc.under_bar("x", base, out, fight=9_000_000, low=8_000_000)      # short either way: that is said already
+        self.assertEqual(found, ["on-a-guess", "owner-bar"])
+        self.assertIn("on-a-guess", rc.DRAFT)
+        self.assertNotIn("on-a-guess", rc.STANDING)
+
     def test_effects_pushed_out_before_they_go_off(self):
         row = {"name": "Shards", "counted": 1, "limit": 0, "projectiles": 1, "burst_uses": 16, "held_cast": 2.6 / 16, "cast": 3 / 16, "detonation": 3.0, "minion": False, "triggered": False}
         for change, faults in (({}, 1), ({"held_cast": 3.1 / 16}, 0), ({"detonation": 1.5}, 0), ({"counted": 0}, 0), ({"burst_uses": None, "limit": 16}, 1), ({"burst_uses": None}, 0)):

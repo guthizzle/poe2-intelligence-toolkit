@@ -284,12 +284,16 @@ def charm_slots(name: str, view: dict, base: dict, out) -> None:
         out.add("charm-slots", "fail", name, f"wears {worn} charms, but has {slots:g} charm slots: the last ones do nothing and can't be put on. Take them out, or find the slot", "PoB result")
 
 
-def under_bar(name: str, base: dict, out, build: str | None = None, speed: float | None = None, fight: float | None = None) -> None:
+def under_bar(name: str, base: dict, out, build: str | None = None, speed: float | None = None, fight: float | None = None, low: float | None = None) -> None:
     """The owner's minimums for best gear and for any finished build, beside what this one has. fight: its average over a played-out boss fight, which counts where there is one:
-    a build was handed over on PoB's 10.4M that played out at 9.9M, and every reader failed it."""
+    a build was handed over on PoB's 10.4M that played out at 9.9M, and every reader failed it. low: the same fight on the low reading of what nobody has measured."""
     has = {("effective life", ""): base["ehp"], ("item rarity", ""): base["rarity"], ("damage", "half a mirror"): fight or base["dps"]}
     if speed:
         has["travel speed", ""] = speed
+    asked = builds.least("damage", "half a mirror", build)
+    if low and asked and low < asked <= (fight or base["dps"]):
+        out.add("on-a-guess", "warn", name, f"the damage asked for is there only on the middle reading of something nobody has measured: {low:,.0f} of {asked:,.0f} on the low one (python tools/fights.py play names it). "
+                "Raise the damage until the low reading holds, or settle the rule first", "tools/fights.py")
     miss = [f"{what} {has[what, gear]:,.{0 if has[what, gear] >= 100 else 1}f} of {bar:,.0f}" + (f" (asked for on {gear})" if gear else "") for what, gear in has if (bar := builds.least(what, gear, build)) and has[what, gear] < bar]
     if miss:
         out.add("owner-bar", "warn", name, "under what the owner asked of a finished build: " + "; ".join(miss) + ". Say so with the result, and what makes up for it"
@@ -316,7 +320,7 @@ STANDING = {     # what holds for every build, so the maker settles it at every 
     "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "shield-fuel", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint", "unique-jewels", "socket-near",
     "short-aura", "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear", "slack-branches", "clear", "res-runes", "dear-rune"}
 DRAFT = STANDING - {     # the same for a draft of one stage, which a reader sees before the others are made: without what needs the other stages, and with what a reader of an idea asks first
-    "points", "rewards", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "planner-stale", "late-gear", "costly-or-narrow"} | {"no-recovery", "idle-passive"}
+    "points", "rewards", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "planner-stale", "late-gear", "costly-or-narrow"} | {"no-recovery", "idle-passive", "on-a-guess"}
 SHOWN = {"empty-support"}   # a reader sees the skill's label and never the reasons file, so a reason there settles nothing
 MOST_SKILLS = 9          # skill gems that fit in the skill panel
 AURA = 30                # the least Spirit that buys another skill: most persistent buffs ask 30
