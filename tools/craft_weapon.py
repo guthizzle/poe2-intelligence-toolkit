@@ -257,6 +257,22 @@ def search(r: dict, least: float, most: dict) -> str | None:
         return None
 
 
+def one_level_more(made: dict, r: dict) -> list | None:
+    """What the same base with one +level more on it makes: a row for what the craft rests on. Two readers found such starts on sale and no word of them (2027-01-02)."""
+    first, lv = r["places"][0], levels(r["places"][0]["lines"])
+    up = re.sub(r"\+(\d+)", lambda m: f"+{int(m[1]) + 1}", lv, count=1)
+    other = r | {"places": [first | {"lines": [x | {"text": up} if x["text"] == lv else x for x in first["lines"]]}, *r["places"][1:]]}
+    some = starts(other) if up != lv else []
+    if not some or not asks(other):
+        return None
+    better = sorted({min((x for x in some if x[1] <= y[1]), key=lambda x: -x[0]) for y in some}, key=lambda x: x[1])[:3]   # nothing cheaper is as strong
+    want = lambda x: bought(made, x[3]) | {"buy": made["buy"] | {"want": [x[3], up]}}  # noqa: E731
+    with ThreadPoolExecutor(WIDE) as pool:
+        sums = list(pool.map(lambda x: work_out(want(x), started(other, x[3]) | {"start_cost": x[1]}, 1000)["sums"], better))
+    x, s = max(zip(better, sums, strict=True), key=lambda p: p[1]["sure"])
+    return ["one level more", "worked out", f"{len(some)} with {up} on sale, a craft of its own that this page doesn't follow. The best of them, {x[3]} at {x[1]:.3g} div: {s['sure']:+.1f} div on average, {s['middle']:+.1f} usually, and {s['loses']:.0%} lose."]
+
+
 def onto(made: dict, r: dict, buy) -> dict:
     """The page's craft with every figure from here. Its places go: the page works out the item in hand."""
     out, cost = work_out(made, r), craft_sim.material_prices()["div"]
@@ -291,6 +307,8 @@ def onto(made: dict, r: dict, buy) -> dict:
             *([["a lord’s omen", "assumed", "all three lines it offers are that lord’s: the omen’s text promises one of them"]] if out["calc"]["lords"] else []),
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
     keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
+    if r["start_rarity"] == "magic" and (row := one_level_more(made, r)):
+        mine.append(row)
     if batch:   # what to have ready and what comes out are for the bases that are really bought: better ones than the middle one get other steps (a bone's second look for 15% of them, and for nearly all of the best: seen by a reader who made four, 2027-01-01)
         rare = [x for x in out["needs"] if x[0] not in {y[0] for y in batch["needs"]}]
         out |= {"needs": batch.pop("needs") + [[x[0], 0.0, 0, 0] for x in rare], "ends": batch.pop("ends")}

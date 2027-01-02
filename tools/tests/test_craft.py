@@ -304,6 +304,19 @@ class Market(unittest.TestCase):
             b = craft_weapon.together({"base": "Oak Staff"}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 1.5)
         self.assertEqual(sorted(b["lines"]), [60, 118, 120], "one at 0.5 that leaves more than one at 9 is taken before it")
 
+    def test_a_start_with_one_level_more_is_named(self):
+        import craft_weapon as w
+        lv, fire = "+4 to Level of all Melee Skills", "Adds 1 to 9 Fire Damage"
+        r = {"places": [{"lines": [{"text": fire, "side": "prefix"}, {"text": lv, "side": "suffix"}]}]}
+        on_sale = lambda x: [(100.0, 10.0, "", "strong"), (90.0, 12.0, "", "dear and weaker")] if "+5" in x["places"][0]["lines"][1]["text"] else []  # noqa: E731
+        played = []
+        sums = lambda made, r, tries: played.append(made["buy"]["want"]) or {"sums": {"sure": 20.0, "middle": 6.0, "loses": 0.1}}  # noqa: E731
+        with mock.patch.multiple(w, starts=on_sale, asks=lambda r: [1], work_out=sums):
+            row = w.one_level_more({"buy": {"want": [fire, lv]}}, r)
+        self.assertEqual(played, [["strong", "+5 to Level of all Melee Skills"]], "one that is dearer and weaker isn't played")
+        self.assertIn("2 with +5 to Level of all Melee Skills on sale", row[2])
+        self.assertIn("+20.0 div on average, +6.0 usually, and 10% lose", row[2])
+
     def test_weak_ones_are_priced_by_own_sales_and_a_line_beside_the_damage_counts(self):
         import craft_weapon as w
         key = "# to level of all melee skills"
