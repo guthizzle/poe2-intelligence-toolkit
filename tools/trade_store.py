@@ -17,7 +17,6 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote
 
 import trade_link
 import trade_rows
@@ -356,7 +355,7 @@ class Store:
             db.execute("INSERT INTO job VALUES (?,?,?,?,?,0,'visit')", (job, self.now(), who, what, allowance))
             db.execute("INSERT INTO search (job, name, kind, spec, state, reserve, note) VALUES (?,?,?,?,'active',?,'visit')",
                        (job, spec["name"], spec["kind"], json.dumps(spec), most))
-            url = (trade_link.SITE + quote(league) + "?q=" + quote(json.dumps(spec["query"], separators=(",", ":"))) if spec["kind"] == "search"
+            url = (trade_link.link(spec["query"], league) if spec["kind"] == "search"   # the same address the owner opens
                    else trade_link.SITE.split("/search/")[0] + "/history")
             return {"visit": job, "url": url, "most": most, "take": spec.get("take", 0)}
 
