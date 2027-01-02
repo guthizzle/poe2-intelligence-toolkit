@@ -50,14 +50,17 @@ def engine(folder: str, kind: str = "Warstaff", implicits: tuple = (), cost: dic
 
 class Streaks(unittest.TestCase):
     def test_crafts_and_pages_are_counted_apart_by_their_first_readers(self):
-        said = lambda craft_, at, **by: [{"run": f"{craft_}@1", "at": f"2027-01-0{at}T10:{i:02}", "part": k.split("_")[0], "reviewer": k, "verdict": v} for i, (k, v) in enumerate(by.items())]  # noqa: E731
+        said = lambda craft_, at, **by: [{"run": f"{craft_}@1", "at": f"2027-01-0{at}T10:{i:02}", "part": re.search("craft|page|use", k)[0], "reviewer": k, "verdict": v} for i, (k, v) in enumerate(by.items())]  # noqa: E731
         good = {"craft_a": "pass", "craft_b": "pass"}
-        rows = said("a", 2, **good, page_a="fail", page_b="pass", use_a="pass") + said("a", 3, page_c="pass", page_d="pass", use_b="pass") + said("b", 4, **good, page_a="pass", page_b="pass", use_a="pass") + said("c", 5, **good, page_a="pass")
-        found = craft.streaks(rows)
+        page = lambda n, **bad: {f"r{n}-page-a": "pass", f"r{n}-page-b": "pass", f"r{n}-use": "pass"} | {f"r{n}-{k}": v for k, v in bad.items()}  # noqa: E731
+        rows = said("a", 2, **good, **page(1, use="fail")) + said("a", 3, **page(2)) + said("b", 4, **good, **page(3)) + said("c", 5, **good, **{"r4-page-a": "pass"})
+        found = craft.streaks(rows, set())
         self.assertEqual(found["craft"][0], 3)
-        self.assertEqual(found["page"], (1, [("a", False), ("b", True)]))   # mended and passed later is no clean first review; c is still being read
-        self.assertEqual(craft.streaks(rows + said("d", 6, craft_a="fail"))["craft"][0], 0)
-        self.assertEqual(craft.streaks(rows + said("d", 6, craft_a="fail"))["page"][0], 1)
+        self.assertEqual(found["page"], (2, [("a", False), ("a", True), ("b", True)]))   # the page is one for all crafts: each round of new readers is a review of it; the fourth is still going on
+        self.assertEqual(craft.streaks(rows + said("d", 6, craft_a="fail"), set())["craft"][0], 0)
+        self.assertEqual(craft.streaks(rows + said("d", 6, craft_a="fail"), set())["page"][0], 2)
+        self.assertEqual(craft.streaks(rows, {("b", "r3-use")})["page"][0], 0, "a pass that names a fault isn't clean")
+        self.assertEqual(craft.streaks(rows, {("b", "craft_a")})["craft"][0], 1)
 
 
 class Engine(unittest.TestCase):
@@ -313,6 +316,7 @@ class Market(unittest.TestCase):
         self.assertEqual(craft_weapon.for_batch(rows, weaker, {"lines": [139, 133], "start": 6.0}), rows, "the table allows them already")
 
     def test_every_base_has_its_top_price_by_one_rule(self):
+        import craft_weapon
         even = lambda mean: [mean * k / 50 for k in range(101)]  # noqa: E731   from nothing to twice the average
         start = lambda a, mean: [a, mean, mean, even(mean), 2.0]  # noqa: E731
         got = craft_weapon.by_one_rule([[120, 6.0, 6.0, .5, 8.0]], [start(a, a / 10) for a in (110, 100, 60, 50)], [start(a, a / 10) for a in (130, 140, 160)])
@@ -332,13 +336,17 @@ class Market(unittest.TestCase):
         self.assertEqual(craft_batch.drawn([[2.0], [[1.0, 3.0]]])[0], 5.0)
 
     def unready(self, sale, r, made):
-        with mock.patch.object(craft.market, "kept", lambda pool: sale), mock.patch.multiple(craft, unsourced=lambda r: "", too_few=lambda r: "", stronger_bases=lambda r: ""):
+        with mock.patch.object(craft.market, "kept", lambda pool: sale), mock.patch.multiple(craft, unsourced=lambda r: "", unpriced=lambda r: "", too_few=lambda r: "", stronger_bases=lambda r: ""):
             return craft.unready(r, made)
 
     def test_a_reader_gets_no_craft_on_an_unsourced_number_few_buyers_or_the_weaker_base(self):
         self.assertIn("how many catalysts: 7", craft.unsourced({"basis": [{"what": "how many catalysts", "basis": "assumed", "says": "7"}]}))
         self.assertEqual(craft.unsourced({"basis": [{"what": "how many catalysts", "basis": "community", "says": "34"}, {"what": "odds", "basis": "assumed", "says": "x"}]}), "")
         import craft_page
+        sold = {"places": [{"use": None, "role": "sell", "met": .5, "sells": 30.0, "lines": [{"text": "+30 to Strength"}]}], "base": "Gold Ring"}
+        for level, says in (("none", "no price"), ("rough", "")):
+            with mock.patch.object(craft.market, "sure", lambda *a, level=level: {"level": level, "words": "no price"}):
+                self.assertEqual(craft.unpriced(sold), says)
         for n, says in ((99, True), (100, False)):
             with mock.patch.object(craft_page, "wanted_by", lambda r, n=n: [("Strength", 900), ("Melee Skills", n)]):
                 self.assertEqual("only 99 characters" in craft.too_few({}), says)

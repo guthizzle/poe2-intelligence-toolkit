@@ -29,7 +29,6 @@ import craft
 import craft_market as market
 import craft_page
 import craft_sim
-import craft_weapon
 import prices
 import route_finder
 
@@ -193,12 +192,8 @@ def weapons(made: dict, starts: list[dict], f: route_finder.Finder, tries: int, 
         good = False
         say("  FAULT: done as the page says, it doesn't come to what the page promises")
     if statistics.fmean(finder) < mean - 0.1 * abs(mean) - 2 * error:
-        # Two prices for one item: the one held beside the owner's own sales of it wins (craft_weapon.counted).
-        if "you sold with the same +levels" in craft_weapon.counted(c["base"], craft_sim.bases()[c["base"].lower()]["pool"], c["calc"]["levels"])[1]:
-            say("  The finder's own prices bring less, but the page's are held to what the owner's own sales of these brought.")
-        else:
-            good = False
-            say("  FAULT: the finder's own prices bring clearly less than the page's")
+        good = False
+        say("  FAULT: the finder's own prices bring clearly less than the page's")
     steps = [m for p in plays for m in p["met"] if m[0] is not None and m[1] is not None]
     gap, luck = statistics.fmean(b - a for a, b in steps), statistics.stdev(b - a for a, b in steps) / len(steps) ** 0.5
     say(f"{len(steps)} steps: what a screen promises and what the next one says differ by {gap:+.2f} div on average, give or take {luck:.2f}.")

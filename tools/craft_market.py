@@ -18,6 +18,7 @@ from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+from itertools import islice
 from pathlib import Path
 
 import asking_prices as asking
@@ -248,9 +249,12 @@ class Pricer:
     def _rival(self, features: dict[str, float]) -> float | None:
         """What the TAKEN cheapest listing as good asks. Of a weapon: one on any base of its class with the same +levels or more and as much damage, or nearly as much for less."""
         if features.get("dps"):
-            dps, levels = features["dps"], {k: v for k, v in features.items() if "to level of" in k}
-            asks = sorted(r["div"] * self.fair.get(r["base"], 1.0) * max(1.0, dps / r["features"]["dps"]) ** STEEP for r in self.slot
-                          if r["features"]["dps"] >= RIVAL * dps and all(r["features"].get(k, 0) >= v for k, v in levels.items()))
+            dps, asks = features["dps"], []
+            for least, its in self._with_levels(features, True):   # cheapest first, and a weaker one only counts for more: once a third is found no dearer one can beat it
+                if len(asks) >= TAKEN and least >= asks[TAKEN - 1]:
+                    break
+                if its >= RIVAL * dps:
+                    bisect.insort(asks, least * max(1.0, dps / its) ** STEEP)
         else:
             asks = [r["div"] for r in self.same if price_match.as_good(self.known, self.pool, features, r["features"])]   # self.same is sorted by ask
         return asks[TAKEN - 1] if len(asks) >= TAKEN else None
@@ -263,9 +267,19 @@ class Pricer:
         pool = self.slot if weapon else self.same
         if not main or len(pool) < ENOUGH:
             return math.inf
-        levels = {k for o in pool for k in o["features"] if "to level of" in k} if weapon else ()
-        asks = sorted(o["div"] * (self.fair.get(o["base"], 1.0) if weapon else 1.0) for o in pool if o["features"].get(main, 0) <= ALIKE * features[main] and all(o["features"].get(k, 0) <= features.get(k, 0) for k in levels))
-        return asks[max(len(asks) - 2, 0)] if asks else 0.0
+        rows = reversed(self._with_levels(features, False)) if weapon else ((o["div"], o["features"].get(main, 0)) for o in reversed(pool))
+        asks = [ask for ask, its in islice((x for x in rows if x[1] <= ALIKE * features[main]), 2)]   # dearest first
+        return asks[-1] if asks else 0.0
+
+    def _with_levels(self, features: dict[str, float], more: bool) -> list[tuple[float, float]]:
+        """(what it asks, counted on this base, its damage) of each weapon of the slot with the same +levels or more, or with no more than those; cheapest first. Kept: a search asks for hundreds of
+        thousands of prices with the same few +levels, and going through the slot each time took two thirds of all its time (2027-01-02)."""
+        levels = {k: v for k, v in features.items() if "to level of" in k}
+        key = len(self.slot), more, *sorted(levels.items())
+        if key not in self.__dict__.setdefault("levelled", {}):
+            fits = (lambda f: all(f.get(k, 0) >= v for k, v in levels.items())) if more else (lambda f: all(v <= levels.get(k, 0) for k, v in f.items() if "to level of" in k))
+            self.levelled[key] = sorted((r["div"] * self.fair.get(r["base"], 1.0), r["features"]["dps"]) for r in self.slot if fits(r["features"]))
+        return self.levelled[key]
 
     def __call__(self, shown: dict) -> tuple[float, float | None]:
         return self.item(as_item(self.base, shown)) if shown["ready"] and shown["lines"] else (0.0, None)

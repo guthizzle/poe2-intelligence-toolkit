@@ -319,29 +319,32 @@ def reviewed(run: str) -> str:
 
 
 STREAK = 5   # first reviews in a row without a fault, for crafts and for their pages apart (the owner, 2027-01-02)
-STREAKS = {"craft": ("craft",), "page": ("page", "use")}
 
 
-def streaks(rows: list[dict] | None = None) -> dict[str, tuple[int, list[tuple[str, bool]]]]:
+def with_faults() -> set[tuple[str, str]]:
+    """(craft, reader) of every review of a craft or its page that named a cause, whatever its verdict: a pass with a fault in it isn't clean."""
+    return {(r["review"].split("@")[0], r["reader"]) for r in asked("select review, reader from review_cause where event = 'seen' and kind like 'craft%'") if r["review"] and r["reader"]}
+
+
+def streaks(rows: list[dict] | None = None, faulty: set[tuple[str, str]] | None = None) -> dict[str, tuple[int, list[tuple[str, bool]]]]:
     """For crafts and for their pages: (how many of the newest in a row had nothing wrong at their FIRST review, [(craft, clean)] oldest first). A fault of the page says nothing about the craft, and the other way
-    round. Only the first readers of a craft count, as many as it needs: what passes after a fix was not right the first time. One still being read isn't counted yet, unless a reader failed it."""
-    rows, out = asked("select * from craft_review order by at") if rows is None else rows, {}
-    for name, parts in STREAKS.items():
-        first: dict[str, dict] = {}
-        for r in rows:
-            had = first.setdefault(r["run"].split("@")[0], {})
-            if r["part"] in parts and (r["part"], r["reviewer"]) not in had and sum(p == r["part"] for p, _ in had) < PASSED[r["part"]]:
-                had[r["part"], r["reviewer"]] = r
-        done = []
-        for craft, had in first.items():
-            need = sum(PASSED[p] for p in parts if p != "use" or (had and min(r["at"] for r in had.values()) >= USED_SINCE))
-            verdicts = [r["verdict"] for r in had.values()]
-            if "fail" in verdicts or len(verdicts) >= need:
-                done.append((min(r["at"] for r in had.values()), craft, "fail" not in verdicts))
-        done.sort()
-        run = next((i for i, x in enumerate(reversed(done)) if not x[2]), len(done))
-        out[name] = (run, [(c, ok) for _, c, ok in done])
-    return out
+    round. Of a craft only its first readers count, as many as it needs: what passes after a fix was not right the first time. The page is one for all crafts, so each round of new readers is a review of it, as
+    many as it needs, named alike but for the last letter: round7-page-a, round7-page-b, round7-use. What is still being read isn't counted yet, unless a reader failed it."""
+    rows, faulty = asked("select * from craft_review order by at") if rows is None else rows, with_faults() if faulty is None else faulty
+    clean = lambda r: r["verdict"] == "pass" and (r["run"].split("@")[0], r["reviewer"]) not in faulty  # noqa: E731
+    first: dict[str, dict] = {}
+    for r in (r for r in rows if r["part"] == "craft"):
+        had = first.setdefault(r["run"].split("@")[0], {})
+        if r["reviewer"] not in had and len(had) < PASSED["craft"]:
+            had[r["reviewer"]] = r
+    crafts = sorted((min(r["at"] for r in had.values()), c, all(map(clean, had.values()))) for c, had in first.items() if not all(map(clean, had.values())) or len(had) >= PASSED["craft"])
+    rounds: dict[tuple[str, str], list[dict]] = {}
+    for r in (r for r in rows if r["part"] in ("page", "use")):
+        rounds.setdefault((r["run"].split("@")[0], re.sub(r"-?(page|use)?-?[a-z]?$", "", r["reviewer"])), []).append(r)
+    full = lambda l: all(sum(r["part"] == p for r in l) >= PASSED[p] for p in ("page", "use") if p != "use" or l[0]["at"] >= USED_SINCE)  # noqa: E731
+    pages = sorted((l[-1]["at"], craft, all(map(clean, l))) for (craft, _), l in rounds.items() if full(l) or not all(map(clean, l)))
+    run = lambda l: next((i for i, x in enumerate(reversed(l)) if not x[2]), len(l))  # noqa: E731
+    return {name: (run(l), [(c, ok) for _, c, ok in l]) for name, l in (("craft", crafts), ("page", pages))}
 
 
 def streak_words(every: bool = False) -> str:
@@ -1106,6 +1109,13 @@ def unsourced(r: dict) -> str:
     return f"it rests on a number nobody has a source for, {row['what']}: {row['says']}" if row else ""
 
 
+def unpriced(r: dict) -> str:
+    """Why what the craft brings most with has no price that can be trusted: too few like it were on sale."""
+    top = max((p for p in r["places"] if not p["use"] and p["role"] == "sell"), key=lambda p: p["met"] * p["sells"])
+    got = market.sure(r["base"], [x["text"] for x in top["lines"]], top.get("dps"))
+    return got["words"] if got["level"] == "none" else ""
+
+
 def too_few(r: dict) -> str:
     """Fewer wearers than could buy what is made, by the line of the finished item that the fewest wear."""
     import craft_page   # imports this file
@@ -1150,7 +1160,7 @@ def unready(r: dict, made: dict) -> list[str]:
             out.append(f"only {len(asks)} near copies of the finished item are saved from the last {FRESH} days, on any base: ask for a search of them")
         elif asks[1] < 0.8 * top["sells"]:
             out.append(f"near copies of the finished item ask {asks[0]:g} and {asks[1]:g} div, and the plan sells it at {top['sells']:.1f}")
-    out += [x for x in (unsourced(r), too_few(r), stronger_bases(r)) if x]
+    out += [x for x in (unsourced(r), unpriced(r), too_few(r), stronger_bases(r)) if x]
     b = made.get("batch")   # several made at once, as the owner makes them: then the usual batch counts, not the usual one (he wants to make several at a time; decided 2027-01-01)
     if b and craft_batch.pays(b, made.get("uses"), least):
         if b["third"] < 0:
@@ -1196,8 +1206,8 @@ def cmd_review(a) -> int:
         return 0
     if not (a.reviewer and a.part and a.why):
         raise SystemExit("--verdict needs --part, --reviewer and --why")
-    if (a.verdict == "fail") != bool(a.found):
-        raise SystemExit(f"a fail names its causes, and a pass has none: --found \"<the cause> | {review_causes.FORM}\" for each, as the reader sorted them")
+    if a.verdict == "fail" and not a.found:
+        raise SystemExit(f"a fail names its causes: --found \"<the cause> | {review_causes.FORM}\" for each, as the reader sorted them. So does a pass with a fault in it, which then doesn't count as clean")
     if a.part == "use":
         a.why = f"{a.why} {review_causes.used(a.use, a.verdict)}"
     found = [review_causes.sorted_found(CAUSES_OF[a.part], x) for x in a.found]
