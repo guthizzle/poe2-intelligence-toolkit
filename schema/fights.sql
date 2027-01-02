@@ -189,6 +189,7 @@ INSERT INTO "pack_burst" VALUES
 -- jumps: one use strikes enemy after enemy inside the skill's radius; per_kill and per_magic: strikes that a kill of a normal and a magic monster adds; climbs: more damage for each
 -- strike before it. ring: a blast throws small ones around itself, from half_m to length_m away; base_m is its own radius and beside_m that of a small one, before more area.
 -- shards: one use coats every enemy inside base_m, and the next damage a coated one takes blows its shards up over beside_m, which sets off those of the others there.
+-- circle: one circle that you steer, half_m its real radius before more area; base_m is the radius PoB starts from, which is another one.
 -- terrain_part: the part of the skill that goes off only on a wall, so it clears nothing in the open.
 CREATE TABLE "pack_skill" (
   "pob_id" TEXT PRIMARY KEY,
@@ -198,7 +199,7 @@ CREATE TABLE "pack_skill" (
   "reach_m" REAL NOT NULL,
   "grows" REAL,
   "grows_most" REAL,
-  "shape" TEXT CHECK ("shape" IN ('line', 'around', 'jumps', 'ring', 'shards')),
+  "shape" TEXT CHECK ("shape" IN ('line', 'around', 'jumps', 'ring', 'shards', 'circle')),
   "length_m" REAL,
   "half_m" REAL,
   "beside_m" REAL,
@@ -214,6 +215,7 @@ CREATE TABLE "pack_skill" (
 );
 
 INSERT INTO "pack_skill" VALUES
+  ('WyvernFlameBreathPlayer', 'Flame Breath', 'flame-breath', 0, 7, NULL, NULL, 'circle', NULL, 2.0, NULL, 7.0, NULL, 'Only the circle that burns hits, 2 m in the game''s own text; Path of Building shows the 7 m the breath reaches as its radius', 'gem/flame-breath', '1.0.1', NULL, NULL, NULL, NULL),
   ('VipersBitePlayer', 'Viper''s Bite', 'vipers-bite', 1, 6.8, 0.05, 0.5, NULL, NULL, NULL, NULL, NULL, NULL, 'The serpent comes only to an enemy that is already heavily Poisoned: the first stab on a fresh one poisons it, taken as enough. Dash range is the client''s 68 units', 'gem/vipers-bite', '1.0.1', NULL, NULL, NULL, NULL),
   ('ViperStrikePlayer', 'Viper Strike', 'viper-strike', 0, 6.8, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Dash range is the client''s 68 units', 'gem/viper-strike', '1.0.1', NULL, NULL, NULL, NULL),
   ('ShatteringPalmPlayer', 'Shattering Palm', 'shattering-palm', 0, 6.5, NULL, NULL, 'shards', NULL, NULL, 1.6, 3.8, NULL, 'The palm hits one enemy, coats all within 3.8 m, and the next damage a coated one takes blows its shards up over 1.6 m, so one blast sets off the next. The palm''s own damage comes before its shards, so the first on a pack only coats it: our reading, nobody tested the order. Dash range is the client''s 65 units', 'gem/shattering-palm', '1.0.1', NULL, NULL, NULL, NULL),
