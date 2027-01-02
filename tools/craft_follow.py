@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Plays a craft hundreds of times by doing exactly what its page in the app says, and tells where the page is wrong. Run it before anyone reads the page.
 
-    python tools/craft_follow.py <craft id> [--tries 200] [--page file.json.gz]
+    python tools/craft_follow.py <craft id> [--tries 200] [--page file.json.gz] [--careless]
 
 Every step is read from the page's own words and done to a real item by the game's rules (projects/craft-planner/follow.js), once by pasting each result into the page and once by pressing
 the result that fits. Every item met on the way is priced as the finder prices it. It fails when: a result has no instruction, or two that lead to different steps; a step can't be done, or names
 a line the item doesn't have; the page goes on with an item that sells for more now, sells one that
 another step of the plan would improve, or takes the worse line of a reveal; the price it says is far from what the item brings; weaker items ask more than that price and the
-page doesn't say so; or the crafts together make less than the page promises."""
+page doesn't say so; or the crafts together make less than the page promises.
+Several made at once are then played carelessly for a minute (fuzz.js): pasted from any screen, mixed up, pressed and undone at random. --careless does only that."""
 from __future__ import annotations
 
 import argparse
@@ -15,6 +16,7 @@ import gzip
 import itertools
 import json
 import math
+import random
 import re
 import statistics
 import subprocess
@@ -33,6 +35,7 @@ import route_finder
 
 FOLLOW = Path(__file__).resolve().parents[1] / "projects" / "craft-planner" / "follow.js"
 ROLLS = 0.05     # of the profit: items alike but for their rolls share one price, and two halves of the listings differ by far more than this on them
+SECONDS = 50     # of careless playing
 SMALL = 0.05     # div a craft: less than that is a fault of no craft
 WALK = FOLLOW.with_name("plan_follow.js")
 LITTLE = 0.02    # of the profit the page promises: a worse choice that costs less than this is only named. What the page says of an item stands for many, and their prices differ by more
@@ -153,6 +156,26 @@ def orders(c: dict, reveals: list[dict], price, scale: float, tries: int) -> tup
     return sorted(found.values(), key=lambda f: -f["cost"]), many
 
 
+def careless(made: dict, starts: list[dict], seconds: float = SECONDS) -> tuple[int, list[dict]]:
+    """Several items at once, played as somebody does who pastes from any screen, mixes them up, presses anything and undoes it (fuzz.js): (how many things were done, the faults). Three at a time, each with its own luck."""
+    task = {"craft": made["crafts"][0], "openers": made["openers"], "sim": str(craft_sim.exported(craft_sim.bases()[made["crafts"][0]["base"].lower()]["pool"])), "starts": starts, "tries": 1000, "seconds": seconds}
+    runs = [subprocess.Popen(["node", str(FOLLOW.with_name("fuzz.js"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8") for _ in range(3)]
+    with ThreadPoolExecutor(len(runs)) as pool:
+        said = list(pool.map(lambda x: x[1].communicate(json.dumps(task | {"seed": random.randrange(1, 10**9)})), enumerate(runs)))
+    if bad := next((err for run, (_, err) in zip(runs, said) if run.returncode), None):
+        raise SystemExit(f"the page couldn't be played carelessly: {bad[-1500:]}")
+    got = [json.loads(out) for out, _ in said]
+    return sum(g["done"] for g in got), [f for g in got for f in g["faults"]]
+
+
+def mixed_up(made: dict, starts: list[dict], say) -> bool:
+    done, faults = careless(made, starts)
+    for f in faults:
+        say(f"  FAULT: {f['kind']}, {f['times']} times. {f['says']}\n    After: {' > '.join(f['after'])}")
+    say(f"{done} things done at random to several made at once: pasted from any screen, mixed up, older copies, other people's items, corrupted bases, any button, undo." + ("" if faults else " None broke anything."))
+    return not faults
+
+
 def weapons(made: dict, starts: list[dict], f: route_finder.Finder, tries: int, say) -> bool:
     """A weapon craft, whose page works out the item in hand. What the page says an item brings is held beside the next screen, and the money beside the finder's own prices."""
     c, price, good = made["crafts"][0], Prices(f), True
@@ -187,6 +210,7 @@ def weapons(made: dict, starts: list[dict], f: route_finder.Finder, tries: int, 
         good = False
         say(f"  FAULT: {len(wrong)} times the page counted other costs than were paid, such as {wrong[0]['said']:.2f} for {wrong[0]['spent']:.2f}")
     say(f"{got['odds']} items made otherwise than the page says (an orb without its omen, a line lost) pasted too. Every line {got['swept']} reveals could have shown, {got['lines']} in all, held beside the page's next screen.")
+    good &= mixed_up(made, [first], say)
     say("\nFOLLOWED: every item had one clear instruction, and the money came to what the page says." if good else "\nNOT READY for readers: mend the faults above first.")
     return good
 
@@ -298,6 +322,7 @@ def main() -> int:
     p.add_argument("craft")
     p.add_argument("--tries", type=int, default=200)
     p.add_argument("--page", type=Path, help="the page's data, when it was written already (craft_page.py --preview)")
+    p.add_argument("--careless", action="store_true", help="only the careless play of several at once, in a minute")
     a = p.parse_args()
     r = craft.route(a.craft)
     if a.page:
@@ -307,6 +332,10 @@ def main() -> int:
             raise SystemExit(f"{a.page} has no page of {r['craft']}")
     else:
         made = craft_page.page([r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": 0.0}], [], prices.Book().rate("c"))
+    if a.careless:
+        if not made["crafts"][0].get("calc"):
+            raise SystemExit("only weapon crafts whose page works out the item in hand are played carelessly")
+        return 0 if mixed_up(made, [start_of(r)], print) else 1
     f = route_finder.Finder(r["base"], say=lambda text: None)
     try:
         return 0 if check(made, r, f, a.tries) else 1

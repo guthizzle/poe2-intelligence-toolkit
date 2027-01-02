@@ -57,6 +57,7 @@ import route_finder
 import value_model
 
 ENDS = ("sold", "kept", "salvaged", "bricked", "listed")
+BUYERS = 100       # wearers of level 95 and more, of whom a few look for a better one on any day: a judgement. The owner called a craft worn by about 300 a narrow one (2026-12-30)
 FRESH = 3          # days after which a run's prices are called old
 PLENTY = 4         # a day: more than one crafter makes, so more buyers add nothing
 SAVED = 2          # routes saved from one search
@@ -1099,6 +1100,42 @@ def size(text: str) -> float:
     return sum(n) / len(n) if n else 1.0
 
 
+def unsourced(r: dict) -> str:
+    """A number nobody has a source for, on which what the craft costs depends. 7 catalysts to 34% quality was made up, and the 34 they take ate the profit of an amulet (2027-01-01)."""
+    row = next((b for b in r["basis"] if b["what"] == "how many catalysts" and b["basis"] == "assumed"), None)
+    return f"it rests on a number nobody has a source for, {row['what']}: {row['says']}" if row else ""
+
+
+def too_few(r: dict) -> str:
+    """Fewer wearers than could buy what is made, by the line of the finished item that the fewest wear."""
+    import craft_page   # imports this file
+    line, n = min(craft_page.wanted_by(r), key=lambda x: x[1], default=("", math.inf))
+    return f"only {n} characters of level 95 and more wear {line} on such an item at all: too few buyers" if n < BUYERS else ""
+
+
+def stronger_bases(r: dict) -> str:
+    """Bases of the same kind that hit as hard, on which the same craft makes more or was never looked for: an imperial sword failed as the same one started cheaper on a messer (2027-01-01)."""
+    bases, hits = craft_sim.bases(), lambda b: sum(map(sum, b["hit"].values())) * b["rate"]  # noqa: E731
+    own = bases[r["base"].lower()]
+    if not own.get("hit") or not any(p.get("dps") for p in r["places"]):
+        return ""
+    aim, out = levels_of(r["craft"]), []
+    for b in bases.values():
+        if b["pool"] != own["pool"] or b["kind"] != own["kind"] or b["name"] == own["name"] or not b.get("hit") or hits(b) < hits(own):
+            continue
+        runs = [x for x in asked("select craft, at, promised from craft_run where base = ? and start_rarity = ? and id not in (select run from craft_withdrawn) order by at", (b["name"], r["start_rarity"])) if levels_of(x["craft"]) == aim]
+        looked = asked("select max(at) as at from craft_run where base = ?", (b["name"],))[0]["at"]
+        if not looked or (datetime.now(timezone.utc) - records_time(looked)).total_seconds() > FRESH * 86400:
+            out.append(f"{b['name']} hits as hard and was not searched in the last {FRESH} days")
+        elif runs and runs[-1]["promised"] > 1.1 * (r["promised"] or 0):
+            out.append(f"the same craft makes {runs[-1]['promised']:.1f} on a {b['name']}, and {r['promised']:.1f} on this one")
+    return "; ".join(out)
+
+
+def levels_of(craft: str) -> tuple[str, ...]:
+    return tuple(x for x in craft.split("--")[2:] if "to-level-of" in x)
+
+
 def unready(r: dict, made: dict) -> list[str]:
     """Why no reader gets this craft yet. Eight of the first 17 failed on prices nobody had looked up, or paid only on average (2027-01-01). made: it as the app's page has it, whose figures count."""
     out, kind, now = [], length(r), datetime.now(timezone.utc)
@@ -1113,6 +1150,7 @@ def unready(r: dict, made: dict) -> list[str]:
             out.append(f"only {len(asks)} near copies of the finished item are saved from the last {FRESH} days, on any base: ask for a search of them")
         elif asks[1] < 0.8 * top["sells"]:
             out.append(f"near copies of the finished item ask {asks[0]:g} and {asks[1]:g} div, and the plan sells it at {top['sells']:.1f}")
+    out += [x for x in (unsourced(r), too_few(r), stronger_bases(r)) if x]
     b = made.get("batch")   # several made at once, as the owner makes them: then the usual batch counts, not the usual one (he wants to make several at a time; decided 2027-01-01)
     if b and craft_batch.pays(b, made.get("uses"), least):
         if b["third"] < 0:

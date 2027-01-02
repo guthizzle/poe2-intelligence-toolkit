@@ -322,8 +322,26 @@ class Market(unittest.TestCase):
         self.assertEqual(craft_batch.drawn([[2.0], [[1.0, 3.0]]])[0], 5.0)
 
     def unready(self, sale, r, made):
-        with mock.patch.object(craft.market, "kept", lambda pool: sale):
+        with mock.patch.object(craft.market, "kept", lambda pool: sale), mock.patch.multiple(craft, unsourced=lambda r: "", too_few=lambda r: "", stronger_bases=lambda r: ""):
             return craft.unready(r, made)
+
+    def test_a_reader_gets_no_craft_on_an_unsourced_number_few_buyers_or_the_weaker_base(self):
+        self.assertIn("how many catalysts: 7", craft.unsourced({"basis": [{"what": "how many catalysts", "basis": "assumed", "says": "7"}]}))
+        self.assertEqual(craft.unsourced({"basis": [{"what": "how many catalysts", "basis": "community", "says": "34"}, {"what": "odds", "basis": "assumed", "says": "x"}]}), "")
+        import craft_page
+        for n, says in ((99, True), (100, False)):
+            with mock.patch.object(craft_page, "wanted_by", lambda r, n=n: [("Strength", 900), ("Melee Skills", n)]):
+                self.assertEqual("only 99 characters" in craft.too_few({}), says)
+        blade = lambda name, hit, pool="swords": {"name": name, "pool": pool, "kind": "Sword", "hit": {"Physical": [hit, hit]}, "rate": 1.5}  # noqa: E731
+        bases = {b["name"].lower(): b for b in (blade("Own", 50), blade("Weak", 40), blade("Strong", 60), blade("Club", 90, "maces"))}
+        r, now = {"base": "Own", "craft": "own--magic--p4-to-level-of-all-melee-skills", "start_rarity": "magic", "promised": 10.0, "places": [{"dps": 500}]}, f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+        def says(runs):
+            with mock.patch.object(craft.craft_sim, "bases", lambda: bases), mock.patch.object(craft, "asked", lambda q, of=(): [{"at": max((x["at"] for x in runs), default=None)}] if "max(at)" in q else runs):
+                return craft.stronger_bases(r)
+        run = {"craft": "strong--magic--p4-to-level-of-all-melee-skills--adds-to-cold-damage", "at": now, "promised": 20.0}
+        self.assertEqual(says([]), f"Strong hits as hard and was not searched in the last {craft.FRESH} days")
+        self.assertEqual(says([run]), "the same craft makes 20.0 on a Strong, and 10.0 on this one")
+        self.assertEqual((says([run | {"promised": 10.5}]), says([run | {"craft": "strong--magic--p3-to-level-of-all-melee-skills"}])), ("", ""))
 
     def test_what_one_place_sells_for_goes_by_the_damage_it_rolled(self):
         sold = [(600 + n * 10, 50 + n * 5) for n in range(20)]
