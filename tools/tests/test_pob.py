@@ -208,6 +208,24 @@ class Loadouts(unittest.TestCase):
             pob.apply(items=[wand])
             self.assertEqual(pob.apply(items=[better])["dps"], base)
 
+    def test_the_weapons_of_both_sets_ask_for_their_attributes(self):
+        """PoB asks only for the set the main skill is used with: a crossbow in the other set could no longer be held, unsaid."""
+        with Pob() as pob:
+            pob.load(Path(__file__).resolve().parents[2] / "examples" / "lightning-arrow-deadeye.xml")
+            self.assertLess(pob.swap()["req_str"], 89)
+            pob.apply(items=[{"slot": "Weapon 1 Swap", "raw": "Rarity: NORMAL\nSiege Crossbow"}])
+            self.assertEqual(pob.swap()["req_str"], 89)
+
+    def test_a_count_on_the_gem_counts_like_one_on_its_group(self):
+        """Path of Building writes either; a fight read only the group's, so 18 mini grenades paid as one."""
+        text = (Path(__file__).resolve().parents[2] / "examples" / "lightning-arrow-deadeye.xml").read_text(encoding="utf-8")
+        text = re.sub(r' (groupCount|count)="[^"]*"', "", text)
+        with tempfile.TemporaryDirectory() as folder, Pob() as pob:
+            path = Path(folder) / "counted.xml"
+            path.write_text(re.sub(r'(<Gem )([^>]*nameSpec="Lightning Arrow")', r'\1count="18" \2', text, count=1), encoding="utf-8")
+            pob.load(path)
+            self.assertEqual([p["count"] for p in pob.parts(["Lightning Arrow"])], [18])
+
     def test_a_weapon_that_was_tried_leaves_every_skill_group_its_number(self):
         """The bow's own attack came back behind the groups after it, so the next gem change hit the wrong skill."""
         with Pob() as pob:
