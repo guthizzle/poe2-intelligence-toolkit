@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import engine  # noqa: E402
 import event_pairs  # noqa: E402
 import mechanic  # noqa: E402
+import metrics  # noqa: E402
 import obtainable  # noqa: E402
 import toolkit  # noqa: E402
 import tree_path  # noqa: E402
@@ -235,12 +236,7 @@ def told(skill: str) -> str:
         out += [f"\n## {limit}: {holds(skill)[limit]}", *([said(p) + (f"  (only {p['class']})" if p["class"] else "") for p in spread(whole, 10)] or ["    nothing breaks it outright"])]
         if bent := [p for p in got if not p["outright"]]:
             out.append("    bend it: " + ", ".join(dict.fromkeys(event_pairs.bare(p["name"]) for p in bent[:12])))
-    back = []
-    for stat in engine.POOLS:
-        for c in engine.top(skill, n=len(engine.STATS)):
-            if c["stat"] == stat and c["loop"] >= engine.LITTLE:
-                back.append((c["loop"], f"    {c['loop']:.0%} of {stat} on {c['class']}: " + "; ".join(f"{r[1]}: {r[2]} [{why}]" for share, why, r in c["returns"][:3] if share)
-                             + (f". It deals damage through {', '.join(dict.fromkeys(event_pairs.bare(r[1]) for r in c['sides'].get('damage', [])[:3]))}" if c["sides"].get("damage") else "")))
+    back = [(share, f"    {share:.0%} of {stat}{f' (only {who})' if who else ''}: {how}") for share, _, stat, who, how in gives_back(skill)]
     out += ["\n## What one press gives back of a whole pool, when you gather all of it", *([x for _, x in sorted(back, reverse=True)] or ["    nothing that can be counted from the text"]),
             "\nNow say it in plain words: what does one press do for you, and would that be absurd in any game? Then engine.py and a draft: a weak first number doesn't end an idea like this, a broken link in its text does."]
     return "\n".join(out)
@@ -289,7 +285,8 @@ def gives_back(key: str) -> list[tuple[float, str, str, str, str]]:
             pieces_ = {**got.get("", {}), **got[who]}
             total = sum(s for s, _ in pieces_.values())
             if total >= .05 and (not who or got[who]):
-                out.append((total, me["name"], stat, who, " + ".join(text for _, text in sorted(pieces_.values(), reverse=True)[:3])))
+                a_use = engine.number(obtainable.gem_index()[key]["cast_time"] or "0")
+                out.append((total, me["name"], stat, who, (f"about {total / a_use:.0%} a second at its base speed of {a_use:g} s, if every press does it: " if a_use else "") + " + ".join(text for _, text in sorted(pieces_.values(), reverse=True)[:3])))
     return out
 
 
@@ -300,7 +297,7 @@ def one(key: str) -> tuple[list, list]:
 def every_skill() -> tuple[list, list]:
     """set_free and gives_back of every skill. One process a core: reading every line for every skill takes two minutes on one."""
     from concurrent.futures import ProcessPoolExecutor
-    with ProcessPoolExecutor() as pool:
+    with ProcessPoolExecutor(initializer=metrics.worker) as pool:
         got = list(pool.map(one, played(), chunksize=4))
     return [x for free, _ in got for x in free], sorted((x for _, back in got for x in back), reverse=True)
 
@@ -322,7 +319,7 @@ def skills() -> str:
     out.append("\n## recovery: what one press gives back of a whole pool, when you gather all of it. Is it every press? A Heavy Stun or a Freeze comes only when its buildup is full")
     alike = defaultdict(list)
     for share, name, stat, who, how in back:
-        alike[stat, who, re.sub(r"\[.*?\]", "", how)].append((share, name, how))
+        alike[stat, who, re.sub(r"^about .*? does it: |\[.*?\]", "", how)].append((share, name, how))
     out += [f"  {got[0][0]:.0%} of {stat}{f' (only {who})' if who else ''}: {', '.join(f'{name} {share:.0%}' for share, name, _ in got[:8])}{' ...' if len(got) > 8 else ''}\n      {got[0][2][:330]}"
             for (stat, who, _), got in sorted(alike.items(), key=lambda r: -r[1][0][0])[:25]]
     return "\n".join(out)
@@ -375,5 +372,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    import toolkit
     with toolkit.command():
         sys.exit(main())

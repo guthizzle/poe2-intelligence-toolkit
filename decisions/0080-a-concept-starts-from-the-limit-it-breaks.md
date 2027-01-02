@@ -1,7 +1,7 @@
 ---
 id: "0080"
 title: The search for a concept starts from the limits every character lives under, and what breaks each
-summary: limits.py maps what breaks cooldowns, costs, recovery and more; a build that breaks none is called ordinary, not refused.
+summary: limits.py maps what breaks cooldowns, costs, recovery and more; a build that breaks none is called ordinary.
 status: accepted
 date: 2027-01-02
 ---
