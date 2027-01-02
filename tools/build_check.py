@@ -1476,7 +1476,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     if when != "campaign" or level >= ALL_ASCENDED:
         empty_supports(name, view, out)
         review_checks.spare_spirit(name, view, base, out)
-        review_checks.shield_mana(name, view, base, out)
+        review_checks.shield_mana(name, view, base, out, boss["base_hit_reference"] * (1 + (boss["damage_inc_pct"] + boss["physical_damage_inc_pct"]) / 100) * boss["damage_final_mult"], base.get("mana_cost") or 0.0)
         review_checks.crit_unpaid(pob, name, view, base, out)
         review_checks.half_used(pob, name, view, out)
     review_checks.slow_while_using(name, info["context"]["main_skill"], base, out)

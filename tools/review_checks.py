@@ -17,6 +17,7 @@
   set-defence     defensive passives in one weapon set only: the other set's skills are used without them (the owner, 2026-12-30). Effective life with each set in hand
   gear-changes    a campaign that asks for a new belt, amulet or pair of gloves more than twice
   spare-spirit    Spirit that nothing reserves, with room for another skill
+  shield-fuel     Mind Over Matter where two plain hits of the boss leave too little mana for the next use of the main skill
   shield-mana     Mind Over Matter while the mana it puts in front of life is a small part of life: a hit then also takes what the next use costs
   late-payoff     a campaign tree whose points pay less than passives that a later stage takes anyway and that are in reach now: road first, payoff later
   stage-gap       levels between two stages with nothing to hold: the next stage's main skill can't be used yet, and no loadout or note says what is
@@ -312,7 +313,7 @@ BETTER_ANOINT = math.log(1.10)                            # as much as 10% more 
 
 
 STANDING = {     # what holds for every build, so the maker settles it at every stage before anybody reads it: mended, or a reason in the reasons file (last_read.py pack)
-    "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint", "unique-jewels", "socket-near",
+    "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "shield-fuel", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint", "unique-jewels", "socket-near",
     "short-aura", "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear", "slack-branches", "clear", "res-runes", "dear-rune"}
 DRAFT = STANDING - {     # the same for a draft of one stage, which a reader sees before the others are made: without what needs the other stages, and with what a reader of an idea asks first
     "points", "rewards", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "planner-stale", "late-gear", "costly-or-narrow"} | {"no-recovery", "idle-passive"}
@@ -321,6 +322,7 @@ AURA = 30                # the least Spirit that buys another skill: most persis
 SHIELD = 0.5             # mana under this share of life takes too little of a hit to be a shield: our choice
 LATE_PAY = 15.0          # percent of damage that moving points now would give before it is worth saying: our choice
 SOON = 8                 # points to such a passive, its way counted
+TWO = 2                  # hits in a row before you get away: our choice
 SHIELDS = re.compile(r"^Mind Over Matter$")
 
 
@@ -338,11 +340,18 @@ def spare_spirit(name: str, view: dict, base: dict, out) -> None:
         out.add("spare-spirit", "warn", name, f"{left:.0f} Spirit is left over and {used} of {MOST_SKILLS} skills are in use: put in a persistent buff that fits, or say what was tried", "PoB result")
 
 
-def shield_mana(name: str, view: dict, base: dict, out) -> None:
+def shield_mana(name: str, view: dict, base: dict, out, plain_hit: float = 0.0, cost: float = 0.0) -> None:
+    """plain_hit: the plain physical hit of the boss of this stage, before this build takes less of it. cost: Mana of one use of the main skill."""
     keystone = next((n["name"] for n in view["nodes"] if SHIELDS.match(n["name"])), None)
     if keystone and base["mana_unreserved"] < SHIELD * base["life"]:
         out.add("shield-mana", "warn", name, f"{keystone} puts {base['mana_unreserved']:.0f} mana in front of {base['life']:.0f} life: it takes little of a hit, and that hit takes the mana of the next uses with it. "
                 "Take it at the stage whose gear brings the mana, or say what a hit leaves to go on with", "PoB result")
+    if keystone and plain_hit and cost and base.get("phys_max_hit"):
+        pool = base["life"] + base["es"] + base["ward"] + base["mana_unreserved"]
+        left = base["mana_unreserved"] - TWO * plain_hit / base["phys_max_hit"] * pool
+        if left < cost:
+            out.add("shield-fuel", "warn", name, f"{keystone}: two plain hits of this stage's boss one after the other leave {max(left, 0):.0f} of {base['mana_unreserved']:.0f} mana, and the next use costs {cost:.0f}. Defence and damage go together. "
+                    "Give the body a layer that isn't mana, or the skill another way to pay", "PoB result and tools/juice_boss.py")
 
 
 def late_payoff(on: small_passives.OnBuild, later: set[int], name: str, out) -> None:

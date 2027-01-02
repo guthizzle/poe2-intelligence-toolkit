@@ -366,6 +366,12 @@ class BeforeTheFirstRead(unittest.TestCase):
         self.assertEqual(self.said(rc.shield_mana, with_it, {"mana_unreserved": 3000, "life": 989}), [])
         self.assertEqual(self.said(rc.shield_mana, {"nodes": []}, {"mana_unreserved": 0, "life": 989}), [])
 
+    def test_mana_that_takes_the_hits_has_to_pay_for_the_next_use_too(self):
+        with_it, pools = {"nodes": [{"name": "Mind Over Matter"}]}, {"life": 1500, "es": 1500, "ward": 400, "phys_max_hit": 4300}
+        fuel = lambda mana, hit: self.said(lambda *a: rc.shield_mana(*a, hit, 250.0), with_it, {**pools, "mana_unreserved": mana})  # noqa: E731
+        self.assertEqual(fuel(800, 1400), [("shield-fuel@l", "warn")], "two hits left nothing to attack with, and nobody said so")
+        self.assertEqual(fuel(800, 200), [])
+
     def gaps(self, stood, notes):
         out = bc.Findings()
         with mock.patch.object(rc, "first_level", {"Mudball": 1, "Big Mudball": 52}.get):
