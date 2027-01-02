@@ -176,6 +176,34 @@ def worth_paying(r: dict, sums: dict, weaker: list[list[float]], main: float, li
     return rows
 
 
+def by_one_rule(rows: list[list[float]], weaker: list[list[float]], stronger: list[list[float]]) -> list[list[float]]:
+    """The table with every price by the rule of its first row: as much as leaves the same profit for each div paid, and loses money no more often. A rule for each row made the page refuse one of 146 at 9 div
+    and take one of 117 at 7, which earned half, while 116 was worth 5 (2027-01-02)."""
+    first, paid0, left, loses, _ = rows[0]
+    def row(a: float, mean: float, nets: list[float], paid: float) -> list[float]:
+        most = math.floor(10 * min(mean / (1 + left / paid0), sorted(nets)[int(loses * (len(nets) - 1))])) / 10
+        return [a, most, round(mean - most, 1), round(sum(x < most for x in nets) / len(nets), 2), round(most + paid, 1)]
+    up, down = [rows[0]], []
+    for a, mean, _, nets, paid in stronger:   # upwards
+        x = row(a, mean, nets, paid)
+        if a - up[0][0] >= 5 and x[1] >= 1.2 * up[0][1]:
+            up.insert(0, x)
+    top = paid0
+    for a, mean, _, nets, paid in weaker:   # downwards
+        x = row(a, mean, nets, paid)
+        if first - a < 5:
+            continue
+        if x[1] < max(0.3, 0.15 * paid0) or x[2] < PAYS:
+            break
+        x[1] = min(x[1], (down or up)[-1][1])
+        if down and x[1] >= 0.8 * top:   # nearly as good as the row's best: one row, at the lower of the two
+            down.pop()
+        else:
+            top = x[1]
+        down.append(x)
+    return up + down
+
+
 def for_batch(rows: list[list[float]], weaker: list[list[float]], batch: dict) -> list[list[float]]:
     """The table with a row that lets the player buy the bases the batch counts. Without it the page said make six, and refused three of them for their price: for one alone the most to pay leaves half of
     what an ordinary one brings, and a batch counts by what it makes together."""
@@ -235,12 +263,17 @@ def onto(made: dict, r: dict, buy) -> dict:
         limit["table"] = rows = worth_paying(r, s, out["weaker"], average([{"text": x} for x in limit["want"]]), limit["most"]["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(limit["most"]["unit"], cost["Exalted Orb"]))
         some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
         listed = {"listed": len(some), "seen": max(x[2] for x in some)} if some else {"listed": 0}
-        brings = sorted([[a, m] for a, m, *_ in out["weaker"]] + [[average([{"text": x} for x in limit["want"]]), s["sure"] + made["cost"]]])
+        brings = sorted([[a, m] for a, m, *_ in out["weaker"] + out["stronger"]] + [[average([{"text": x} for x in limit["want"]]), s["sure"] + made["cost"]]])
         if batch := together(r, made, brings, made["sells"]):
             limit["table"] = rows = for_batch(rows, out["weaker"], batch)
             limit["most"] = max(limit["most"], {"amount": math.ceil(batch["start"]), "unit": "divine"}, key=lambda m: m["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(m["unit"], cost["Exalted Orb"]))
             some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
             listed = {"listed": len(some), "seen": max(x[2] for x in some)}
+        limit["table"] = rows = by_one_rule(rows, out["weaker"], out["stronger"])
+        if rows[0][1] > limit["most"]["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(limit["most"]["unit"], cost["Exalted Orb"]):   # the search has to show the strongest ones too
+            limit["most"] = {"amount": math.ceil(rows[0][1]), "unit": "divine"}
+        some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
+        listed = {"listed": len(some), "seen": max(x[2] for x in some)} if some else {"listed": 0}
         if some:   # every figure is for one that can be bought: the middle one of them by what it brings, not the finder's example, which may be better than any on sale
             mid = sorted(some, key=lambda x: line(brings, x[0]) - x[1])[len(some) // 2]
             own, out_best = started(r, mid[3]) | {"start_cost": mid[1]}, out
