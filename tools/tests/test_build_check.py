@@ -948,6 +948,15 @@ class NewWarnings(unittest.TestCase):
         each, _, waits = bc.rage_gains(rows, "Cyclone")
         self.assertEqual((each, len(waits)), (9, 1))
 
+    def test_rage_a_named_buff_gives_and_a_support_spends(self):
+        gem = lambda name, line: {"from": name, "line": line, "gem": True, "skill": "Sunder"}  # noqa: E731
+        rows = [gem("Medved's Felling", "Supported Skills gain Medved's Felling if able to pay the cost of 1% of maximum Life per 5 Rage"),
+                gem("Rageforged II", "Supported Skills spend 10 Rage if possible to deal 35% more Damage"),
+                gem("Rageforged II", "Supported Skills have 30% chance to gain the benefits of this Support without spending additional Rage")]
+        self.assertEqual(bc.rage_gains([*rows, *bc.granted_lines(rows)], "Sunder", 70)[:2], (14, ["Medved's Felling"]))
+        self.assertAlmostEqual(bc.rage_spent(rows, "Sunder"), 7)
+        self.assertEqual(bc.rage_spent(rows, "Cyclone"), 0)
+
     def test_rage_climbs_during_the_fight(self):
         with Pob() as pob, tempfile.TemporaryDirectory() as d:
             f = Path(d) / "rage.xml"

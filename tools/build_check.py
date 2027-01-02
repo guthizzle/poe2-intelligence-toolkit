@@ -152,6 +152,7 @@ import levelling_tree  # noqa: E402
 import make_build  # noqa: E402
 import monsters  # noqa: E402
 import charge_budget  # noqa: E402
+import db  # noqa: E402
 import fight_play  # noqa: E402
 import fight_rows  # noqa: E402
 import fights  # noqa: E402
@@ -765,10 +766,34 @@ def uncounted_checks(pob: Pob, name: str, base: dict, custom: list[str], out: Fi
             out.add("uncounted", "warn", name, f"{where}: PoB can't read \"{line}\". With the undead minions counted here it is \"{typed}\": typed in, {worth}", "PoB result (counts) and the item's text", line)
 
 
-def rage_gains(rows: list[dict], skill: str) -> tuple[float, list[str], list[str]]:
-    """(Rage one counted hit of this skill gives, its sources, sources left out because they wait for something). rows: charge_budget.lines_of()'s."""
+def granted_lines(rows: list[dict]) -> list[dict]:
+    """What the buffs say that supports only name ("Supported Skills gain Medved's Felling"): the game's own keyword entry, a row a line."""
+    out = []
+    for r in rows:
+        if r.get("gem") and (m := re.search(r"\bSupported Skills gain (" + re.escape(r["from"]) + r")\b", r["line"], re.I)):
+            said = db.game().execute("select text from keyword where term = ? collate nocase", (m[1],)).fetchone()
+            out += [{**r, "line": x.strip()} for x in (said[0] if said else "").split("\n")[1:] if x.strip()]
+    return out
+
+
+def rage_spent(rows: list[dict], skill: str) -> float:
+    """Rage one use of this skill takes away again on average (Rageforged: "spend 10 Rage if possible", now and then without spending)."""
+    mine = [r for r in rows if r.get("gem") and r.get("skill") == skill]
+    total = 0.0
+    for r in mine:
+        if m := re.search(r"\bspend (\d+(?:\.\d+)?) Rage\b", r["line"], re.I):
+            free = sum(float(x[1]) for o in mine if o["from"] == r["from"] and (x := re.search(r"(\d+)% chance to gain the benefits of this Support without spending", o["line"], re.I)))
+            total += float(m[1]) * (1 - min(free, 100) / 100)
+    return total
+
+
+def rage_gains(rows: list[dict], skill: str, most: float = 0.0) -> tuple[float, list[str], list[str]]:
+    """(Rage one counted hit of this skill gives, its sources, sources left out because they wait for something). rows: charge_budget.lines_of()'s; most: maximum Rage."""
     total, by, waits = 0.0, [], []
     for r in rows:
+        if (share := re.fullmatch(r"(\d+(?:\.\d+)?)% of maximum Rage on (?:Melee )?Hit", r["line"], re.I)) and r.get("skill", skill) == skill:
+            total, by = total + most * float(share[1]) / 100, [*by, r["from"]]
+            continue
         m = re.search(r"\b(?:Gain|Grants?|Supported Skills grant) (\d+(?:\.\d+)?) Rage on (?:Melee )?(?:\w+ )?Hit(.*)", r["line"], re.I)
         if not m or r.get("gem") and r.get("skill") != skill or re.search(r"\bcompanions?\b|\ballies\b|\bminions?\b", r["line"], re.I):
             continue
@@ -788,12 +813,13 @@ def rage_climb(pob: Pob, info: dict, plan: dict | None = None, preset: str = "gi
     if full <= 0:
         return None
     rows = charge_budget.lines_of(pob)[0]
-    each, by, waits = rage_gains(rows, main)
+    each, by, waits = rage_gains([*rows, *granted_lines(rows)], main, counts["rage_max"])
+    spent = rage_spent(rows, main)
     hits = max((r["hits_ps"] for r in pob.parts([main])), default=0.0)
-    found = {"rage": full, "most": counts["rage_max"], "a_hit": each, "by": by, "waits": waits, "a_second": counts["rage_ps"], "seconds": None}
+    found = {"rage": full, "most": counts["rage_max"], "a_hit": each, "by": by, "waits": waits, "a_second": counts["rage_ps"], "spent": spent, "seconds": None}
     wait = fight_rows.setting("rage_again")
     every = math.ceil(wait * hits - 1e-9) / hits if hits > 0 else 0.0     # the first hit after the 0.5 s are over
-    rate = (each / every if every else 0.0) + counts["rage_ps"]
+    rate = (each / every if every else 0.0) + counts["rage_ps"] - spent * min(hits, 1 / every if every else hits)
     if rate <= 0:
         return found
     found |= {"every_s": every, "seconds": max(0.0, full - (each if every else 0.0)) / rate}
@@ -825,6 +851,7 @@ def rage_checks(pob: Pob, name: str, info: dict, plan: dict, preset: str, out: F
         out.add("rage", "warn", name, f"{r['rage']:.0f} Rage is set from the first second, and nothing here says how the main skill's hits give it, so the time to fill it isn't known{left}", "PoB result and keyword/rage")
         return None
     how = f"{r['a_hit']:g} Rage a hit ({', '.join(dict.fromkeys(r['by']))}), one hit every {r['every_s']:.2g} s counts" if r["a_hit"] and r["every_s"] else ""
+    how += f", {r['spent']:g} spent again a use" if r.get("spent") else ""
     how += f"{' and ' if how else ''}{r['a_second']:.1f} a second by itself" if r["a_second"] else ""
     lost = 1 - r["dps"] / r["dps_full"] if r.get("dps_full") else 0.0
     out.add("rage", "warn" if lost > AILMENT_LEAN else "info", name, f"{r['rage']:.0f} Rage takes {r['seconds']:.0f} s to fill on a new boss: {how}"

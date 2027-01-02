@@ -209,6 +209,7 @@ SUITES = [
     ("mechanics and supports", "pob", "unittest", "tools/tests/test_mechanic.py"),
     ("the limits and what breaks them", "pob", "unittest", "tools/tests/test_limits.py"),
     ("the engine of a skill", "pob", "unittest", "tools/tests/test_engine.py"),
+    ("the engine put in", "pob", "unittest", "tools/tests/test_engine_in.py"),
     ("the pieces of an engine", "pob", "unittest", "tools/tests/test_engine_pieces.py"),
     ("combinations by event", "pob", "unittest", "tools/tests/test_event_pairs.py"),
     ("ailments", "pob", "unittest", "tools/tests/test_ailments.py"),

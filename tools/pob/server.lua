@@ -690,10 +690,19 @@ local function fight_part(o, ms, env)
 	for _, list in ipairs(set.statSet and { set.statSet.stats or {}, set.statSet.constantStats or {} } or {}) do
 		for _, stat in ipairs(list) do if (type(stat) == "table" and stat[1] or stat) == "projectiles_can_shotgun" then shotgun = true end end
 	end
+	-- arrows that wait as Seals (Freezing Salvo): one use fires those gained since the last, beside its own
+	local seals = 0
+	for i, stat in ipairs(set.statSet and set.statSet.stats or {}) do
+		if stat == "base_skill_seal_gain_interval_ms" and num(by.Speed) > 0 then
+			local level = set.statSet.levels[effect.levels and ms.activeEffect.grantedEffectLevel and ms.activeEffect.level or 20] or set.statSet.levels[20] or {}
+			local often = 1 + ms.skillModList:Sum("INC", ms.skillCfg, "SealGainFrequency") / 100
+			seals = math.min(math.max(1, ms.skillModList:Sum("BASE", ms.skillCfg, "SealCount")), 1000 * often / num(level[i] or 750) / num(by.Speed))
+		end
+	end
 	local plain = average / (1 + c * (multi - 1))
 	local row = { name = effect.name:gsub(" %(<<.*>>%)", ""), id = effect.id, set = set.index or 1, part = set.statSet and set.statSet.label or "", skill_part = ms.skillPartName, plain = plain, crit_hit = plain * multi, crit = c * 100,
 		lo = mean > 0 and lo / mean or 1, hi = mean > 0 and hi / mean or 1, speed = num(by.Speed), hits_ps = num(by.HitSpeed or by.Speed) * num(by.DpsMultiplier or 1),
-		dot_dps = math.max(0, num(by.TotalDotDPS) - num(by.BleedDPS) - num(by.PoisonDPS) - num(by.IgniteDPS)), cooldown = num(by.Cooldown), stored = num(ms.skillData.storedUses), duration = num(by.Duration), chains = num(by.ChainMax), pierces = num(by.PierceCount), projectiles = num(by.ProjectileCount), in_turn = thrown[ms] or 1, shotgun = shotgun,
+		dot_dps = math.max(0, num(by.TotalDotDPS) - num(by.BleedDPS) - num(by.PoisonDPS) - num(by.IgniteDPS)), cooldown = num(by.Cooldown), stored = num(ms.skillData.storedUses), duration = num(by.Duration), chains = num(by.ChainMax), pierces = num(by.PierceCount), projectiles = num(by.ProjectileCount) + seals, in_turn = thrown[ms] or 1, shotgun = shotgun,
 		triggered = (ms.skillTypes[SkillType.Triggered] or ms.triggeredBy ~= nil) and true or false, triggers_ps = num(by.SkillTriggerRate), minion = ms.minion and true or false,
 		held = ms.skillTypes[SkillType.Channel] and true or false, ailments = {},
 		mult = num(by.DpsMultiplier or 1), detonation = num(o.DetonationTime), limit = num(o.ActiveEarthquakeLimit) }

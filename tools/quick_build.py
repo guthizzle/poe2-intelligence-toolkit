@@ -65,6 +65,7 @@ import whats_left  # noqa: E402
 import build_stages  # noqa: E402
 import builds  # noqa: E402
 import engine  # noqa: E402
+import engine_in  # noqa: E402
 import engine_pieces  # noqa: E402
 import fight_average  # noqa: E402
 import fight_rows  # noqa: E402
@@ -794,6 +795,32 @@ def own_engine(plan: dict, skill: str) -> list[str]:
     return [f"ITS OWN ENGINE IS MISSING: {why}. A search doesn't find that by itself, and its pieces look weak one at a time. Put them all on at once (python tools/engine.py \"{skill}\" --class \"{plan['ascendancy']}\")."] if why else []
 
 
+def with_engine(plan: dict, skill: str, bare: str = "") -> dict:
+    """The plan with what Path of Building leaves out of its engine put in. Refuses when a part is still missing: a strong build showed 2% of its damage that way."""
+    if bare:
+        print(f"SEARCHED WITHOUT ITS ENGINE, on request: {bare}. The number says nothing about the idea")
+        return plan
+    plan, said = engine_in.put_in(plan, skill)
+    print("".join(f"Put in, as Path of Building leaves it out: {line}\n" for line in said), end="")
+    if left := [*engine_in.still_open(plan, skill), *own_engine(plan, skill)]:
+        raise CantBuild("a quick search would say nothing about this idea, as its engine isn't in: " + " | ".join(left) +
+                        f" First: python tools/engine_pieces.py <draft> -o idea.xml --engine \"<the one you choose>\", or put the piece on with try_out.py. It can't work here, or you leave it out on purpose? --bare \"<why>\"")
+    return plan
+
+
+def engine_first(a: argparse.Namespace) -> int:
+    """A quick search on a copy with the engine in. Before anything reads the build: playing the fight out works from the file, and an engine put in later isn't played."""
+    plan = make_build.plan_of(a.build, a.loadout)
+    if len(plan["loadouts"]) > 1:
+        raise CantBuild(f"name the loadout with --loadout: {', '.join(x['name'] for x in plan['loadouts'])}")
+    plan = with_engine(plan, skill_of(plan["loadouts"][0]["skills"][0]), a.bare)
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / a.build.name
+        make_build.make(plan, file)
+        sys.argv[1:] = [str(file) if Path(w) == a.build else w for w in sys.argv[1:]] + ["--engine-in"]
+        return main()
+
+
 def tricks(skill: str, ascendancy: str) -> list[str]:
     """The checked combinations task.py start couldn't show yet: the job named neither the skill nor the ascendancy it became."""
     told, asc = ledger.named_in((jobs.current() or {}).get("job", ""))
@@ -1064,7 +1091,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
                 print(packages.glance(a.out, w.title, save=True))
             print("\n".join([*want.told(first, w.now), ""]) if want.own_goal or want.holds else weaker(began_at, w.now["dps"]), end="")
             print("\n".join(beyond(a.out, w.title, w.skill, a.boss)))
-            print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes: a quick search, to compare ideas with. It is no finished build and wasn't checked.\n"
+            print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes: a quick search, to compare ideas with. It is no finished build and wasn't checked. Two strong builds stood at 35% and 44% of their finished damage here, so 4M on average is enough to go on (decision 0085)\n"
                   f"Go on from the best one: python tools/quick_build.py search \"{a.out}\" -o \"<build> - dev.xml\"")
             return 0
         for w.mana in ("careful", "endless"):
@@ -1241,6 +1268,8 @@ def main() -> int:
     p.add_argument("--life", type=float, default=0, metavar="N", help="the least effective life to aim for (default: the owner's minimum at endgame levels, else 12,000)")
     p.add_argument("--keep-passive", action="append", default=[], help=argparse.SUPPRESS)   # the older words for --keep "passive: ..." and "support: all"
     p.add_argument("--keep-supports", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--engine-in", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--bare", default="", metavar="WHY", help="with --quick: search although a part of the skill's engine isn't in, with the reason")
     p.add_argument("--drop-engine", action="store_true", help="let it take off what the engine chosen in engine_pieces.py rests on")
     p.add_argument("--packages", type=int, default=2, metavar="N", help="how many enablers with their payoffs get gear and tree of their own once the build without them is made (tools/packages.py); each takes about 3 minutes, 0 leaves them out")
     p.add_argument("--from-worn", action="store_true", help="improve the gear it wears one modifier at a time (tools/gear_tune.py) and don't search a new set")
@@ -1262,6 +1291,12 @@ def main() -> int:
     p.add_argument("build", type=Path)
     p.add_argument("--loadout")
     a = ap.parse_args()
+    if a.cmd == "search" and a.quick and not a.engine_in:
+        try:
+            return engine_first(a)
+        except (CantBuild, make_build.BadPlan, PobError, OSError, ValueError) as e:
+            print(e, file=sys.stderr)
+            return 1
     if getattr(a, "average", None):
         return fight_average.again(main, a)
     if getattr(a, "donor", None) and not a.loadout:

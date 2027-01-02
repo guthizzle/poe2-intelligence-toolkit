@@ -36,6 +36,7 @@ TOOL = {"what resource": "mana_fight.py or charge_budget.py", "how it does damag
 GUESS = re.compile(r"\bby hand\b|\bhand (?:estimate|arithmetic)|\bmy (?:own )?(?:estimate|guess|assumption|choice)|\bI (?:assume|expect|guess)|\((?:mine|estimate)\)|\bassumed\b|\bnot run\b", re.I)
 ANY = "what interaction, if any"     # the one where "none" is an answer
 REF = re.compile(r"(?<![\w/-])(?:[a-z][a-z-]*(?:/[a-z0-9][a-z0-9.'_-]*)+(?:#[a-z0-9-]+)?|(?:R|S|T|PM)-\d{4}|(?:C|PV)-\d{4,}|D-[\w./#-]+)|https?://[^\s)\]>]+")
+RUNS = ("in a pack", "on the way", "on a boss")    # an engine worked out for a lone boss left the maps to a skill without it (2 January 2027)
 IN_GAME = {"measured", "confirmed", "likely"}
 
 
@@ -81,7 +82,21 @@ def unanswered(text: str, pages: dict[str, str] | None = None) -> list[str]:
             out.append(f"{q}: " + (f"{', '.join(refs)} {'is' if len(refs) == 1 else 'are'} no source for that here (not found, or only calculated)" if refs else "no source named, such as [gem/comet] or [mechanics/leech]"))
         elif gone := [r for r in refs if not source_of(r, pages)]:
             out.append(f"{q}: {', '.join(gone)} can't carry it (not found here, or only calculated)")
+    if op := said.get("what makes it OP"):
+        out += [x for where in RUNS if (x := stands_still(op, where))]
+    if (needs := said.get("what it needs")) and not re.search(r"\d\s*(?:div|mirror)", needs, re.I):
+        out.append("what it needs: no price. Draft the gear that reaches travel speed and pays for the attack first, then set_price.py --not-owned, before any damage search")
     return out
+
+
+def stands_still(op: str, where: str) -> str | None:
+    """Why the engine isn't shown to run there: the answer needs "In a pack: <what feeds it, by which skill>" and the same for the way and a boss."""
+    at = re.search(rf"\b{where}\W*:\W*(.*)", op, re.I)
+    if not at or not at[1].strip():
+        return f'what makes it OP: does it run {where}? Write "{where[0].upper()}{where[1:]}: <which skill feeds it there, how fast>"'
+    if re.match(r"(?:no|not|never|nothing|only|hardly)\b", at[1], re.I):
+        return f"what makes it OP: it doesn't run {where} ({at[1][:60]}). Put it on the skill that clears, or find another engine"
+    return None
 
 
 TOP, MEETS = 3, 2

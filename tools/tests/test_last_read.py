@@ -31,8 +31,8 @@ import review_causes  # noqa: E402
 import text_numbers  # noqa: E402
 
 READER = "It is one mudball."
-WALKS = "".join(f"\n\n{q} [gem/mudball]" for q in ("What makes it OP?", "What skill?", "What interaction, if any? It rolls.", "What resource?", "How does it do damage?", "How does it clear?", "How does it move fast?",
-                 "How does it survive?", "What does it need?")) + "\n\nWhat do you press?\nTen seconds of a boss: 0 s throw, 1 s it lands, 2 s it hits back.\n\nTen seconds of a pack: 0 s throw, 1 s three are down, 4 s all of them.\n"
+WALKS = "".join(f"\n\n{q} [gem/mudball]" for q in ("What makes it OP? In a pack: it rolls. On the way: it rolls. On a boss: it rolls.", "What skill?", "What interaction, if any? It rolls.", "What resource?", "How does it do damage?", "How does it clear?", "How does it move fast?",
+                 "How does it survive?", "What does it need? 900 div.")) + "\n\nWhat do you press?\nTen seconds of a boss: 0 s throw, 1 s it lands, 2 s it hits back.\n\nTen seconds of a pack: 0 s throw, 1 s three are down, 4 s all of them.\n"
 SET = " If you can't find the hat, wear mud. It lives through a hit of 5,000, its mana lasts, and nothing freezes it. The file has it all."
 
 

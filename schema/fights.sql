@@ -31,6 +31,7 @@ INSERT INTO "fight_hit" VALUES
   ('support', 'SupportSpellCascadePlayer', '', 'spell-cascade', 1, 2, 3, 0, 0, 'game text', 'PoB counts one of the three areas; 2 to 3 reach a large boss (also PV-0030)', 'PV-0002', '1.0.0'),
   ('skill', 'BonestormPlayer', '', 'bonestorm', 0.5, 1, 1, 0, 0, 'estimate', 'All 20 spikes hit a large boss, about half of them a small one (a player''s guide for 0.1.1)', 'S-0614', '1.0.1'),
   ('skill', 'BonestormPlayer', 'Explosion', 'bonestorm', 0.05, 0.05, 1, 0, 0, 'estimate', 'The spikes land together, and explosions that go off together hit a target once (Gas Arrow''s clouds [S-0557], Bonestorm''s own with a Power Charge [S-0614]): one of 20. Not measured without a charge; high: all of them', 'S-0614', '1.0.1'),
+  ('skill', 'FreezingSalvoPlayer', '', 'freezing-salvo', 1, NULL, NULL, 0, 0, 'estimate', 'Every additional projectile and every Seal repeats the shot at the same place, each with a blast of its own (1.2 m); the spread grew by 25% in 0.3.0 and nobody gives it in metres, so half of them is our estimate', 'D-skill-gems-1_0', '1.0.1'),
   ('type', 'crossbow', '', NULL, 1, NULL, NULL, 0, 0, 'game text', 'Extra projectiles of a crossbow shot fire one after another, so all can hit; PoB counts one', 'PV-0025', '1.0.0'),
   ('type', 'shotgun', '', NULL, 1, NULL, NULL, 0, 0, 'estimate', 'The game marks its projectiles as able to hit the same target; PoB counts one. How many reach a boss is not known', 'S-0554', '1.0.0');
 

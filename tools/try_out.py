@@ -776,7 +776,7 @@ def main() -> int:
         ap.error(str(e))
     worth = (lambda m: value(goal, m) or 0.0) if goal else (lambda m: m["dps"])
     if a.apply:
-        if len(a.variants) != 1 or a.best or a.keep or a.pile or a.average:
+        if len(a.variants) != 1 or a.best or a.keep or a.pile or any(x.startswith("--average") for x in sys.argv):
             ap.error("--apply takes one variant, without --best, --keep, --pile or --average")
         try:
             print("\n".join(change_everywhere(a.build, a.variants[0], a.apply, a.loadout)))

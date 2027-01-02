@@ -48,12 +48,17 @@ class Scores(unittest.TestCase):
     def test_an_idea_answers_ten_questions_with_sources_that_exist(self):
         pages = {"gem/spark": "Spark", "mechanics/leech": "Leech"}
         said = {q: f"{q[0].upper()}{q[1:]}? So it does [gem/spark]." for q in ("what makes it OP", "what skill", "what resource", "how does it do damage", "how does it clear", "how does it move fast", "how does it survive", "what does it need")}
+        said["what makes it OP"] += " In a pack: Spark feeds it. On the way: it holds 4 s. On a boss: Spark, 3 a second."
+        said["what does it need"] += " 900 div in all."
         said |= {"int": "3. What interaction, if any? None.", "press": "What do you press? 0 s Spark."}
 
         def left(**more):
             return s.unanswered("\n".join({**said, **more}.values()), pages)
         self.assertEqual(left(), [])
         self.assertEqual(len(s.unanswered("A fine build", pages)), 10)
+        op = "What makes it OP? Rage is full at once [gem/spark]. In a pack: no, another skill clears. On a boss: Spark."
+        self.assertEqual(["doesn't run in a pack" in x or "does it run on the way" in x for x in left(**{"what makes it OP": op})], [True, True])
+        self.assertIn("no price", left(**{"what does it need": "What does it need? A belt [gem/spark]."})[0])
         self.assertIn("still unknown", left(**{"how does it clear": "How does it clear? It chains, unproven [gem/spark]."})[0])
         self.assertIn("no source named", left(**{"what resource": "What resource? Mana."})[0])
         self.assertIn("gem/sparkle", left(**{"what skill": "**What skill?** [gem/sparkle]"})[0])

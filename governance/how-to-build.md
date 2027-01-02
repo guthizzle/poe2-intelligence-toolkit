@@ -10,8 +10,9 @@ page, a developer or forum statement, something seen in game. A choice, such as 
 
 1. **What makes it OP?** No good answer: stop, the rest isn't worth the time. Everybody lives under limits: cooldowns, costs, slow recovery, hits
    bigger than your pool, trigger gaps, maximums, conditions, one job per stat. A build turns absurd when one stops applying **and the same
-   source scales something else**. `limits.py` shows what breaks each, `limits.py --skills` whom it frees. Say in plain words what one press
-   then does and why that is absurd in any game.
+   source scales something else**. `limits.py` shows what breaks each, `limits.py --skills` whom it frees. Say what one press then does and
+   why that is absurd in any game. Then where it runs: **In a pack: / On the way: / On a boss:**, and which skill feeds it there. The
+   skill that clears has to feed it.
 2. **What skill?** Read it to its last line: limit, cooldown, what it turns into, what it leaves behind, how many hits of one use reach
    one enemy (`fights.py rows`), what was measured of it (`ledger.py tricks "<skill>"`). Then `engine.py "<skill>"`: what a use makes, what pays per one, the stat to push, by class.
 3. **What interaction, if any?** None is a fine answer. Else a chain: each link's exact text and id. Who answers this event
@@ -37,15 +38,16 @@ page, a developer or forum statement, something seen in game. A choice, such as 
 
 ## Then how much
 
-A weak draft doesn't end an idea; an answer that doesn't hold does. `engine_pieces.py <draft>` measures each piece on a build made for it;
-`decide` wants all in or out. Two close? Quick-search both. Two damage lines against `builds.py bar`: **ceiling**, everything always on, best
+**First a draft that reaches travel speed and pays for its attack with gear on sale at the price** (`set_price.py --not-owned`), then damage.
+An answer that doesn't hold ends an idea; damage only under 4M after a whole quick search with the engine in. `engine_pieces.py <draft>` measures
+each piece on a build made for it; `decide` wants all in or out. Two close? Search both. Two damage lines against `builds.py bar`: **ceiling**, everything always on, best
 gear; **honest**, a fight's average at the budget, every unproven rule answered **no**. Ceiling under twice the bar? Change the payout now.
 
 Hand in the ten answers with their sources and both damage lines. Or say there is none. `idea_score.py check <idea>` names what lacks an answer, source or measurement; then a fresh agent judges it: `last_read.py pack concept`.
 Asked for ideas? Pitch whole builds, then wait. "Make me a ..." is the yes: all stages. Under the bar? Say so with the number, build its best.
 
 Answer each past verdict `start` printed. A template of its type is in `ledgers/archetypes/`.
-Stuck after all this? `python tools/deep_dive.py list`: a last resort, to be announced.
+Still stuck? `python tools/deep_dive.py list`: a last resort, to be announced.
 
 <!-- step: make -->
 ## Scale what the engine counts
