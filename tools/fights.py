@@ -56,7 +56,7 @@ def facts(pob, info: dict, plan: dict | None = None) -> dict:
             found = [m for t in lines if (m := re.search(rf"([\d.]+)% chance to Trigger {re.escape(row['name'])}(?: per (\d+) (Strength|Dexterity|Intelligence))?", t, re.I))]
             chances[ident] = sum(float(m[1]) * (int(base[m[3][:3].lower()] // int(m[2])) if m[2] else 1) for m in found)
     return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": picked_up["mana"] - picked_up["scrap_mana"], "flask_mana": alone["mana"], "a_throw": picked_up["a_throw"], "without_mana": sorted(dry),
-            "life_found": picked_up["life"], "remnants": picked_up["said"], "lines": lines, "energy": pob.energy(),
+            "life_found": picked_up["life"], "remnants": picked_up["said"], "lines": lines, "energy": pob.energy(), **({"rage": rage_of(pob, base)} if fight_rows.compound_goal(info["context"]["main_skill"]) else {}),
             "changes": [{k: r[k] for k in ("does", "event", "chance", "age", "seconds", "text", "keeps_low", "keeps_likely", "keeps_high") if k in r} for r in said]}
 
 
@@ -400,22 +400,31 @@ def compounding(rows: list[dict]) -> dict | None:
     return next((r for r in rows if r.get("main") and r["picked"] and r["hits_ps"] > 0 and fight_rows.compounds(r["id"]) and (r.get("ailments") or {}).get("ignite", {}).get("seconds")), None)
 
 
-def held_down(row: dict, life: float, seconds: float, n: int, seed: int, cases=CASES, lands: float = 1.0) -> dict:
+def rage_of(pob, base: dict) -> dict | None:
+    """Rage as such a use spends it: {max, back: regenerated a second, without: the share of the damage left at none}; None for a build that has none."""
+    c = pob.counts()
+    if not c["rage_max"] or not c["rage"] or base["dps"] <= 0:
+        return None
+    return {"max": c["rage_max"], "back": c["rage_ps"], "without": min(1.0, pob.with_settings({"multiplierRage": 0})["dps"] / base["dps"])}
+
+
+def held_down(row: dict, life: float, seconds: float, n: int, seed: int, cases=CASES, lands: float = 1.0, rage: dict | None = None) -> dict:
     """The fight of such a skill (held_burns.py): low, likely and high are how often the boss makes you let go."""
-    use, takes = fight_rows.compounds(row["id"]), fight_rows.setting("dodge_takes")
+    use, takes = held_burns.played(fight_rows.compounds(row["id"]), rage), fight_rows.setting("dodge_takes")
     gaps = {c: fight_rows.setting(f"dodge_every_{c}") for c in CASES}
-    return {"how": f"{row['name']} held for {use['holds_s']:g} s, again and again", "left_out": [], "fights": n, "seed": seed,
-            "cases": {c: held_burns.fights(row, use, every=gaps[c], takes=takes, seconds=seconds, life=life, n=n, seed=seed, lands=lands) for c in cases},
+    return {"how": f"{row['name']} held for {use['holds_s']:g} s, {use['rests_s']:g} s off, again and again" if use["rests_s"] else f"{row['name']} held for {use['holds_s']:g} s, again and again", "left_out": [], "fights": n, "seed": seed,
+            "cases": {c: held_burns.fights(row, use, every=gaps[c], takes=takes, seconds=seconds, life=life, n=n, seed=seed, lands=lands, rage=rage) for c in cases},
             "assumed": [f"{row['name']}: every Ignite of one use is added to the next ({use['basis']}): {use['why']} [{use['source']}, keyword/compounding-ignite]",
                         f"you dodge once in {gaps['likely']:g} s on average ({gaps['low']:g} to {gaps['high']:g}), which ends the use, though never before {use['least_s']:g} s, and costs {takes:g} s",
-                        "Rage is full all the time, and its Mana lasts (mana_fight.py)"]}
+                        (f"it costs {use['rage_ps']:g} Rage a second after {use['free_s']:g} s, {rage['back']:.1f} a second come back between two uses, and the damage follows what is left of {rage['max']:.0f} (without any: {100 * rage['without']:.0f}%)"
+                         if use["rests_s"] else "Rage is full all the time") + "; its Mana lasts (mana_fight.py)"]}
 
 
 def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, seconds: float = 0.0, n: int | None = None, seed: int | None = None, cases=CASES, recovery: float = 1.0) -> dict:
     """The fight for these rows of Pob.parts. m: PoB's numbers for the build (its pools). life: the boss's, in PoB's numbers. recovery: what the map leaves of
     life recovery. Pure: no PoB, so a search can ask it at every try."""
     if (row := compounding(rows)) and not told["plan"].get("cycle"):
-        return held_down(row, life, seconds or fight_rows.setting("longest"), n or int(fight_rows.setting("fights")), seed if seed is not None else int(fight_rows.setting("seed")), cases, max(m.get("hit") or 100, 1) / 100)
+        return held_down(row, life, seconds or fight_rows.setting("longest"), n or int(fight_rows.setting("fights")), seed if seed is not None else int(fight_rows.setting("seed")), cases, max(m.get("hit") or 100, 1) / 100, told.get("rage"))
     m = all_hits(rows, m)
     playing, pressed, left = in_play(rows, told)
     told = {**told, "pressed": pressed, "poison_rate": m.get("poison_rate")}
