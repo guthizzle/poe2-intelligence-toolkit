@@ -317,6 +317,7 @@ STANDING = {     # what holds for every build, so the maker settles it at every 
     "short-aura", "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear", "slack-branches", "clear", "res-runes", "dear-rune"}
 DRAFT = STANDING - {     # the same for a draft of one stage, which a reader sees before the others are made: without what needs the other stages, and with what a reader of an idea asks first
     "points", "rewards", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "planner-stale", "late-gear", "costly-or-narrow"} | {"no-recovery", "idle-passive"}
+SHOWN = {"empty-support"}   # a reader sees the skill's label and never the reasons file, so a reason there settles nothing
 MOST_SKILLS = 9          # skill gems that fit in the skill panel
 AURA = 30                # the least Spirit that buys another skill: most persistent buffs ask 30
 SHIELD = 0.5             # mana under this share of life takes too little of a hit to be a shield: our choice
@@ -331,7 +332,7 @@ def unsettled(findings: list[dict], rules: set[str] | frozenset = frozenset(STAN
     def standing(f: dict) -> bool:
         ident = f["id"].split("@")[0]
         return ident in rules or ident.split(":")[0] in rules
-    return [f for f in findings if not f["reason"] and (f["level"] == "fail" or f["level"] == "warn" and standing(f))]
+    return [f for f in findings if (not f["reason"] or f["id"].split("@")[0] in SHOWN) and (f["level"] == "fail" or f["level"] == "warn" and standing(f))]
 
 
 def spare_spirit(name: str, view: dict, base: dict, out) -> None:

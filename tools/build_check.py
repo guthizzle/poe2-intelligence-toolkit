@@ -1134,7 +1134,7 @@ def empty_supports(name: str, view: dict, out: Findings) -> None:
     short = {s: n for s, n in most.items() if n < SUPPORT_SOCKETS}
     if short:
         out.add("empty-support", "warn", name, "room for more supports: " + ", ".join(f"{s} ({n} of {SUPPORT_SOCKETS})" for s, n in sorted(short.items(), key=lambda x: (x[1], x[0])))
-                + ". Fill them, or say why not in the skill's label", "the file; a gem takes up to five supports (build-craft/judging-supports)")
+                + ". Fill them, or say why not in the skill's label, where a reader sees it (the reasons file doesn't settle this one)", "the file; a gem takes up to five supports (build-craft/judging-supports)")
 
 
 def counted_parts(name: str, view: dict, use: dict, out: Findings) -> None:
