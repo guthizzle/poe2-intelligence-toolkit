@@ -9,14 +9,14 @@ const FULL = 3;   // prefixes, and suffixes, on a rare weapon
    same way. With the whole cost on top a weapon was sold where a slightly weaker and a slightly better one went on (2027-01-02). */
 const RISK = .5, pays = (step, sells) => step.worth > sells + Math.max(.2, .1 * sells, RISK * step.cost);
 
-/* What a line adds: flat and increased physical damage, other damage, attack speed. */
-function adds(text) { const r = { flat: 0, inc: 0, el: 0, speed: 0 }; for (const t of mid(text).split(" / ")) { let m; if (m = t.match(/^Adds ([\d.]+) to ([\d.]+) (\w+) Damage$/)) r[m[3] === "Physical" ? "flat" : "el"] += (+m[1] + +m[2]) / 2; else if (m = t.match(/^([\d.]+)% increased Physical Damage$/)) r.inc += +m[1]; else if (m = t.match(/^([\d.]+)% (increased|reduced) Attack Speed$/)) r.speed += m[2] === "reduced" ? -m[1] : +m[1]; } return r; }
+/* What a line adds: flat and increased physical damage, other damage, attack speed, and damage the game's own number leaves out (beside). */
+function adds(text) { const r = { flat: 0, inc: 0, el: 0, speed: 0, beside: 0 }; for (const t of mid(text).split(" / ")) { let m; if (m = t.match(/^Adds ([\d.]+) to ([\d.]+) (\w+) Damage$/)) r[m[3] === "Physical" ? "flat" : "el"] += (+m[1] + +m[2]) / 2; else if (m = t.match(/^([\d.]+)% increased Physical Damage$/)) r.inc += +m[1]; else if (m = t.match(/^([\d.]+)% increased Elemental Damage with Attacks$/)) r.beside += +m[1]; else if (m = t.match(/^([\d.]+)% (increased|reduced) Attack Speed$/)) r.speed += m[2] === "reduced" ? -m[1] : +m[1]; } return r; }
 /* The kind of a damage line, where the elements do the same: null for one that adds no damage. */
-const kindOf = l => l.speed < 0 ? "slow" : l.el ? "element" : l.flat ? "flat" : l.inc ? "inc" : null;
+const kindOf = l => l.speed < 0 ? "slow" : l.el ? "element" : l.flat ? "flat" : l.inc ? "inc" : l.beside ? "beside" : null;
 
 /* The step to take, or null to sell: what brings most, but what a dearer one costs more has to come back with half as much on top, as it is paid for sure and the prices aren't. */
 function pick(l, now) { let best = null; for (const s of l) if (pays(s, now) && (!best || s.worth - RISK * s.cost > best.worth - RISK * best.cost)) best = s; return best; }
-const made = new Map(), had = new WeakMap(), of = c => { if (!had.has(c)) had.set(c, of_(c)); return had.get(c); }, of_ = c => { const k = [c.id, c.at, c.weapon.runes, c.calc.under, c.calc.asks, c.calc.steps.map(s => s.cost)].join("|"); if (!made.has(k)) { if (made.size > 20) made.clear(); made.set(k, solver(c)); } return made.get(k); };   // by what it is, not by the object: the store hands out a new copy each time
+const made = new Map(), had = new WeakMap(), of = c => { if (!had.has(c)) had.set(c, of_(c)); return had.get(c); }, of_ = c => { const k = [c.id, c.at, c.weapon.runes, c.calc.under, c.calc.asks, c.calc.low, c.calc.beside?.times, c.calc.steps.map(s => s.cost)].join("|"); if (!made.has(k)) { if (made.size > 20) made.clear(); made.set(k, solver(c)); } return made.get(k); };   // by what it is, not by the object: the store hands out a new copy each time
 function solver(c) {
   const K = c.calc, W = c.weapon, half = k => W.hit[k] ? (W.hit[k][0] + W.hit[k][1]) / 2 : 0, phys = half("Physical"), other = half("Fire") + half("Cold") + half("Lightning") + half("Chaos");
   const L = K.lines.map(([side, bone, w, level, tier, groups, family, best, text, lords], id) => ({ id, lords: lords || [], side, bone: !!bone, w, level, tier, groups, family, best: !!best, text, mask: groups.reduce((m, g) => m | 1 << g, 0), ...adds(text) }));
@@ -32,13 +32,18 @@ function solver(c) {
   const part = a => { const l = K.under, i = l.findIndex(x => x[0] >= a); if (i < 0) return l.at(-1)[1]; if (!i) return l[0][1]; const [x, u] = l[i - 1], [y, v] = l[i]; return u + (v - u) * (a - x) / (y - x); };   // the share of an ask that is counted
   const asking = new Float64Array(2400), table = new Float64Array(2400); for (let d = 0; d < table.length; d++) { let t = 0; for (let k = -3; k <= 3; k++) t += Math.log(line(d * (1 + k / 100)) || 1e-9); asking[d] = Math.min(Math.exp(t / 7), (points.find(p => p[0] >= d) || [0, Infinity])[1]);   // never above a stronger one on sale
     table[d] = Math.max(d ? table[d - 1] : 0, asking[d] * part(asking[d])); }
-  const at_ = (t, d) => t[Math.max(0, Math.min(t.length - 1, Math.round(d)))], price = d => at_(table, d), ask = d => .97 * at_(asking, d);
-  const sells = it => K.levels && ![...it.s, ...it.p].some(x => /to Level of/.test(x.l.text)) ? 0 : price(power(it));   // a Chaos Orb can take the +levels off: nobody has said what it sells for then
+  /* Weaker than anything on sale: what the finder's prices say of it, which fall with its damage. Each stood at the weakest ask, 4.2 div, where the owner's own ones had brought 1 to 3 (2027-01-02). */
+  if (K.low?.length) { const [d1, v1] = [points[0][0], table[points[0][0]]], l = [...K.low.map(([d, v]) => [d, Math.min(v, v1)]), [d1, v1]]; for (let d = 0; d < d1 && d < table.length; d++) { const i = l.findIndex(x => x[0] >= d), [b, v] = l[i], [a, u] = i ? l[i - 1] : [0, 0]; table[d] = u + (v - u) * (d - a) / (b - a || 1); asking[d] = Math.min(asking[d], table[d] / part(points[0][1])); } }
+  /* How much more one brings with a line of damage that its number leaves out: K.beside = { full: the roll that counts whole, times: [[damage per second, so many times as much]] }. */
+  const more = new Float64Array(table.length).fill(0), full = K.beside?.full || 1; if (K.beside) { const l = K.beside.times; for (let d = 0; d < more.length; d++) { const i = l.findIndex(x => x[0] >= d), [b, v] = l[i < 0 ? l.length - 1 : i], [a, u] = i > 0 ? l[i - 1] : [b, v]; more[d] = (b > a ? u + (v - u) * (d - a) / (b - a) : v) - 1; } }
+  const times = (it, d) => { let n = 0; for (const x of it?.p || []) n += x.l.beside; return 1 + Math.min(1, n / full) * more[Math.max(0, Math.min(more.length - 1, Math.round(d)))]; };
+  const at_ = (t, d) => t[Math.max(0, Math.min(t.length - 1, Math.round(d)))], price = (d, it) => at_(table, d) * times(it, d), ask = (d, it) => .97 * at_(asking, d) * times(it, d);
+  const sells = it => K.levels && ![...it.s, ...it.p].some(x => /to Level of/.test(x.l.text)) ? 0 : price(power(it), it);   // a Chaos Orb can take the +levels off: nobody has said what it sells for then
   const taken = l => l.reduce((m, x) => m | x.l.mask, 0), pools = new Map();
   /* The prefixes that can come beside these groups, from a step that takes lines of this level and up: a line's best tier can always come. */
   const free = (mask, floor, suffix = false) => { const k = mask + "," + floor + "," + suffix; if (!pools.has(k)) { const l = (suffix ? S : R).filter(x => (x.level >= floor || x.best) && !(x.mask & mask) && x.w > 0); pools.set(k, { l, sum: l.reduce((t, x) => t + x.w, 0) }); } return pools.get(k); };
   /* The same with lines alike in all that counts as one: what a fractured line gives is all that matters of it. */
-  const few = (mask, floor) => { const k = mask + ":" + floor; if (!pools.has(k)) { const f = free(mask, floor), by = new Map(); for (const x of f.l) { const g = [x.flat, x.inc, x.el, x.mask].join(), y = by.get(g); if (y) y.w += x.w; else by.set(g, { ...x }); } const l = [...by.values()], n = f => Float64Array.from(l, f); pools.set(k, { l, sum: f.sum, w: n(x => x.w), flat: n(x => x.flat), inc: n(x => x.inc), el: n(x => x.el) }); } return pools.get(k); };
+  const few = (mask, floor) => { const k = mask + ":" + floor; if (!pools.has(k)) { const f = free(mask, floor), by = new Map(); for (const x of f.l) { const g = [x.flat, x.inc, x.el, x.beside, x.mask].join(), y = by.get(g); if (y) y.w += x.w; else by.set(g, { ...x }); } const l = [...by.values()], n = f => Float64Array.from(l, f); pools.set(k, { l, sum: f.sum, w: n(x => x.w), flat: n(x => x.flat), inc: n(x => x.inc), el: n(x => x.el), beside: n(x => x.beside) }); } return pools.get(k); };
   const at = (l, more) => ({ l, lk: false, bn: false, ...more }), key = it => it.p.map(x => x.l.id * 4 + (x.lk ? 2 : 0) + (x.bn ? 1 : 0)).sort((a, b) => a - b).join() + "|" + it.s.map(x => x.l.id * 2 + (x.lk ? 1 : 0)).sort((a, b) => a - b).join();
   const known = new Map(K.known || []);   // what the example's own way was worked out at comes with the page: 3 s of work otherwise
   /* What an item brings: sold now, or by its best step. Omen of Whittling isn't weighed: it added 3% to a craft, and made every reveal depend on which line it would take off later. */
@@ -54,9 +59,9 @@ function solver(c) {
     } return out; }
   const sets = l => [...l.map(x => [x]), ...l.flatMap((x, i) => l.slice(i + 1).map(y => [x, y]))];
   /* The marked lines give way to as many new ones, which are fractured. Only on full prefixes: with room left, filling it first costs next to nothing and shows more of what to mark. Nothing follows it then. */
-  function forge(it, marks, s) { const rest = it.p.filter(x => !marks.includes(x)), mask = taken(rest), f = few(mask, s.floor); let F = 0, I = 0, E = 0, V = 0, t = 0; for (const x of rest) { F += x.l.flat; I += x.l.inc; E += x.l.el; V += x.l.speed; } for (const x of it.s) V += x.l.speed;
-    const A = phys + F, M = 1 + (I + W.runes) / 100, speed = (1 + V / 100) * W.rate, top = table.length - 1, all = (g, flat, inc, el) => { let u = 0; for (let i = 0; i < g.w.length; i++) { const d = ((A + flat + g.flat[i]) * (M + (inc + g.inc[i]) / 100) * 1.2 + el + g.el[i]) * speed + .5 | 0; u += g.w[i] * table[d < top ? d : top]; } return u / g.sum; };
-    E += other; if (marks.length === 1) return all(f, 0, 0, E); for (const a of f.l) { const g = few(mask | a.mask, s.floor); t += a.w / f.sum * all(g, a.flat, a.inc, E + a.el); } return t; }
+  function forge(it, marks, s) { const rest = it.p.filter(x => !marks.includes(x)), mask = taken(rest), f = few(mask, s.floor); let F = 0, I = 0, E = 0, V = 0, O = 0, t = 0; for (const x of rest) { F += x.l.flat; I += x.l.inc; E += x.l.el; O += x.l.beside; V += x.l.speed; } for (const x of it.s) V += x.l.speed;
+    const A = phys + F, M = 1 + (I + W.runes) / 100, speed = (1 + V / 100) * W.rate, top = table.length - 1, all = (g, flat, inc, el, by) => { let u = 0; for (let i = 0; i < g.w.length; i++) { const d = ((A + flat + g.flat[i]) * (M + (inc + g.inc[i]) / 100) * 1.2 + el + g.el[i]) * speed + .5 | 0, n = d < top ? d : top; u += g.w[i] * table[n] * (1 + Math.min(1, (by + g.beside[i]) / full) * more[n]); } return u / g.sum; };
+    E += other; if (marks.length === 1) return all(f, 0, 0, E, O); for (const a of f.l) { const g = few(mask | a.mask, s.floor); t += a.w / f.sum * all(g, a.flat, a.inc, E + a.el, O + a.beside); } return t; }
   /* A reveal: three lines of different kinds, one of them surely a bone's own and each other one with the chance `share`. { worth, l: [{ l, v, q: how often it is the best of the three }] } best first. */
   const shown = new Map();
   function reveal(it, floor, lord = "") { const k = key(it) + "|" + floor + lord; if (shown.has(k)) return shown.get(k); const mask = taken(it.p), n = lord ? [] : free(mask, floor).l, d = B.filter(x => !(x.mask & mask) && (!lord || x.lords.includes(lord))), l = [...n.map(x => [x, x.w, 0]), ...d.map(x => [x, 0, 1])].map(([x, a, b]) => ({ l: x, a, b, v: value({ ...it, p: [...it.p, at(x, { bn: true })] }) })).sort((x, y) => y.v - x.v || y.l.level - x.l.level);
@@ -83,19 +88,20 @@ function solver(c) {
 }
 
 // --- results as rows a person can read ---
-const ELEMENT = /^Adds .* (Fire|Cold|Lightning) Damage$/, avg = l => l.el || l.flat, near = (a, b) => Math.min(a, b) >= .7 * Math.max(a, b) || Math.abs(a - b) < 1;
+const ELEMENT = /^Adds .* (Fire|Cold|Lightning) Damage$/, avg = l => l.el || l.flat || l.beside, near = (a, b) => Math.min(a, b) >= .7 * Math.max(a, b) || Math.abs(a - b) < 1;
 /* A run of tiers of one kind in words, from its number up to the next better run's: "Added Fire or Cold Damage averaging 50 to 76", "110 to 154% increased Physical Damage". from 0: every weaker one too; to null: every better one. */
 function called(l, from, to, elements) { const k = kindOf(l[0]), what = k === "flat" ? "Physical" : [...new Set(elements || l.map(x => x.text.match(ELEMENT)?.[1]).filter(Boolean))].sort().join(", ").replace(/, (?=[^,]*$)/, " or "), none = !from && to == null;
   if (k === "slow") return `Increased Physical Damage with reduced Attack Speed${from ? `, ${from}% or more` : ""}${to == null ? "" : `, under ${to}%`}`;
+  if (k === "beside") return none ? "Any increased Elemental Damage with Attacks" : !from ? `Increased Elemental Damage with Attacks under ${to}%` : to == null ? `${from}% or more increased Elemental Damage with Attacks` : `${from} to ${to - 1}% increased Elemental Damage with Attacks`;
   if (k === "inc") return none ? "Any increased Physical Damage" : !from ? `Increased Physical Damage under ${to}%` : to == null ? `${from}% or more increased Physical Damage` : `${from} to ${to - 1}% increased Physical Damage`;
   return none ? `Any added ${what} Damage` : `Added ${what} Damage averaging ${!from ? `under ${to}` : to == null ? `${from} or more` : `${from} to ${to - .5}`}`; }
 /* The elements that can still come: one on the item keeps its kind off. */
 const elements = out => [...new Set(out.map(o => o.news[0].text.match(ELEMENT)?.[1]).filter(Boolean))];
-const rank = o => o.news[0].inc && !o.news[0].flat ? o.news[0].inc : avg(o.news[0]), cut = (a, b) => /inc|slow/.test(kindOf(b.news[0])) && +high(a.news[0].text).match(number)[0] < +low(b.news[0].text).match(number)[0] ? +low(b.news[0].text).match(number)[0] : Math.round((rank(a) + rank(b)) / 2);
+const rank = o => o.news[0].inc && !o.news[0].flat ? o.news[0].inc : avg(o.news[0]), cut = (a, b) => /inc|slow|beside/.test(kindOf(b.news[0])) && +high(a.news[0].text).match(number)[0] < +low(b.news[0].text).match(number)[0] ? +low(b.news[0].text).match(number)[0] : Math.round((rank(a) + rank(b)) / 2);
 /* What to take of three: every line that can come stands in one row, by what the next screen says the item is worth with it, so the highest row that's offered is the one to take.
    [{ v, lo, hi, cells: { kind: "84 to 92%" }, named: [other lines worth a row], rest: any other line }], best first; heads: the kinds.
    again: what a second look at three other lines brings, for who used the Echoes omen. */
-const KINDS = { inc: "Increased Physical", both: "Physical with Accuracy", slow: "Physical, slower attacks", flat: "Added Physical, average", element: "Added", other: "" };
+const KINDS = { inc: "Increased Physical", both: "Physical with Accuracy", slow: "Physical, slower attacks", flat: "Added Physical, average", element: "Added", beside: "Elemental Damage with Attacks", other: "" };
 function ladder(c, it, step, again = null) { const S = of(c), all_ = S.results(it, step), every = step.lord ? [...all_, ...S.results(it, { ...step, lord: undefined }).filter(o => !all_.some(x => x.q > 0 && x.news[0].id === o.news[0].id))] : all_, came = every.filter(o => o.q > 0), never = every.filter(o => !(o.q > 0)), els = elements(came).sort(), part = (t, x) => t.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (_, a, b) => String(Math.round(+a + (b - a) * x))), points = [], seen = new Set();
   const kind = l => { const k = kindOf(l); return !k ? "other" : k === "inc" && / to Accuracy/.test(l.text) ? "both" : k; };
   // A tier can be wide (65 to 84%), and its best roll worth half as much again as its worst: each is looked at from end to end.
@@ -131,7 +137,7 @@ const ECHO = "Omen of Abyssal Echoes", with_ = (c, it, g) => [...of(c).omens(g.s
 /* A step in full, for the item in hand. */
 const told = (c, it, g) => { const o = with_(c, it, g), on = g.marks ? `, on ${g.marks.map(x => `“${mid(x.l.text)}”`).join(" and ")}` : ""; return `Use ${g.marks?.length > 1 ? `${g.marks.length} ${g.s.use}s` : an(g.s.use)}${o.length ? ` with ${o.join(" and ")}` : ""}${on}${g.s.kind === "bone" ? ", then reveal it" : ""}`; };
 /* What to list it at, then the one lower price, which the profit counts on. Never what others ask where that is far dearer: it has to go within hours. Every screen and every sum takes the price from here. */
-function tags(c, b) { const first = of(c).ask(b.power); return first > 1.15 * b.sells && first - b.sells > .5 ? [Math.sqrt(first * b.sells), b.sells] : [Math.max(first, b.sells), .8 * b.sells]; }
+function tags(c, b) { const first = of(c).ask(b.power, b.it); return first > 1.15 * b.sells && first - b.sells > .5 ? [Math.sqrt(first * b.sells), b.sells] : [Math.max(first, b.sells), .8 * b.sells]; }
 /* How often the item ends ahead of selling it now when the page is followed to the sale, every cost taken off, what it brings then and otherwise: 400 plays from here. */
 function odds(c, it, plays = 400) { const S = of(c), now = S.sells(it), met = new Map(), ends = [], costs = [], need = new Map(); let seed = 1; const rng = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
   const at = x => { const k = S.key(x); if (!met.has(k)) { const b = S.best(x); let t = 0; if (b.go) { b.uses = uses(c, x, b.go); b.l = S.results(x, b.go); b.up = b.l.map(o => t += o.q); } met.set(k, b); } return met.get(k); };

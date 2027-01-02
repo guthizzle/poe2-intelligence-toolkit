@@ -296,6 +296,28 @@ class Market(unittest.TestCase):
             self.assertIn("The usual single one makes 7.0, and 33% lose money", craft_weapon.batch_words({"name": "x"}, b))
             self.assertIsNone(craft_weapon.together({"base": "Oak Staff"}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 0.5), "one alone is no batch")
 
+    def test_a_cheap_base_is_bought_though_a_dearer_one_brings_more(self):
+        import craft_weapon
+        on_sale = [(120.0, 3.0, "", "a"), (118.0, 3.0, "", "a"), (60.0, 0.5, "", "c"), (100.0, 9.0, "", "b")]
+        sums = lambda made, r, tries: {"sums": {"nets": [20.0], "spent": 4.0, "sure": 9, "third": 9, "uses": 4}, "needs": [], "ends": [[700, 20.0]]}  # noqa: E731
+        with mock.patch.multiple(craft_weapon, starts=lambda r: on_sale, started=lambda r, t: {**r, "a": t}, bought=lambda m, t: m, work_out=sums):
+            b = craft_weapon.together({"base": "Oak Staff"}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 1.5)
+        self.assertEqual(sorted(b["lines"]), [60, 118, 120], "one at 0.5 that leaves more than one at 9 is taken before it")
+
+    def test_weak_ones_are_priced_by_own_sales_and_a_line_beside_the_damage_counts(self):
+        import craft_weapon as w
+        key = "# to level of all melee skills"
+        own = [{"base": "Oak Staff", "div": v, "features": {"dps": 500.0, key: 4.0}} for v in (1.0, 2.0, 3.0)]
+        pricer = mock.Mock(**{"item.side_effect": lambda x: (x["features"]["dps"] / 100 * (3 if w.line_worth.BESIDE in x["features"] else 1), None)})
+        kinds = lambda: {"Oak Staff": "Staves"}  # noqa: E731
+        with mock.patch.multiple(w, finished_like=lambda *a: [{"features": {}}], asked=lambda *a: ([[1000, 10.0, "x"]], "how"), on_sale=lambda pool: []), mock.patch.object(w.market, "Pricer", lambda *a: pricer), \
+             mock.patch.multiple(w.sales, rated=lambda: own, classes=kinds):
+            got = w.beyond_asks.__wrapped__("Oak Staff", "staves", "+4 to Level of all Melee Skills")
+        low = dict(map(tuple, got["low"]))
+        self.assertEqual(low[500], 2.0, "the middle of three own sales of about that damage, not the finder's 5")
+        self.assertEqual(low[600], 6.0, "no own sales there: the finder's price")
+        self.assertEqual({t for _, t in got["beside"]["times"]}, {w.TIMES}, "never more than the cap")
+
     def test_the_page_prices_a_weapon_as_the_finder_does_and_shows_only_real_asks(self):
         import craft_weapon
         now, key = datetime.now(timezone.utc), "# to level of all melee skills"
@@ -1113,7 +1135,7 @@ class Joined(unittest.TestCase):
         now, sent = dt.datetime.now(dt.timezone.utc), []
         sale = lambda text: {"base": "Test Blade", "gone": None, "div": 3.0, "time": now, "mods": "{P1}", "ilvl": 80, "text": text}  # noqa: E731
         run = lambda *a, **k: sent.extend(json.loads(k["input"])["scan"]) or types.SimpleNamespace(stdout="[]")  # noqa: E731
-        with mock.patch.multiple(craft_weapon, asked=lambda *a: ([[100, 1.0]], craft_weapon.MANY), counted=lambda *a: ([], ""), steps=lambda: [], lords=lambda: [],
+        with mock.patch.multiple(craft_weapon, asked=lambda *a: ([[100, 1.0]], craft_weapon.MANY), counted=lambda *a: ([], ""), beyond_asks=lambda *a: {"low": [], "beside": None}, steps=lambda: [], lords=lambda: [],
                                  own_lines=lambda x, pool: [{"text": x["text"], "side": "prefix", "locked": False}]), \
              mock.patch.object(craft_weapon.listings, "saved", lambda _: [sale("Adds 20 to 30 Fire Damage"), sale("+50 to Accuracy Rating")]), mock.patch.object(craft_weapon.listings, "stats_of", lambda x: {}), \
              mock.patch.multiple(craft_weapon.craft_sim, bases=lambda: {"b": {"name": "Test Blade", "pool": "test", "rate": 1}}, material_prices=lambda: {"div": {"Greater Essence of Haste": 0.1}}, exported=lambda p: p), \

@@ -26,12 +26,16 @@ import craft_batch
 import craft_market as market
 import craft_rules
 import craft_sim
+import line_worth
 import listings
 import prices
+import sales
 import trade_link
 
 RUN = Path(__file__).resolve().parents[1] / "projects" / "craft-planner" / "weapon_run.js"
 DAYS = 5          # an ask older than this says nothing of what a buyer can have today
+NEAR = 0.08      # own sales within so much of a damage say what a weak one brings
+FULL, TIMES = 90.0, 1.4   # % of Elemental Damage with Attacks that counts whole, and the most it makes a weapon worth: 23 staves of 650 damage and more asked 1.4 times what others with the same damage and levels did, in the middle (2027-01-02). The finder allows more where no rival has it
 BESIDE = 0.05     # listings within so much of a damage say what one of that damage sells for
 MANY = 12         # listings with the same +levels, for a price by asks alone
 WIDE = 2          # node runs at a time
@@ -147,7 +151,7 @@ def work_out(made: dict, r: dict, tries: int = 4000, **more) -> dict:
     curve: list[list[float]] = []
     for d, v in sorted(x for l in ends for x in l):
         curve.append([round(d), round(max(v, curve[-1][1] if curve else 0), 2)])
-    calc = {"steps": steps(), "lords": lords(), "curve": curve, "asks": asks(r), "under": counted(r["base"], r["pool"], levels(first["lines"]))[0],
+    calc = {"steps": steps(), "lords": lords(), "curve": curve, "asks": asks(r), "under": counted(r["base"], r["pool"], levels(first["lines"]))[0], **beyond_asks(r["base"], r["pool"], levels(first["lines"])),
             "levels": levels(first["lines"]), "start": [[want.get(market.shape(x["text"]), x["text"]).replace("\n", " / "), int(x["side"] == "suffix"), int(bool(x["locked"]))] for x in first["lines"]], "first": begin}
     done = subprocess.run(["node", str(RUN)], input=json.dumps({"craft": made, "sim": str(craft_sim.exported(craft_sim.bases()[r["base"].lower()]["pool"])), "calc": calc, "tries": tries, **more}), capture_output=True, text=True, encoding="utf-8")
     if done.returncode:
@@ -298,6 +302,26 @@ def onto(made: dict, r: dict, buy) -> dict:
 
 
 @lru_cache(None)
+def beyond_asks(base: str, pool: str, lines: str) -> dict:
+    """What the asks alone don't say, {"low": [[damage per second, what it sells for]] of those weaker than any on sale: what three own ones or more of about that damage brought in the middle, or else the finder's price, "beside": {"full", "times": [[damage per second, so many times as
+    much]]} for a line of damage that the site's number leaves out}. Without the first, every weak staff stood at the weakest ask; without the second, the page told the owner to reroll a line that doubled a sale (2027-01-02)."""
+    like, asks = finished_like(base, pool, lines), asked(base, pool, lines)[0]
+    if not like or not asks:
+        return {"low": [], "beside": None}
+    pricer, one = market.Pricer(base, on_sale(pool)), like[0] | {"marks": ()}
+    need = {market.shape(t).lstrip("+"): float(re.search(r"\d+", t)[0]) for t in lines.split(",") if t}
+    worth = lambda dps, more=(): pricer.item(one | {"features": need | {"dps": float(dps)} | dict(more)})[0]  # noqa: E731
+    own = [(x["features"]["dps"], x["div"]) for x in sales.rated() if x["div"] and x["features"].get("dps") and sales.classes().get(x["base"]) == sales.classes().get(base) and all(x["features"].get(k) == v for k, v in need.items())]
+    low, steps = [], [asks[0][0] * (0.5 + k / 20) for k in range(10)]
+    for d in steps:
+        near = [v for x, v in own if abs(x / d - 1) <= NEAR]
+        low.append([round(d), round(max(statistics.median(near) if len(near) >= 3 else worth(d), low[-1][1] if low else 0.0), 2)])
+    strong = range(50 * round(asks[0][0] / 50), 1301, 50)
+    times = [[d, round(min(TIMES, max(1.0, worth(d, [(line_worth.BESIDE, FULL)]) / (worth(d) or 1))), 2)] for d in strong]
+    return {"low": low, "beside": {"full": FULL, "times": times} if any(t > 1 for _, t in times) else None}
+
+
+@lru_cache(None)
 def doubles(pool: str) -> list[dict]:
     return market.doubles(craft_sim.pool(pool)["mods"])
 
@@ -317,7 +341,7 @@ def together(r: dict, made: dict, brings: list[list[float]], day: float) -> dict
     some, most = starts(r), min(int(day * SELLS_IN), craft_batch.room(r["base"], []))
     found: list[tuple[float, float, list]] = []
     for price in sorted({x[1] for x in some}):
-        best = sorted((x for x in some if x[1] <= price and line(brings, x[0]) - price > 0), key=lambda x: -line(brings, x[0]))[:most]
+        best = sorted((x for x in some if x[1] <= price and line(brings, x[0]) - price > 0), key=lambda x: x[1] - line(brings, x[0]))[:most]   # by what each costs itself: one at 0.8 was passed over for a hardly better one at 7 (2027-01-02)
         if len(best) > 1:
             found.append((sum(line(brings, x[0]) - price for x in best), price, best))
     if not found:
@@ -403,7 +427,7 @@ def scan(hours: float, kinds: list[str]) -> list[dict]:
     tasks = []
     for (base, lv, ilvl), items in by.items():
         b = bases[base]
-        tasks.append({"base": base, "level": ilvl, "levels": lv, "weapon": craft_page.weapon({"base": base, "places": [{"dps": 1}]}), "asks": asked(base, b["pool"], lv)[0], "under": counted(base, b["pool"], lv)[0], "items": items, "sim": str(craft_sim.exported(b["pool"]))})
+        tasks.append({"base": base, "level": ilvl, "levels": lv, "weapon": craft_page.weapon({"base": base, "places": [{"dps": 1}]}), "asks": asked(base, b["pool"], lv)[0], "under": counted(base, b["pool"], lv)[0], **beyond_asks(base, b["pool"], lv), "items": items, "sim": str(craft_sim.exported(b["pool"]))})
     haste = craft_sim.material_prices()["div"]["Greater Essence of Haste"]
     run = lambda part: json.loads(subprocess.run(["node", str(RUN)], input=json.dumps({"scan": part, "steps": steps(), "lords": lords(), "haste": haste}), capture_output=True, text=True, encoding="utf-8", check=True).stdout)  # noqa: E731
     with ThreadPoolExecutor(WIDE) as pool:
@@ -426,7 +450,7 @@ def told(r: dict) -> str:
         out.append(f"    Unproven: the prices come from listings. If all of them sell for a third less, each craft makes {n(c['third'])} div.")
     out += [f"    {c['buyer']}", "", f"Buy: {c['rarity']} {c['base']}, item level {c['level']} or higher, not corrupted, with " + (", ".join(w for w in c["buy"]["want"] if "Level of" in w) + f" and added Fire, Cold or Lightning Damage. Every figure here is for one that averages {c['example'][0]} at {n(c['example'][1])} div, the middle one of the {c['listed']} on sale that pay, last seen {c['seen']}." if c.get("example") else "; ".join(w if "Level of" in w else w + " or better" for w in c["buy"]["want"]) + f". About {n(c['cost'])} div, never more than {c['buy']['most']['amount']} {c['buy']['most']['unit']}. {c['listed']} like it listed, last seen {c['seen']}."),
             *(["     What to pay, by what the added damage averages: " + "; ".join(f"{x:.0f} or more, at most {most:g} div, then {left:+g} div on average and {lose:.0%} lose money, all costs {all_:g} div or less 9 times out of 10" for x, most, left, lose, all_ in c["buy"]["table"]) + "."] if c["buy"].get("table") else []),
-            "", (f"Have ready for all {k}: " if (k := (c["batch"] or {}).get("n", 1)) > 1 else "Have ready: ") + "; ".join(f"{max(b, 1) if k == 1 else max(1, math.ceil(k * a))} {name} ({each:.3g} div each)" for name, a, b, each, _ in c["needs"]["list"] if each is not None)
+            "", (f"Have ready for all {k}: " if (k := (c["batch"] or {}).get("n", 1)) > 1 else "Have ready: ") + "; ".join(f"{max(b, 1) if k == 1 else max(1, math.ceil(k * a + ((1 if each < 0.3 else 0.4) * math.sqrt(k * a) if a != most else 0)))} {name} ({each:.3g} div each)" for name, a, b, each, most in c["needs"]["list"] if each is not None)
             + (". That is enough 9 times out of 10." if k == 1 else ".") + (" Only when a step asks for it: " + "; ".join(f"{name} ({each:.3g} div)" for name, each in c["needs"]["rare"] if each is not None) + "." if c["needs"].get("rare") else ""),
             "", "What it ends as:"]
     marks = [0, 1, 5, 10, 20, 50, 100, 200, 500, 1e9]
