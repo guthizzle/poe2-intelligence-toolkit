@@ -182,6 +182,7 @@ function pasted(text, parts) { note = ""; asked = null; const list = !["make", "
   const w = Bench.whose(order.map(([k, x]) => { const s = state(x); return { id: k, mods: x.text ? s.lines : null, hint: hint(x), ...(x.seen ? { sure: (x.sure || []).filter(t => !common(t) && !/to Level of/.test(t)), most: s.lines.length + 1 } : { due: dueOf(x, s) }) }; }), lines), known = k => (x => x?.text || x?.typed)(env.makes()[k]);
   const keep = order.filter(([, x]) => keeps(x, lines)).map(x => x[0]), ask = ids => { asked = { text, ids, lines: told, away: !!shop || list, shop: shop?.id }; env.show(ids[0] || id); };
   const same = k => (x => !x.fresh.length && !x.gone.length)(Bench.change(state(env.makes()[k]).lines, lines)) && !!env.makes()[k].text;
+  const only = (w.ask || []).filter(same); if (!shop && only.length === 1 && lines.some(x => x.side === "prefix" && !common(x.text))) return set(only[0], text);   // exactly what the page has for one of them
   if (w.ask?.some(known)) return shop && w.ask.some(same) ? buying() : ask(w.ask);
   if (w.id && known(w.id) && (w.how !== "first" || keep.includes(w.id))) return shop && (w.how === "same" || w.how === "first" && /^Rarity: Magic/im.test(text)) ? buying() : set(w.id, text);
   if (keep.length) return !shop && kin.length === 1 ? set(keep[0], text) : ask(keep);   // more was done to it than its next step: seldom another one with the very same roll
@@ -196,7 +197,7 @@ const num = t => { const n = +String(t).replace(",", ".").trim(); return Number.
 /* A copy made up for one that went on without its own: after the step that was due, or, never copied yet, like the plan's own example with the damage that was typed in. */
 const like = (m, it) => { const c = m.craft, x = it || L.begun(c), after = it || c.calc?.first ? L.outcomes(c, x)[0].it : x; return copyOf(c, L.lines(c, after).map(l => !it && m.typed && /^Adds \d/.test(l.text) ? { ...l, text: l.text.replace(/^Adds \S+ to \S+ \w+/, t => `Adds ${m.typed.join(" to ")} ${m.element || t.split(" ").at(-1)}`) } : l)); };
 /* A press on these screens; true when it was one of theirs. */
-function click(d, parts) { const c = parts[0] === "craft" ? env.craft(parts[1]) : null, id = parts[1], m = parts[0] === "make" ? env.makes()?.[id] : null;
+function click(d, parts) { note = ""; const c = parts[0] === "craft" ? env.craft(parts[1]) : null, id = parts[1], m = parts[0] === "make" ? env.makes()?.[id] : null;
   if (c && ("plus" in d || "less" in d)) { const n = planned(c, batch(c.id)) + ("plus" in d ? 1 : -1); ticks.many[c.id] = Math.min(50, Math.max(1, n)); return remember(), true; }
   if (!m?.batch) return false; const s = state(m), kin = batch(m.batch);
   if ("is" in d) { const t = asked; asked = null; if (d.is) set(d.is, t.text); else if (t.shop) { ctx.go("crafts", "craft", env.name(craftOf(t.shop))); check(craftOf(t.shop), t.text); } else env.draw(); return true; }
@@ -218,7 +219,7 @@ function click(d, parts) { const c = parts[0] === "craft" ? env.craft(parts[1]) 
 const nextBase = (id, kin) => kin.find(([k, x]) => k !== id && !x.steps.length && state(x).next?.use)?.[0];
 function change(t, parts) { if (!t.dataset) return false; if (t.dataset.have != null) { const id = (parts[0] === "craft" ? env.craft(parts[1]) : env.makes()?.[parts[1]]?.craft)?.id, l = new Set(ticks.have[id] || []); t.checked ? l.add(t.dataset.have) : l.delete(t.dataset.have); ticks.have[id] = [...l]; remember(); return true; }
   if (t.dataset.ready != null) { const m = env.makes()[parts[1]], l = new Set(m.ready || []); t.checked ? l.add(t.dataset.ready) : l.delete(t.dataset.ready); env.save(parts[1], { ...m, ready: [...l] }); return true; } return false; }
-function submit(f, parts) { const id = parts[1], m = env.makes()?.[id]; if (parts[0] === "make" && !m?.batch) return false;
+function submit(f, parts) { note = ""; const id = parts[1], m = env.makes()?.[id]; if (parts[0] === "make" && !m?.batch) return false;
   if (f.id === "cr-worth") { const c = env.craft(id), x = typedIn(f); if (!x) return true; const lv = c.buy.want.find(t => /to Level of/.test(t)); check(c, copyOf(c, [{ text: `Adds ${x.typed.join(" to ")} ${x.element} Damage`, side: "prefix" }, ...(lv ? [{ text: lv, side: "suffix" }] : [])], true), x.typed, x.element); return true; }
   if (f.id === "cr-base") { const x = typedIn(f); if (!x) return true; const now = { ...m, ...x }; env.save(id, { ...now, text: like(now), seen: true, sure: [], got: null }); return true; }
   if (f.id === "cr-add") { const c = env.craft(id), n = Math.round(num(f.many.value) || 0), paid = num(f.paid.value); if (n < 1 || n > 50 || paid == null) return ctx.toast("Type what one cost and how many you have"), true; const own = env.kept(c), t = Date.now(), form = $("#cr-worth"); let w = worth?.id === c.id && n === 1 ? worth : null; if (!w && n === 1 && form && (form.lo.value.trim() || form.hi.value.trim()) && !(w = typedIn(form))) return true;   // typed and not checked: it was dropped without a word
