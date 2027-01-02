@@ -214,7 +214,7 @@ class Order(unittest.TestCase):
         self.assertIn("effective life 16,000 of 40,000", found[0][1])
         self.assertNotIn("rarity", found[0][1])
 
-    def test_the_played_out_fight_counts_when_it_is_lower(self):
+    def test_the_played_out_fight_counts_where_there_is_one(self):
         found = []
         out = mock.Mock(add=lambda code, level, name, what, *rest: found.append(what))
         base = {"ehp": 30000, "rarity": 120, "dps": 10_400_000}

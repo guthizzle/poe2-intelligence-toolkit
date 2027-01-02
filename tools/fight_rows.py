@@ -86,6 +86,11 @@ def release(pob_id: str) -> dict:
     return next((r for r in _table("fight_release") if r["pob_id"] == pob_id), {})
 
 
+def compounds(pob_id: str) -> dict:
+    """How a held skill whose Ignites from one use Compound is used, {} for every other skill."""
+    return next((r for r in _table("fight_compound") if r["pob_id"] == pob_id), {})
+
+
 def bursts() -> list[dict]:
     """Every known spread or explosion of a dying enemy."""
     return _table("pack_burst")
