@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import craft  # noqa: E402
+import craft_batch  # noqa: E402
 import craft_buyers  # noqa: E402
 import craft_links  # noqa: E402
 import craft_plan  # noqa: E402
@@ -702,7 +703,12 @@ def packed(made: dict) -> bytes:
 
 def write() -> Path:
     with metrics.step("write the app's crafts"):
-        made = page(craft.best(most=MOST), craft.tries(), prices.Book().rate("c"))
+        half = craft.best(most=MOST, state="page")
+        made = page(craft.best(most=MOST) + half, craft.tries(), prices.Book().rate("c"))
+        for c in made["crafts"]:
+            if c["id"] in {r["craft"] for r in half}:
+                c["checking"] = True   # the page says so beside it
+        made["crafts"] = [c for c in made["crafts"] if not c.get("batch") or craft_batch.pays(c["batch"], c.get("uses"), craft_rules.goal("craft"))]   # a weapon's batch is worked out with its page: one under the bar isn't shown
         path = paths.private(*FILE)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(packed(made))

@@ -301,7 +301,7 @@ USED_SINCE = "2027-01-01T21"      # pages read before then passed without that r
 
 
 def reviewed(run: str) -> str:
-    """"passed", "failed" or "waiting": what the readers of a saved run said, each one's newest word."""
+    """"passed", "page" (the craft itself is passed, what the app shows of it isn't), "failed" or "waiting": what the readers of a saved run said, each one's newest word."""
     said, rows = {}, asked("select * from craft_review where run = ? order by at", (run,))
     for r in rows:
         said.pop((r["part"], r["reviewer"]), None)
@@ -312,7 +312,8 @@ def reviewed(run: str) -> str:
     if "fail" in [said[k] for k in crafts] and {said[k] for k in crafts[-PASSED["craft"]:]} == {"pass"} and len(crafts) > PASSED["craft"] and by_damage(run):   # its figures and steps are made anew by today's code too
         said = {k: v for k, v in said.items() if k not in crafts[:-PASSED["craft"]]}
     if "fail" in said.values():
-        return "failed"
+        own = [v for (part, _), v in said.items() if part == "craft"]
+        return "page" if "fail" not in own and len(own) >= PASSED["craft"] else "failed"
     return "passed" if all(sum(part == p for p, _ in said) >= n for part, n in PASSED.items() if part != "use" or max((r["at"] for r in rows if r["part"] == "page"), default="~") >= USED_SINCE) else "waiting"
 
 
@@ -811,7 +812,7 @@ def bought_words(r: dict) -> list[str]:
 
 def judged(r: dict) -> str:
     """The faults saved with a run and what its readers said: without them a run with three faults looked clean."""
-    state = {"passed": "Readers passed it", "failed": "READERS FAILED IT: don't offer it", "waiting": "NOT READ YET: no result to hand over before two readers of the craft and two of its page pass it"}[reviewed(r["id"])]
+    state = {"passed": "Readers passed it", "failed": "READERS FAILED IT: don't offer it", "page": "Readers of the craft passed it, those of its page didn't: say so beside it", "waiting": "NOT READ YET: no result to hand over before two readers of the craft and two of its page pass it"}[reviewed(r["id"])]
     said = [f"  {x['part']}, {x['reviewer']}: {x['verdict']}" + (f", {x['why']}" if x["why"] else "") for x in asked("select * from craft_review where run = ? order by at", (r["id"],))]
     return "\n".join([f"FAULTS: {r['faults']}" if r.get("faults") else "Faults found by the tool: none", state, *said])
 
