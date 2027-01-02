@@ -6,7 +6,7 @@ domain: crafting
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0604, S-0600, S-0603, S-0576, S-0237, S-0617, S-0618, S-0619]
+sources: [S-0604, S-0600, S-0603, S-0576, S-0237, S-0617, S-0618, S-0619, S-0621]
 updated: 2027-01-02
 reviewed: pending
 ---
@@ -57,6 +57,7 @@ Several mace and dagger modifiers carry two lords' tags; `--lords` lists both. A
 - **Two marks, one orb, three locks.** Mark two junk suffixes, don't open them, use a Fracturing Orb (1 in 4 on the prefix you want), then
   reforge. An orb that hits a mark cost you only junk. Three marks and an orb no longer give four. [S-0604]
 - **Bloodvial first.** On a magic base before anything else is spent: a bad result costs the base. [S-0604]
+  Once that line is fractured, annul and augment again and again until the wanted other modifier lands (shown on a Greatsword). [S-0621]
 - An item with a fracture can't be marked again: all marks in one reforge. [S-0237]
 - Fracture the rarest modifier, or the dearest to divine; never one you mean to sanctify.
 

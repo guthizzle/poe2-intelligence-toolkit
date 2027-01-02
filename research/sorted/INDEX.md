@@ -181,3 +181,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0618 | [crafting_catalyst-swap.md](crafting_catalyst-swap.md) | crafting | R-0736 | curated | Catalyst quality is used up by Catalysing Exaltation, so a second catalyst type can finish the item. |
 | S-0619 | [crafting_ring2.md](crafting_ring2.md) | crafting | R-0737 | curated | Catalysing Exaltation uses the quality up, so each exalt gets the catalyst of the line wanted next. |
 | S-0620 | [crafting_runes-in-corrupted-items-sorted.md](crafting_runes-in-corrupted-items-sorted.md) | crafting | R-0738 | curated | Socketables go in; quality, sockets, anointments and crafting don't. When to buy a corrupted copy. |
+| S-0621 | [crafting_bloodvial-magic.md](crafting_bloodvial-magic.md) | crafting | R-0739 | curated | With a fractured mark on a magic item, annulment can only take the other modifier, so it can be rerolled. |
