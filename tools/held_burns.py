@@ -39,7 +39,7 @@ def play(hit: float, burn: float, rate: float, lasts: float, cooldown: float, us
         if began is not None:
             age = t - began
             if rage and age > use["free_s"]:
-                have = max(0.0, have - use["rage_ps"] * STEP)
+                have = max(0.0, have - (use["rage_ps"] + rage.get("dearer", 0.0)) * STEP)
                 low = min(low, have)
             if age >= use["wind_up"] / rate:
                 count += rate * STEP

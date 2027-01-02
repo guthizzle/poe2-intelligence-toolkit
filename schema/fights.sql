@@ -282,7 +282,7 @@ CREATE TABLE "fight_compound" (
 );
 
 INSERT INTO "fight_compound" VALUES
-  ('WyvernFlameBreathPlayer', 'Flame Breath', 'flame-breath', 7, 3, 4, 2, 5, 6, 'game text', 'The gem says that Ignites from a single use Compound. Its Rage cost is ignored for 4 s, and 1 s more at 20 quality; then it is 6 a second (3 when a Power Charge Empowers it, not counted), and no Rage comes in while it is used. How long to hold and to rest is our choice: two seconds past the free time, two seconds off. Nobody has filmed the burn growing', 'D-skill-gems-1_0', '1.0.1');
+  ('WyvernFlameBreathPlayer', 'Flame Breath', 'flame-breath', 6, 3, 4, 2, 5, 6, 'game text', 'The gem says that Ignites from a single use Compound. Its Rage cost is ignored for 4 s, and 1 s more at 20 quality; then it is 6 a second (3 when a Power Charge Empowers it, not counted), and no Rage comes in while it is used. How long to hold and to rest is our choice: one second past the free time, two seconds off: longer loses as much Rage as it wins burn once a line adds to the cost. Nobody has filmed the burn growing', 'D-skill-gems-1_0', '1.0.1');
 
 -- What every simulation assumes unless it is told otherwise.
 CREATE TABLE "fight_setting" (

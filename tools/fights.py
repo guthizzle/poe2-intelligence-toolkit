@@ -401,11 +401,13 @@ def compounding(rows: list[dict]) -> dict | None:
 
 
 def rage_of(pob, base: dict) -> dict | None:
-    """Rage as such a use spends it: {max, back: regenerated a second, without: the share of the damage left at none}; None for a build that has none."""
+    """Rage as such a use spends it: {max, back: regenerated a second, without: the share of the damage left at none, dearer: what lines add to the cost of a second}; None for a build
+    that has none. Nobody has shown whether "+5 to Rage cost" is paid once or every second: the dearer reading counts."""
     c = pob.counts()
     if not c["rage_max"] or not c["rage"] or base["dps"] <= 0:
         return None
-    return {"max": c["rage_max"], "back": c["rage_ps"], "without": min(1.0, pob.with_settings({"multiplierRage": 0})["dps"] / base["dps"])}
+    dearer = sum(float(x) for n in pob.view()["nodes"] for t in n["stats"] or [] for x in re.findall(r"^Skills have \+([\d.]+) to Rage cost", t, re.I))
+    return {"dearer": dearer, "max": c["rage_max"], "back": c["rage_ps"], "without": min(1.0, pob.with_settings({"multiplierRage": 0})["dps"] / base["dps"])}
 
 
 def held_down(row: dict, life: float, seconds: float, n: int, seed: int, cases=CASES, lands: float = 1.0, rage: dict | None = None) -> dict:
@@ -416,7 +418,7 @@ def held_down(row: dict, life: float, seconds: float, n: int, seed: int, cases=C
             "cases": {c: held_burns.fights(row, use, every=gaps[c], takes=takes, seconds=seconds, life=life, n=n, seed=seed, lands=lands, rage=rage) for c in cases},
             "assumed": [f"{row['name']}: every Ignite of one use is added to the next ({use['basis']}): {use['why']} [{use['source']}, keyword/compounding-ignite]",
                         f"you dodge once in {gaps['likely']:g} s on average ({gaps['low']:g} to {gaps['high']:g}), which ends the use, though never before {use['least_s']:g} s, and costs {takes:g} s",
-                        (f"it costs {use['rage_ps']:g} Rage a second after {use['free_s']:g} s, {rage['back']:.1f} a second come back between two uses, and the damage follows what is left of {rage['max']:.0f} (without any: {100 * rage['without']:.0f}%)"
+                        (f"it costs {use['rage_ps'] + rage.get('dearer', 0):g} Rage a second after {use['free_s']:g} s, {rage['back']:.1f} a second come back between two uses, and the damage follows what is left of {rage['max']:.0f} (without any: {100 * rage['without']:.0f}%)"
                          if use["rests_s"] else "Rage is full all the time") + "; its Mana lasts (mana_fight.py)"]}
 
 
