@@ -238,6 +238,60 @@ def beside(text: str, notes: str, shown: list[str] = (), beside_it: str = "", go
     return out
 
 
+MORE = re.compile(r"\b(?:more|max(?:imum)?|bigger|higher|highest|most) (?:max(?:imum)? )?(mana|life|damage|dps|speed|rarity|armour|evasion|energy shield)\b", re.I)
+WORN = re.compile(r"\b(amulet|robe|body armour|helmet|gloves|boots|belt|rings?|quiver|shield|crossbow|bow|staff)\b", re.I)
+COSTS = re.compile(r"\b(?:about|costs?|asks?) (?:about |around |from )?(\d{2,5})(?: div)?(?: more)?\b(?! (?:to|seconds|metres|%|mana|damage|effective|energy))", re.I)
+WHY_APART = re.compile(r"\b(?:estimate|guess|craft\w*|mak(?:e|ing) (?:it|one)|buying|bought ready)\b", re.I)
+
+
+def told(asked: str, text: str, notes: str, game_file: str = "", beside_it: str = "") -> list[tuple[str, str]]:
+    """Whether a finished build's reply answers the words of the request, and its prices and in-game file fit the version it recommends. game_file: the .build's text."""
+    out, latest = [], asked.rsplit("The latest message", 1)[-1]
+    first = next((p for p in text.split("\n\n") if p.strip()), "")
+    for stat in dict.fromkeys(m.lower() for m in MORE.findall(latest)):
+        word = "damage|PoB|M\\b" if stat in ("damage", "dps") else re.escape(stat)
+        if not re.search(rf"\d[\d,.]*M?%? (?:[\w']+ )?(?:{word})", first, re.I):
+            out.append(("asked-first", f"they asked for more {stat}, and the first lines give no number for it. Rank the versions by what was asked, start from what the owner has, and open with that number, then and now"))
+    if re.search(r"\bto finish\b", notes, re.I) and re.search(r"\byour own \w+", text, re.I) and not re.search(r"\bfinish|\bstill needs?\b|\blines? to add\b", text, re.I):
+        out.append(("not-ready", "the notes say a piece the owner has still has to be finished, and the reply reads as if it can be worn now. Say there what is still to be done to it"))
+    pick = re.search(r"^\|\s*\*\*([^*|]+)\*\*\s*\|", text, re.M)
+    if game_file and pick and pick[1].lower() not in game_file.lower():
+        out.append(("in-game-end", f"the reply recommends {pick[1]!r}, and the in-game file never names it: it ends at another version. Make the recommended one its last stage (in_game stages, with a respec where its tree is another)"))
+    if re.search(r"\bBoons?\b", notes) and re.search(r"\bcapped|\bcap everything|\bcaps\b", text, re.I) and not re.search(r"\bBoons?\b|\blogbook", text):
+        out.append(("needs-quest", "the numbers and the resistances count Boons from quests, and the reply doesn't name them: whoever follows it ends up short. Name all a version needs in its list of changes: quests, jewels, runes"))
+    return out + ceiling(text, beside_it) + apart(notes)
+
+
+def ceiling(text: str, beside_it: str) -> list[tuple[str, str]]:
+    """A "most" in the reply that the maker's own table of ideas beats. Saying what it is limited to ("with your gear") is fine."""
+    out = []
+    for line in text.split("\n"):
+        if not (m := re.search(r"\b(mana|life|damage|speed)\b[^.]{0,30}\b(?:near its ceiling|ceiling|at its limit|maxed)\b", line, re.I)) or re.search(r"\bwith (?:your|this|the same)\b", line, re.I):
+            continue
+        said = [int(x.replace(",", "")) for x in re.findall(r"\d{1,3}(?:,\d{3})+", line)]
+        found = [(int(x.replace(",", "")), row[0]) for t in tables(beside_it) if m[1].lower() in " ".join(t[0]).lower()
+                 for row in t[1:] for i, h in enumerate(t[0]) if h.strip().lower() == m[1].lower() and i < len(row) for x in re.findall(r"^\d{1,3}(?:,\d{3})+", row[i].strip())]
+        if said and found and max(found)[0] > max(said):
+            out.append(("false-ceiling", f"the reply calls {max(said):,} {m[1].lower()} the top, and your own table has {max(found)[0]:,}: {max(found)[1]!r}. Offer the best of it as a choice with its cost, or say what the top is limited to"))
+    return out
+
+
+def apart(notes: str) -> list[tuple[str, str]]:
+    """Two prices more than three times apart for the same kind of piece with the same % line, where neither says what makes the difference."""
+    seen: dict[str, list[tuple[int, str]]] = {}
+    for step in re.split(r"\n(?= {0,3}\d+\. )|\n\s*\n", notes):
+        said, worn = re.split(r"(?<=[.:]) (?=[A-Z])|\n", step), None
+        for before, part in zip(["", *said], said):
+            near = f"{before} {part}"
+            for m in COSTS.finditer(part):
+                piece = (WORN.findall(part[:m.start()]) or WORN.findall(before) or [worn])[-1]
+                if piece and re.search(r"% (?:increased )?(?:maximum )?mana\b", f"{before} {part[:m.start()]}") and not WHY_APART.search(near):
+                    seen.setdefault(piece.lower(), []).append((int(m[1]), part.strip()[:60]))
+            worn = (WORN.findall(part) or [worn])[-1]
+    return [("priced-apart", f"two {piece}s with the same kind of line cost {min(v)[0]} and {max(v)[0]}: {min(v)[1]!r} and {max(v)[1]!r}. Price both the same way, or say what makes the difference (crafted or bought, an estimate, no copy seen)")
+            for piece, v in seen.items() if max(v)[0] > 3 * min(v)[0]]
+
+
 def taken_off(root) -> list[str]:
     """Uniques and charms worn in one loadout and not in the next of the same level. root: a Path of Building file's XML."""
     titled = {i.get("id"): next((ls[1] for ls in [[x.strip() for x in (i.text or "").strip().splitlines()]] if len(ls) > 1 and ls[0] == "Rarity: UNIQUE"), "") for i in root.iter("Item")}

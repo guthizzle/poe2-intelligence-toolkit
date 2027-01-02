@@ -244,6 +244,8 @@ def in_words(kind: str, asked: str, message: str, files: list[Path], notes: str)
         out += [("left-out", x) for x in message_check.left_out(message, notes)] + [("best-case", message_check.BEST_CASE)] * message_check.best_case(message)
         gone = [n for f in files if f.suffix.lower() == ".xml" for n in message_check.taken_off(ET.parse(f).getroot())]
         out += message_check.beside(message, notes, names, "\n\n".join(f.read_text(encoding="utf-8") for f in files if f.suffix.lower() == ".md"), gone)
+        out += message_check.told(asked, message, notes, "\n".join(f.read_text(encoding="utf-8") for f in files if f.suffix.lower() == ".build"),
+                                  "\n\n".join(f.read_text(encoding="utf-8") for f in files if f.suffix.lower() == ".md"))
     return out
 
 

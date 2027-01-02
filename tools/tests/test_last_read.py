@@ -440,5 +440,44 @@ class Line(unittest.TestCase):
         self.assertIn("NOT READ as the owner would see it (a test build)", said(skipped={"last-read": "a test build"}))
 
 
+class AnswersTheRequest(unittest.TestCase):
+    """A finished build's reply against the words of the request, its prices and its in-game file."""
+
+    def names(self, asked, text, notes="", game=""):
+        return [k for k, _ in mc.told(asked, text, notes, game)]
+
+    def test_what_was_asked_for_opens_the_reply_with_its_number(self):
+        asked = "make damage\n\nThe latest message, the one this reply answers: find me more mana"
+        self.assertEqual(self.names(asked, "**Better, some more mana: expect 13M.**\n\nMana is 4,729."), ["asked-first"])
+        self.assertEqual(self.names(asked, "**4,972 mana, 4,582 before.**"), [])
+        self.assertEqual(self.names("is this good?", "Yes."), [])
+
+    def test_an_owned_piece_that_needs_work_says_so(self):
+        self.assertEqual(self.names("", "Your own amulet carries it.", "About 38 to finish."), ["not-ready"])
+        self.assertEqual(self.names("", "Your own amulet carries it, once you finish it.", "About 38 to finish."), [])
+
+    def test_the_in_game_file_ends_at_the_recommended_version(self):
+        table = "| A | B |\n|---|---|\n| Low | 1 |\n| **Pushed** | 2 |"
+        self.assertEqual(self.names("", table, "", "ends at Low"), ["in-game-end"])
+        self.assertEqual(self.names("", table, "", "From 95: Pushed"), [])
+        self.assertEqual(self.names("", table), [])
+
+    def test_a_top_that_the_own_table_beats(self):
+        table = "| Idea | Mana | Damage |\n|---|---|---|\n| A robe | 5,297 | +1% |"
+        said = lambda text: [k for k, _ in mc.told("", text, "", "", table)]  # noqa: E731
+        self.assertEqual(said("Mana is near its ceiling: 5,221 is the most."), ["false-ceiling"])
+        self.assertEqual(said("Mana is near its ceiling with your gear: 5,018."), [])
+        self.assertEqual(said("Mana is near its ceiling: 5,300."), [])
+
+    def test_boons_it_counts_are_named(self):
+        self.assertEqual(self.names("", "Everything is capped.", "Three Boons, free."), ["needs-quest"])
+        self.assertEqual(self.names("", "Everything is capped with the three Boons.", "Three Boons, free."), [])
+
+    def test_two_prices_for_the_same_kind_of_piece_are_explained(self):
+        notes = "  4. The amulet is yours. With % increased mana it is better. That costs about 545 more.\n  6. Wear another amulet, with % mana and rarity (about 100{})."
+        self.assertEqual(self.names("", "", notes.format("")), ["priced-apart"])
+        self.assertEqual(self.names("", "", notes.format(": our estimate for buying one")), [])
+
+
 if __name__ == "__main__":
     unittest.main()
