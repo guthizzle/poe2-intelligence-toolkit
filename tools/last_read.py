@@ -55,7 +55,7 @@ CAUSES = {**{k: k for k in KINDS}, **review_causes.READ_AS}      # where its cau
 NUMBERS = {"dps": "Full DPS", "ehp": "effective life", "life": "life", "es": "Energy Shield", "armour": "armour", "evasion": "evasion", "fire_res": "fire resistance", "cold_res": "cold resistance",
            "lightning_res": "lightning resistance", "chaos_res": "chaos resistance", "rarity": "item rarity", "move": "movement speed (times normal)", "mana": "mana", "spirit": "Spirit"}
 COLOUR = re.compile(r"\^(?:x[0-9A-Fa-f]{6}|\d)")
-JOB = {"build": "Would this player want to play it? Say in a line each whether these hold up: the engine, where the damage comes from, clearing packs, speed, staying alive, the buttons, the tree as a whole, the price.",
+JOB = {"build": "Would this player want to play it? Say in a line each whether these hold up: the engine (which limit every character lives under does it break, and what does one press then do? None: say it is an ordinary build), where the damage comes from, clearing packs, speed, staying alive, the buttons, the tree as a whole, the price.",
        "craft": "Is it worth making? Say in a line each whether these hold up: can the base and materials be bought at that price, does the finished item sell at its price and to whom, what happens on a bad run, can they follow the steps.",
        "page": "Can the player do their task with it in EVERY case that can come up, or only in the ones shown? Play through the common case, the worst case and one nobody listed. Then use it as they will: choose from it, leave it and come back, do several things at once, make a mistake and recover. Then go through the text on the screen: what changes nothing for the player could go.",
        "library": "Would an agent build, craft, price or play better with it, and does its main answer follow from its sources? Only then the single claims."}
@@ -66,6 +66,7 @@ BIG = """BIG THINGS FIRST.
 3. The cause that spoils most comes first. A slip is what wouldn't change anything the player chooses, buys, presses or expects: all slips go in one last line."""
 CONCEPT = """This is a draft: one stage, before the others are made. Judge the IDEA. Don't object to stages, gear or prices that aren't there yet.
 Play it second by second, and write down what you press, where you stand, what you spend and what is on the screen: 10 seconds in a pack, the way to the next one, and the second minute of a boss that hits back.
+Which limit that holds every character back stops applying here (cooldowns, costs, slow recovery, hits bigger than your pool ...), and does the same source scale something else? None makes it an ordinary build: say so, it is no fail.
 Where does it stop, wait, run dry or put you in danger? Then: which one thing does all the damage hang on, has anybody shown that it works, and what is left if it doesn't?
 """
 MISSING = """4. WHAT IS MISSING? Everything here can be right and the best of it still not be there. Before you look at what is wrong, write down from your own knowledge what you would expect of such a thing at its best: {expect}.

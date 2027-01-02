@@ -235,7 +235,7 @@ class Work:
         self.settled, self.extra = False, 0
         self.title, self.began, self.need = plan["loadouts"][0]["name"], time.time(), {**NEED, "aims": self.aims}
         self.skill, self.notes, self.offers = skill_of(plan["loadouts"][0]["skills"][0]), [], []
-        self._crew, self.geared = None, False
+        self._crew, self.geared, self.found = None, False, None   # found: what the last long search wrote, also when it wasn't taken
         self.now: dict = self.measure([plan])[0] or self.fail(plan)
         self.mana = "fight"
         self.look()
@@ -524,7 +524,9 @@ class Work:
         if done.returncode or not end.exists():
             raise CantBuild(f"{script} stopped:\n{(done.stderr or done.stdout)[-1500:]}")
         plan = make_build.plan_of(end, self.title)
-        if not self.take(plan, self.measure([plan])[0], patient):
+        m = self.measure([plan])[0]
+        self.found = (plan, m) if m else None
+        if not self.take(plan, m, patient):
             self.notes = ["what it found was no better"]
             self.settled = script == "tree_weights.py"
         elif script == "tree_weights.py":
@@ -544,6 +546,10 @@ class Work:
             return re.search(r"(\d+ changes|Nothing better found|Out of time)", said)[1] + same(said)
         said = self.tool("gear_search.py", "IN", "-o", "OUT", "--life", self.need["life"], "--mana", self.mana, *["--no-corrupted"] * ("--corruptions" not in self.gear_words), "--boss", self.boss,
                          *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
+        if self.plan is was and "WORN GEAR OVER THE BUDGET" in said and re.search(r"^In all ", said, re.M) and self.found:
+            # gear the money can't buy is no gear: a build never kept it just because it scores better (2027-01-02: a 12,000 div set stood in a half-a-mirror search)
+            (self.plan, self.now), self.spoilt = self.found, True
+            return re.search(r"([\d,]+ tries)", said)[1] + "; the gear it wore costs more than the budget, so it went, though it scored better"
         self.offers = [line for line in said.splitlines() if line.startswith(("CHOSEN LINES", "Each dropped copy"))]
         return re.search(r"([\d,]+ tries)", said)[1] + same(said)
 

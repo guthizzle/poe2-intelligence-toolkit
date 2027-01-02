@@ -171,6 +171,16 @@ class Parts(unittest.TestCase):
         with mock.patch.object(qb.make_build, "make"), mock.patch.object(qb.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=said, stderr="")):
             self.assertIn("the gear stays", qb.Work.gear(w, 1))
 
+    def test_gear_the_budget_cannot_buy_goes_also_when_it_scores_better(self):
+        """A half-a-mirror search kept a set worth 12,000 div, because no set it could pay for was as good."""
+        w = SimpleNamespace(plan={"a": 1}, now={}, spoilt=False, found=({"b": 1}, {"dps": 1}), need={"life": 1, "rarity": 1}, mana="fight", boss="b", best_rolls=False, two_rings=False, from_worn=False,
+                            gear_words=["--budget", "1804", "--price-worn"], aims=aims.Aims(), minutes=1, life_words=lambda: [])
+        w.tool = lambda *a, **k: "9 tries\nSTILL SHORT OF: life\nWORN GEAR OVER THE BUDGET: more\nOVER 2e+03 of 1804 div"
+        self.assertIn("the gear stays", qb.Work.gear(w, 1))
+        w.tool = lambda *a, **k: "9 tries\nSTILL SHORT OF: life\nWORN GEAR OVER THE BUDGET: more\nIn all 1.7e+03 of 1804 div"
+        self.assertIn("costs more than the budget", qb.Work.gear(w, 1))
+        self.assertEqual((w.plan, w.now, w.spoilt), ({"b": 1}, {"dps": 1}, True))
+
     def test_a_jewel_takes_the_lines_it_is_given(self):
         raw = ("Rarity: UNIQUE\nPrism of Belief\nDiamond\nLimited to: 1\nVariant: Comet\nVariant: Cometfall\nVariant: Spark\nSelected Variant: 1\nImplicits: 0\n"
                + "\n".join(f"{{variant:{n}}}{{range:0.5}}+(1-3) to Level of all {s} Skills" for n, s in enumerate(("Comet", "Cometfall", "Spark"), 1)) + "\nCorrupted")

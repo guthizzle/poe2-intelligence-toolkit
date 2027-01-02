@@ -78,6 +78,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `skill_brief.py`: one page of facts about a skill, with the states its tags lead to
 - `skill_test.py`: a two-minute look at how strong a skill could be, its best enabler included, at endgame or at any level
 - `mechanic.py`: everything in the game that gives, uses or scales a mechanic
+- `limits.py`: the limits every character lives under, everything in the game that breaks one, and which skills that sets free: where a build idea starts
 - `engine.py`: what a skill makes a lot of, what pays for that, and which one stat to push to extremes on each class
 - `engine_pieces.py`: tries every piece of such an engine on a build, alone and together, and says which pieces Path of Building can't count
 - `event_pairs.py`: what makes something happen often, beside what goes off each time it happens

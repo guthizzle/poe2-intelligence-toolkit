@@ -442,6 +442,7 @@ class Search:
         self.need["fight"] = mana_fight.outlook(self.pob, self.w.info, SURE[a.mana], a.boss) if a.mana in SURE else None
         self.best, self.said, self.unpriced = score(self.now, self.need), [], set()
         self.offers: list[str] = []
+        self.dear = False                   # --price-worn: what it wore at the start costs more than --budget
         self.no_price: set[str] = set()     # slots whose piece nobody has priced, whatever it is changed to
         self.worn: dict[str, Worn] = {}
         self.short: dict[str, list[dict]] = {}
@@ -1100,6 +1101,9 @@ class Search:
             print(f"{slot} stays{'' if slot in self.held else ' on its base and only its modifiers change'}: the build uses the {skill} it grants. Take that skill out first to free it",
                   file=sys.stderr)
         self.tell("as it is")
+        if self.a.budget is not None and self.a.price_worn and rares_have_prices():
+            with prices_read_once():
+                self.dear = sum(self.bill(s, x)[0] or 0 for s, x in self.worn.items()) > self.a.budget
         if self.a.lend and not self.a.quick and not self.a.campaign and (self.w.level or 0) >= ENDGAME:
             self.borrow()
         # A unique is judged last, beside gear that already carries the resistances: before that, a rare that brings them looks better.
@@ -1295,6 +1299,8 @@ def main() -> int:
             print(f"NOT in the bill, because the loadout wore it before and the player isn't known to own it: {'; '.join(lent)}. With these it is {sum(lent.values()):,.3g} div more")
         unknown = {slot: said for slot, (paid, said) in bills.items() if paid is None}
         total = sum(paid or 0 for paid, _ in bills.values())
+        if s.dear:
+            print("WORN GEAR OVER THE BUDGET: what it wore at the start costs more than the money, so its numbers are no mark to beat")
         print(f"{'OVER' if total > a.budget else 'In all'} {total:.3g} of {a.budget:g} div" + (f", without {'; '.join(f'{slot}: {said}' for slot, said in unknown.items())}" if unknown else ""))
     if (s.w.level or 0) >= ENDGAME and not a.average:
         print("That damage is Path of Building's, with every condition, stack and buff always there. What it is over a boss fight: python tools/uptimes.py " + str(a.out))

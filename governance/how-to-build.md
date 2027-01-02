@@ -3,19 +3,20 @@
 # How to invent and make a build
 
 A build is an **engine**: one event causes an effect, the effect pays out, and the payout starts it again. Everything else
-multiplies it, spreads it over a pack, or keeps you alive. Facts and numbers come from the toolkit; this page is how to think.
+multiplies it, spreads it over a pack, or keeps you alive.
 
 ## 1. Find an engine
 
-**Start from `engine.py "<skill>"`**: what one use makes, what pays per one, which one stat to push, by class. A piece tried alone on
-a draft looks weak, as the stat is small there. Then `engine_pieces.py <draft>` measures each on a build made for it; `decide` then wants
-in or out of every piece. Turn no close engine down before both had a quick search. It reads words, so ask yourself:
+**Start from the limits everybody lives under**: cooldowns, costs, slow recovery, hits bigger than your pool, time, trigger gaps,
+maximums, conditions, one job per stat. A build turns absurd when one stops applying **and the same source scales something else**. `limits.py`
+shows what breaks each, `limits.py --skills` whom it frees. Say in plain words what one press then does and why that is absurd in any game.
+Numbers come after: a weak draft doesn't end it, a broken link in its text does.
+
+Then `engine.py "<skill>"`: what a use makes, what pays per one, the stat to push, by class. `engine_pieces.py <draft>` measures each piece on a
+build made for it; `decide` wants all in or out. Two engines close? Quick-search both. Ask too:
 
 - **Who answers this event?** Hits on yourself, costs, dodge rolls, pickups, stuns are events too. `event_pairs.py`
-- **What if the downside is the fuel?** A cost, self-hit or drain can fill charges, Rage, Glory, flasks or recovery. Or cancel
-  it: something you are immune to, or a penalty you already paid once, is free.
-- **What holds a strong bonus back?** A cooldown, chance, cap or requirement: find the piece that removes it, such as a chance pushed past 100%.
-- **Which state can be always on?** One item that makes a condition permanent, then every line that names the condition.
+- **What if the downside is the fuel?** A cost, self-hit or drain can fill charges, Rage, Glory, flasks or recovery. Or be immune.
 - **Can I skip to the good part, or copy it?** A combo's last strike; copies that carry the engine.
 - **Where does the base damage live?** If not on the weapon, that slot is free for levels and utility.
 
@@ -57,7 +58,7 @@ clear and travel out: `--hold` and `--keep` what gives them.
 ## 3. The idea, before any PoB work
 In nine lines: both damage lines, with each share you counted; engine as a chain with ids; what is
 scaled and why; clear; boss at minute two; staying alive; mapping buttons; pieces it dies without, their slots and price;
-weakest link and what would prove it.
+weakest link and what would prove it. Open with the limit it breaks; none is an ordinary build.
 Give one, or say that you found none. A fresh agent judges it: `last_read.py pack concept`.
 
 Asked for ideas? Pitch, then wait. "Make me a ..." is the yes: all stages. Under the bar? Say so with the number,
