@@ -270,7 +270,8 @@ def one_level_more(made: dict, r: dict) -> list | None:
     with ThreadPoolExecutor(WIDE) as pool:
         sums = list(pool.map(lambda x: work_out(want(x), started(other, x[3]) | {"start_cost": x[1]}, 1000)["sums"], better))
     x, s = max(zip(better, sums, strict=True), key=lambda p: p[1]["sure"])
-    return ["one level more", "worked out", f"{len(some)} with {up} on sale, a craft of its own that this page doesn't follow. The best of them, {x[3]} at {x[1]:.3g} div: {s['sure']:+.1f} div on average, {s['middle']:+.1f} usually, and {s['loses']:.0%} lose."]
+    return ["one level more", "worked out", f"{len(some)} with {up} on sale, a craft of its own that this page doesn't follow. The best of them, {x[3]} at {x[1]:.3g} div: {s['sure']:+.1f} div on average, {s['middle']:+.1f} usually, and {s['loses']:.0%} lose.",
+            f"One with {up} is another craft. The best on sale, {x[3]} at {x[1]:.3g} div, makes {s['sure']:.0f} div on average: ask Claude to work it out." if s["sure"] > made["sure"] else None]
 
 
 def onto(made: dict, r: dict, buy) -> dict:
@@ -303,12 +304,14 @@ def onto(made: dict, r: dict, buy) -> dict:
             s = out["sums"]
         limit["link"] = search(r, rows[-1][0], limit["most"]) or limit["link"]
     many = asked(r["base"], r["pool"], levels(r["places"][0]["lines"]))[1]
-    mine = [["sale price", "market", f"from {many} with the same +levels seen on sale in the last {DAYS} days. {counted(r['base'], r['pool'], levels(r['places'][0]['lines']))[1]}"],
+    mine = [["start price", "market", f"the middle one of the {listed.get('listed', 0)} on sale that pay, by what each makes over its price"] if made.get("example") else ["start price", "market", "what the cheapest as good asks"],
+            ["sale price", "market", f"from {many} with the same +levels seen on sale in the last {DAYS} days. {counted(r['base'], r['pool'], levels(r['places'][0]['lines']))[1]}"],
             *([["a lord’s omen", "assumed", "all three lines it offers are that lord’s: the omen’s text promises one of them"]] if out["calc"]["lords"] else []),
             ["the profit", "worked out", f"{len(out['ends']):,} crafts played by the steps this page gives, give or take {2 * s['error']:.1f} div. {s['top']:.0%} of the income comes from ones sold at 50 div or more" + (f", {s['beyond']:.0%} from ones stronger than any on sale" if s["beyond"] > 0.005 else "")]]
-    keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
-    if r["start_rarity"] == "magic" and (row := one_level_more(made, r)):
-        mine.append(row)
+    keep = [b for b in made["rests"] if b[0] not in ("sale price", "dearer than anything listed", "start price", "why it stops with room left") and not b[0].startswith(("a last step", "sanctifying", "going on"))]
+    if r["start_rarity"] == "magic" and (row := one_level_more(made | {"sure": s["sure"]}, r)):
+        mine.append(row[:3])
+        limit["up"] = row[3]
     if batch:   # what to have ready and what comes out are for the bases that are really bought: better ones than the middle one get other steps (a bone's second look for 15% of them, and for nearly all of the best: seen by a reader who made four, 2027-01-01)
         rare = [x for x in out["needs"] if x[0] not in {y[0] for y in batch["needs"]}]
         out |= {"needs": batch.pop("needs") + [[x[0], 0.0, 0, 0] for x in rare], "ends": batch.pop("ends")}

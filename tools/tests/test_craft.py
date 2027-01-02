@@ -312,10 +312,11 @@ class Market(unittest.TestCase):
         played = []
         sums = lambda made, r, tries: played.append(made["buy"]["want"]) or {"sums": {"sure": 20.0, "middle": 6.0, "loses": 0.1}}  # noqa: E731
         with mock.patch.multiple(w, starts=on_sale, asks=lambda r: [1], work_out=sums):
-            row = w.one_level_more({"buy": {"want": [fire, lv]}}, r)
+            row = w.one_level_more({"sure": 9.0, "buy": {"want": [fire, lv]}}, r)
         self.assertEqual(played, [["strong", "+5 to Level of all Melee Skills"]], "one that is dearer and weaker isn't played")
         self.assertIn("2 with +5 to Level of all Melee Skills on sale", row[2])
         self.assertIn("+20.0 div on average, +6.0 usually, and 10% lose", row[2])
+        self.assertIn("The best on sale, strong at 10 div, makes 20 div on average", row[3], "said beside the base, as it makes more than this craft")
 
     def test_weak_ones_are_priced_by_own_sales_and_a_line_beside_the_damage_counts(self):
         import craft_weapon as w
