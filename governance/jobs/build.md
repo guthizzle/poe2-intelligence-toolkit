@@ -13,17 +13,18 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `engine_pieces.py <draft>`, `--engine "<stat or piece>"`, `-o` | **Then its pieces**, each tried on a build made on the engine; `decide` says in or out | A draft: no finished numbers |
 | `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one plan, the `.build` file; a changed copy | Chooses nothing |
 | `skill_test.py "<skill>"` | First look, enabler; `--at 45`: levelling; `--rough` ranks. `skill_brief.py`: its facts, and the states its tags lead to | A start, no verdict |
-| `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings`; `--pick-lines 1` | Rough rare prices |
+| `make_gear.py --build <draft> --loadout "<name>"` | **Legal gear for a draft** | |
+| `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings`; `--pick-lines 1` | |
 | `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions all`, `--legacies` | Same rolls |
 | **Every search** (`aims.py`): `--keep "tree: Levels 20-40"`, `--ban`, `--goal`, `--hold "str >= 400"` | Keep part, better the rest ||
 | `tree_sets.py <build.xml>` | Set trees, `--from`||
-| `map_speed.py <build.xml>` | Travel speed | Blink |
+| `map_speed.py <build.xml>` | | Blink |
 | `pack_clear.py` | Clearing packs | |
 | `owned_set.py <build.xml> -o <new.xml>` | **Before buying: the best set of what they own**, rares too. `owned.py list`: all of it | Flasks, jewels. Sync: P-gear-page |
 | `characters.py list` | **Their character** | |
 | `upgrades.py <build.xml>` | Next upgrades; `--budget 20`; `--target`; `--corruptions Belt` | No keystones, radius jewels. Listings: `listed_set.py` |
 | `packages.py rank <build.xml>`; `list "surrounded"`; `tried` | **Pieces that pay only together**: a state, what brings it about, what it switches on. `search` tries the best two (`--packages N`); one that rests on a guess lies beside the build, "unproven" | Corruptions, warcries |
-| `spirit_setups.py <build.xml> --want "<aura>"` | What the Spirit fits, paid how | PoB only |
+| `spirit_setups.py <build.xml> --want "<aura>"` | What the Spirit fits, paid how | |
 | `try_out.py <build.xml> "gem: A > B" ...` | Ideas side by side; `--apply` keeps one | Whether supports work |
 | `fair_compare.py "<a.xml>::<loadout>" "<b.xml>::<loadout>"` | **Which class or build is better**; refuses an unfair pair | Clear, travel |
 | `blind_pick.py`; `situations.py` | **Final choice: trees, gear, builds**; standing still | Swaps |
@@ -33,11 +34,11 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `tree_weights.py optimise <build.xml>` | Best tree, also `--from-nothing` | Clusters; lone small ones that beat them (`small_passives.py`). Keeps resistances, Spirit, gear, mana, 90% life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--on`, `--refund 1` |
 | `tree_weights.py stages <build.xml>` | Every stage. `--cut-from "<finished>"`; `--best-at`; `--at "<stage>" "--goal ..."` | Same. `--free-res`: campaign |
 | `unique_jewels.py`, `time_lost.py <build.xml>` | Unique and Time-Lost jewels | |
-| `tree_weights.py supports <build.xml>` | Every support, every slot | One swap at a time |
-| `tree_path.py`, `tree_picture.py` | Points; picture | |
+| `tree_weights.py supports <build.xml>` | Every support, every slot | |
+| `tree_path.py`, `tree_picture.py` | | |
 | `build_numbers.py why\|slots\|compare\|table\|trees <build.xml>` | A number's sources; what items add; your numbers; two trees | PoB only |
 | `build_settings.py`, `share_code.py` | Settings; unread lines; codes | `unread` skips gems |
-| `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | PoB only |
+| `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | |
 | `mana_fix.py <build.xml>` | Mana fixes | Toads, charge spenders: `mana_fight.py` |
 | `juice_boss.py ttk --pob <build.xml> --element <type>` | Juiced boss kill time, survival | A ceiling |
 | `outcomes.py builds`, `boss_kills.py gap` | **Real boss damage** against our promise, and PoB | Only their fights |

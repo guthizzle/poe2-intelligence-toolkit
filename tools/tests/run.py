@@ -159,6 +159,7 @@ SUITES = [
     ("idea scores", "quick", "unittest", "tools/tests/test_idea_score.py"),
     ("fail fast", "quick", "unittest", "tools/tests/test_fail_fast.py"),
     ("skill facts from PoB", "pob", "unittest", "tools/tests/test_skill_brief_pob.py"),
+    ("made gear", "pob", "unittest", "tools/tests/test_make_gear.py"),
     ("gear search", "pob", "unittest", "tools/tests/test_gear_search.py"),
     ("gear tuning", "pob", "unittest", "tools/tests/test_gear_tune.py"),
     ("formulas", "quick", "unittest", "tools/tests/test_formula.py"),

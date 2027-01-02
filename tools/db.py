@@ -539,7 +539,7 @@ def weights(con: sqlite3.Connection) -> None:
             con.execute("insert or ignore into craft_weight values (?, ?, ?, ?, ?, ?, ?)", (pool, m["id"], other or weight, basis, beside if other else None, version, said))
 
 
-GAME_SQL = ("game.sql", "craft.sql", "farming.sql", "fights.sql")   # all but the first carry their own rows
+GAME_SQL = ("game.sql", "craft.sql", "farming.sql", "fights.sql", "gear.sql")   # all but the first carry their own rows
 
 
 def source_files() -> dict[str, tuple[int, int]]:

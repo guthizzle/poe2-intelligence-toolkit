@@ -38,6 +38,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_build_stages`: the stages every build is made in, and the passive points and resistance penalty at a level
 - `get_small_passive_worth`: whether small passives on their own beat whole clusters for a build, per point
 - `get_respec_order`: the order to give passives back and take new ones, so worn gear keeps its attributes
+- `make_poc_gear`: gear that could exist, made for a build that has to be proven
 - `get_owned_better`: gear you own that clearly beats what a loadout wears
 - `get_stonefist_gloves`: what glove modifiers become on a Martial Artist with Way of the Stonefist
 - `get_fight_plan`, `save_fight_plan`: look up or save what you press in a boss fight with a build
@@ -99,6 +100,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `listed_set.py`: the saved trade listings that do most worn together, for a budget
 - `packages.py`: uniques, passives, modifiers, runes and skills that only pay together with others, such as Constricting Command with everything that needs you Surrounded
 - `spirit_setups.py`: which auras and curses fit your Spirit, and the cheapest way to get more
+- `make_gear.py`: gear that could exist, made for an idea that has to be proven
 - `gear_search.py`: the best gear for all slots together, also for a set amount of divines or for levelling
 - `owned_set.py`: the best set made of gear you already own, before anything is bought
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
