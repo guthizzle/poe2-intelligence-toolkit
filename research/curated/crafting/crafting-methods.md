@@ -6,8 +6,8 @@ domain: crafting
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0604, S-0600, S-0603, S-0576, S-0237, S-0617]
-updated: 2027-01-01
+sources: [S-0604, S-0600, S-0603, S-0576, S-0237, S-0617, S-0618, S-0619]
+updated: 2027-01-02
 reviewed: pending
 ---
 
@@ -78,6 +78,8 @@ Several mace and dagger modifiers carry two lords' tags; `--lords` lists both. A
 - **Blocker.** A common junk modifier (accuracy, mana) already on the item can't come again: take it from a reveal before a Catalysing exalt.
 - **Catalyst by its type's other members**: one whose type holds only good modifiers. With a Perfect Exalt fire resistance has a higher floor
   than cold. [S-0604]
+- **Two catalysts in turn.** Catalysing Exaltation uses up the quality, so steer the exalts with one type (speed, for cast speed), then quality the item
+  again with the one the finished line needs (caster, for +4 levels). On rings, quality again before each such exalt with the type wanted next. [S-0619] That both exalts of a Greater Exaltation get the bonus is said, not counted. [S-0618]
 - **Four routes to compare on every item**: Chaos then fracture then Chaos; Perfect Transmute and Augment then craft; buy the fracture; Chaos
   alone (`craft.py find` weighs them).
 

@@ -178,3 +178,5 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0615 | [mechanics_minions-extract-impales.md](mechanics_minions-extract-impales.md) | mechanics | R-0733 | curated | A guide for 0.5.1 builds on Living Lightning minions extracting the Impales of the player's Bonestorm. |
 | S-0616 | [mechanics_boss-shield-share.md](mechanics_boss-shield-share.md) | mechanics | R-0734 | curated | The client's energy shield column is that share of a boss's life turned into energy shield; the rest is its life. |
 | S-0617 | [crafting_long-costly-crafts.md](crafting_long-costly-crafts.md) | crafting | R-0735 | curated | When Hinekora's Lock pays, what it shows, when to divine and infuse, and how blockers are chosen. |
+| S-0618 | [crafting_catalyst-swap.md](crafting_catalyst-swap.md) | crafting | R-0736 | curated | Catalyst quality is used up by Catalysing Exaltation, so a second catalyst type can finish the item. |
+| S-0619 | [crafting_ring2.md](crafting_ring2.md) | crafting | R-0737 | curated | Catalysing Exaltation uses the quality up, so each exalt gets the catalyst of the line wanted next. |
