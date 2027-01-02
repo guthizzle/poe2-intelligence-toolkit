@@ -13,8 +13,9 @@ function adds(text) { const r = { flat: 0, inc: 0, el: 0, speed: 0 }; for (const
 /* The kind of a damage line, where the elements do the same: null for one that adds no damage. */
 const kindOf = l => l.speed < 0 ? "slow" : l.el ? "element" : l.flat ? "flat" : l.inc ? "inc" : null;
 
-/* The step to take, or null to sell: what brings most, but of two that bring about the same the one that puts less at risk. */
-function pick(l, now) { let best = null; for (const s of l) if (pays(s, now) && (!best || s.worth - .15 * s.cost > best.worth - .15 * best.cost)) best = s; return best; }
+/* The step to take, or null to sell: what brings most, but what a dearer one costs more has to come back with this much on top, as it is paid for sure and the prices aren't. */
+const RISK = .3;
+function pick(l, now) { let best = null; for (const s of l) if (pays(s, now) && (!best || s.worth - RISK * s.cost > best.worth - RISK * best.cost)) best = s; return best; }
 const made = new Map(), had = new WeakMap(), of = c => { if (!had.has(c)) had.set(c, of_(c)); return had.get(c); }, of_ = c => { const k = [c.id, c.at, c.weapon.runes, c.calc.under, c.calc.asks, c.calc.steps.map(s => s.cost)].join("|"); if (!made.has(k)) { if (made.size > 20) made.clear(); made.set(k, solver(c)); } return made.get(k); };   // by what it is, not by the object: the store hands out a new copy each time
 function solver(c) {
   const K = c.calc, W = c.weapon, half = k => W.hit[k] ? (W.hit[k][0] + W.hit[k][1]) / 2 : 0, phys = half("Physical"), other = half("Fire") + half("Cold") + half("Lightning") + half("Chaos");
