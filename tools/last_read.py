@@ -39,6 +39,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import ingame_build  # noqa: E402
 import message_check  # noqa: E402
 import owner_rules  # noqa: E402
@@ -232,10 +233,19 @@ def cmd_brief(a) -> int:
     return 0
 
 
+def held_down(files: list[Path]) -> str:
+    """The skill a build's damage is counted from, when it is one you hold down (Channelling), or nothing."""
+    gems = [g.get("nameSpec") or "" for f in files if f.suffix.lower() == ".xml" for s in ET.parse(f).getroot().iter("Skill") if "true" == s.get("includeInFullDPS") == s.get("enabled") for g in s.iter("Gem") if g.get("enabled") != "false"]
+    held = {name for name, in db.game().execute("select g.name from gem g join gem_label l on l.gem_id = g.id where g.kind = 'active' and l.kind = 'tag' and l.label = 'Channelling'")}
+    return next((g for g in gems if g in held), "")
+
+
 def in_words(kind: str, asked: str, message: str, files: list[Path], notes: str) -> list[tuple[str, str]]:
     """What the reply of such a thing may not go to a reader with: (the check, what to do)."""
     names = [f.name for f in files]
     out = message_check.judge(message, OF.get(kind, kind), names)
+    if kind in ("build", "concept") and not message_check.dodges(message) and (skill := held_down(files)):
+        out.append(("dodges", f"{skill} is held down, and a boss makes you let go of it. Play the fight out with a dodge every 4, 8 and 15 seconds, and say the damage for the one to expect: \"with a dodge every 8 seconds: 9.5M\". Under the bar? Change the idea, not the words"))
     if silent := message_check.unanswered(asked, message, notes):
         out.append(("unanswered", f"the request names {', '.join(silent)}, and neither the reply nor the notes say a word about it. Say for each whether it is in, what it would replace, and what it changes in damage and effective life"))
     if kind == "interim":

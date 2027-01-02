@@ -248,6 +248,15 @@ class Reader(Case):
             self.assertEqual(mb.unjudged(plan, out), "")
         self.assertEqual(mb.unjudged(plan, self.dir / "Other.xml"), "", "no build job, such as a test")
 
+    def test_a_skill_you_hold_down_says_what_a_dodge_costs(self):
+        file = self.dir / "Mudjet.xml"
+        file.write_text('<PathOfBuilding2><Skill enabled="true" includeInFullDPS="true"><Gem nameSpec="Flame Breath"/></Skill></PathOfBuilding2>', encoding="utf-8")
+        words = lambda said, f=file: [n for n, _ in lr.in_words("concept", "x", said, [f], "")]
+        self.assertIn("dodges", words("14M on average with the button held."))
+        self.assertNotIn("dodges", words("With a dodge every 8 seconds: 9.5M."))
+        file.write_text(file.read_text(encoding="utf-8").replace("Flame Breath", "Spark"), encoding="utf-8")
+        self.assertNotIn("dodges", words("14M on average."), "nothing to hold")
+
     def mended(self):
         rows = review_causes.causes("concept")["rolls-away"].seen
         records.save("review-causes", {**rows[-1], "id": "m1", "at": review_causes.now(), "event": "mended", "said": "glued", "proof": rows[-1]["review"]})
