@@ -150,6 +150,9 @@ class Wording(unittest.TestCase):
         said = mc.unlike("PoB shows 1.57M Full DPS. 23,670 effective life, 12 m/s rolling between packs, 9.7 m/s by rolling.", rows)
         self.assertEqual(said, [("12 m/s rolling", "9.7 m/s of travel")])
         self.assertEqual(mc.unlike("Effective life 31k.", rows)[0][0], "Effective life 31k")
+        rows[0]["mana_in"] = 31.2
+        self.assertEqual(len(mc.unlike("Mana holds: 51 a second out, 142 in.", rows)), 1)
+        self.assertEqual(mc.unlike("Mana holds: 51 a second out, 142 in: 31 by itself and 111 from the flask.", rows), [])
         self.assertFalse(mc.pace("9.7 m/s rolling between packs."))
         self.assertTrue(mc.pace("9.7 m/s rolling, 7.2 m/s counting the packs on the way."))
         self.assertTrue(mc.pace("One button."))

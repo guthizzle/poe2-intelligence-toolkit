@@ -32,6 +32,7 @@
   idle-support    supports of a skill that counts for damage which change no number but what it costs or needs
   anoint          an amulet without one, or another notable that clearly gives more
   unique-jewels   Megalomaniac, Pale Sovereign's Demand and the other unique jewels with the lines that do most on the last stage, in a jewel's place or a new socket (tools/unique_jewels.py)
+  socket-near     a jewel socket in reach where one more of the worn rare jewels pays for its path (tools/unique_jewels.py)
   slow-while-using  the main skill held slows you to under 3/10 of normal speed, or the notes say that you walk while using it and leave out how slowly
   crit-unpaid     passives that pay only on a Critical Hit, on a build that seldom crits and has no passive for the chance
   half-used       passives of which a line waits for something this build doesn't do, such as Combo, a Mark or a charm
@@ -283,15 +284,15 @@ def charm_slots(name: str, view: dict, base: dict, out) -> None:
 
 
 def under_bar(name: str, base: dict, out, build: str | None = None, speed: float | None = None, fight: float | None = None) -> None:
-    """The owner's minimums for best gear and for any finished build, beside what this one has. fight: its average over a played-out boss fight, which counts when it is the lower one:
+    """The owner's minimums for best gear and for any finished build, beside what this one has. fight: its average over a played-out boss fight, which counts where there is one:
     a build was handed over on PoB's 10.4M that played out at 9.9M, and every reader failed it."""
-    has = {("effective life", ""): base["ehp"], ("item rarity", ""): base["rarity"], ("damage", "half a mirror"): min(base["dps"], fight or base["dps"])}
+    has = {("effective life", ""): base["ehp"], ("item rarity", ""): base["rarity"], ("damage", "half a mirror"): fight or base["dps"]}
     if speed:
         has["travel speed", ""] = speed
     miss = [f"{what} {has[what, gear]:,.{0 if has[what, gear] >= 100 else 1}f} of {bar:,.0f}" + (f" (asked for on {gear})" if gear else "") for what, gear in has if (bar := builds.least(what, gear, build)) and has[what, gear] < bar]
     if miss:
         out.add("owner-bar", "warn", name, "under what the owner asked of a finished build: " + "; ".join(miss) + ". Say so with the result, and what makes up for it"
-                + (f". Damage is the average of the played-out fight (tools/fights.py); PoB shows {base['dps']:,.0f}" if fight and fight < base["dps"] else ""), "tools/builds.py bar")
+                + (f". Damage is the average of the played-out fight (tools/fights.py); PoB shows {base['dps']:,.0f}" if fight else ""), "tools/builds.py bar")
 
 
 def gear_changes(worn: list[tuple[str, int, dict]], out) -> None:
@@ -311,7 +312,7 @@ BETTER_ANOINT = math.log(1.10)                            # as much as 10% more 
 
 
 STANDING = {     # what holds for every build, so the maker settles it at every stage before anybody reads it: mended, or a reason in the reasons file (last_read.py pack)
-    "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint", "unique-jewels",
+    "points", "rewards", "empty-support", "empty-slot", "spare-spirit", "shield-mana", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "weapon-sets", "rings", "anoint", "unique-jewels", "socket-near",
     "short-aura", "costly-or-narrow", "planner-stale", "swap-key", "banner-set", "owner-bar", "slow-while-using", "crit-unpaid", "half-used", "late-gear", "slack-branches", "clear", "res-runes", "dear-rune"}
 DRAFT = STANDING - {     # the same for a draft of one stage, which a reader sees before the others are made: without what needs the other stages, and with what a reader of an idea asks first
     "points", "rewards", "late-payoff", "stage-gap", "bought-twice", "gear-changes", "stage-names", "planner-stale", "late-gear", "costly-or-narrow"} | {"no-recovery", "idle-passive"}
@@ -723,6 +724,13 @@ def unique_jewels_(pob: Pob, name: str, info: dict, view: dict, out) -> None:
     for jewel, (said, _) in unique_jewels.answer_for(pob, info, view).items():
         out.add("unique-jewels", "warn", name, f"{jewel}: {said}. Put one in, or say why none goes in: its price, or what its lines do that Path of Building doesn't count", "PoB result (tools/unique_jewels.py), saved listings",
                 re.sub(r"[^a-z]+", "-", jewel.lower()).strip("-"))
+
+
+def one_more_jewel(pob: Pob, name: str, info: dict, view: dict, out) -> None:
+    """A jewel socket close by that the tree search never fills, as it moves passives and not jewels."""
+    import unique_jewels
+    if more := unique_jewels.one_more(pob, info, view):
+        out.add("socket-near", "warn", name, f"{more[0]}. Take it, or say why not", "PoB result (tools/unique_jewels.py)")
 
 
 def anoint(pob: Pob, name: str, view: dict, amulet: str, base: dict, out) -> None:

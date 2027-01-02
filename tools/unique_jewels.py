@@ -51,6 +51,7 @@ NEW_SOCKETS = 3     # jewel sockets the tree doesn't have, the nearest first
 FAR = 6             # points to one of them, its own counted: a further one has never paid on our builds
 FELT = 0.01         # less than this is no change
 SAID = {"damage": 0.05, "life": 0.10, "mana": 0.15}      # what a copy has to add before a build owes it an answer: our choice
+MORE = 0.015        # what one more rare jewel has to add in all before it is worth a word: our choice
 KEEPS = 0.5         # and the most it may lose of the other two, as a share of what it gives
 
 
@@ -324,6 +325,22 @@ def _find(pob: Pob, info: dict, view: dict, names: list[str] | None) -> tuple[li
     return list(once.values()), missed
 
 
+def one_more(pob: Pob, info: dict, view: dict) -> tuple[str, dict] | None:
+    """(in words, PoB's numbers) of the best worn rare jewel worn once more in a near socket the tree doesn't have, its path paid with the passives that do least; None when that adds nothing worth a word."""
+    was, run = info["base"], pob.swap_all
+    need = {"chaos": min(was["chaos_res"], 50), "rarity": min(was["rarity"], 100), "recovery": 0.0}
+    texts = {slot: raw for slot, raw in (pob.describe()["items"] or {}).items() if slot.startswith("Jewel ") and re.search(r"^Rarity: (RARE|MAGIC)", raw, re.M) and "Radius:" not in raw}
+    new = [r for r in rooms(pob, {**view, "class": info["context"]["class"]}, was, need, run, info["context"]["level"] or 0) if r.add] if texts and was["dps"] > 0 else []
+    tries = [(r, slot, raw) for r in new for slot, raw in dict((raw, (slot, raw)) for slot, raw in texts.items()).values()]
+    done = run([{"items": [{"slot": r.slot, "raw": raw}], "add": r.add, "remove": r.remove} for r, _, raw in tries]) if tries else []
+    good = [(upgrades.worth(m, was), r, slot, m) for (r, slot, _), m in zip(tries, done) if isinstance(m, dict) and m["dps"] > 0 and not upgrades.broken(m, was, need)]
+    if not good or (best := max(good, key=lambda x: x[0]))[0] < MORE:
+        return None
+    _, r, slot, m = best
+    back = f", given back for it: {', '.join(r.gives_back)}" if r.gives_back else ""
+    return f"a jewel like the one in socket {slot[6:]} {r.words}{back}: {m['dps'] / was['dps'] - 1:+.1%} damage, {m['ehp'] / was['ehp'] - 1:+.1%} effective life, {m['move'] / was['move'] - 1:+.1%} movement speed", m
+
+
 def pays(c: Copy, was: dict) -> str:
     """The goal this copy serves well enough to owe it an answer, '' for none: it adds clearly, loses at most half as much elsewhere and breaks nothing."""
     g = c.gain(was)
@@ -384,6 +401,7 @@ def main() -> int:
                 print(f"--loadout is one of: {', '.join(names)}", file=sys.stderr)
                 return 2
             found, missed = find(pob, info, pob.view(), a.jewel)
+            more = None if a.jewel else one_more(pob, info, pob.view())
     except (PobError, make_build.BadPlan, OSError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -393,6 +411,8 @@ def main() -> int:
                                                                                          "div": c.div, "sale": c.sale, "one_in": round(c.odds), "raw": c.raw, "link": sale_link(c)} for c in found], "not_measured": missed}, ensure_ascii=False, indent=1))
         return 0
     print(f"Unique jewels on {a.loadout or a.build.stem}: {was['dps']:,.0f} damage, {was['ehp']:,.0f} effective life, {was['mana']:,.0f} mana now")
+    if more:
+        print(f"\nONE MORE of the rare jewels it wears: {more[0]}")
     owed = worth_saying(found, was)
     for name in dict.fromkeys(c.name for c in found):
         mine = [c for c in found if c.name == name]

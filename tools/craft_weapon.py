@@ -65,14 +65,22 @@ def on_sale(pool: str) -> list[dict]:
     return market.kept(pool)
 
 
+def finished(x: dict) -> bool:
+    """With one place free at most. Half-made ones with +levels are bought to craft on, for more than a finished weapon as weak brings: counted as rivals, they made a weak miss look worth twice what the owner got for such."""
+    return x["open"] < 2
+
+
 @lru_cache(None)
 def asked(base: str, pool: str, lines: str) -> tuple[list[list], int]:
     """asks(), and how many listings it was picked from."""
     kinds, now = {b["name"]: b["class"] for b in craft_sim.bases().values()}, datetime.now(timezone.utc)
     r, need = {"base": base}, {market.shape(t).lstrip("+"): float(re.search(r"\d+", t)[0]) for t in lines.split(",") if t}
-    rows = [x for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"] and kinds.get(x["base"]) == kinds[r["base"]] and (now - x["time"]).total_seconds() < DAYS * 86400
+    rows = [x for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"] and finished(x) and kinds.get(x["base"]) == kinds[r["base"]] and (now - x["time"]).total_seconds() < DAYS * 86400
             and all(x["features"].get(k) == v for k, v in need.items())]
-    return cheapest(rows), len(rows)
+    asks = cheapest(rows)
+    weak = [x for x in market.own_sales(pool) if kinds.get(x["base"]) == kinds[base] and x["features"].get("dps") and (now - x["time"]).total_seconds() < 2 * DAYS * 86400 and all(x["features"].get(k) == v for k, v in need.items())
+            and asks and x["features"]["dps"] < asks[0][0] and x["div"] < asks[0][1]]   # weaker than any on sale: what the owner got for such says more than the weakest ask
+    return cheapest(weak) + asks, len(rows)
 
 
 def cheapest(rows: list[dict]) -> list[list]:
@@ -106,7 +114,7 @@ def line(asks: list[list], dps: float) -> float:
 def sold(pool: str) -> list[tuple[float, float, str]]:
     """The owner's own weapons of the slot: (what it brought, what the cheapest ones about as strong with the same +levels asked in those days, base)."""
     kinds, pairs = {b["name"]: b["class"] for b in craft_sim.bases().values()}, []
-    rows = [x for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"]]
+    rows = [x for x in on_sale(pool) if x["features"].get("dps") and not x["corrupted"] and finished(x)]
     for s in market.own_sales(pool):
         dps, need = s["features"].get("dps"), {k: v for k, v in s["features"].items() if "to level of" in k}
         if dps and need:
@@ -425,7 +433,8 @@ def told(r: dict) -> str:
         out.append(f"    Unproven: the prices come from listings. If all of them sell for a third less, each craft makes {n(c['third'])} div.")
     out += [f"    {c['buyer']}", "", f"Buy: {c['rarity']} {c['base']}, item level {c['level']} or higher, not corrupted, with " + (", ".join(w for w in c["buy"]["want"] if "Level of" in w) + f" and added Fire, Cold or Lightning Damage. Every figure here is for one that averages {c['example'][0]} at {n(c['example'][1])} div, the middle one of the {c['listed']} on sale that pay, last seen {c['seen']}." if c.get("example") else "; ".join(w if "Level of" in w else w + " or better" for w in c["buy"]["want"]) + f". About {n(c['cost'])} div, never more than {c['buy']['most']['amount']} {c['buy']['most']['unit']}. {c['listed']} like it listed, last seen {c['seen']}."),
             *(["     What to pay, by what the added damage averages: " + "; ".join(f"{x:.0f} or more, at most {most:g} div, then {left:+g} div on average and {lose:.0%} lose money, all costs {all_:g} div or less 9 times out of 10" for x, most, left, lose, all_ in c["buy"]["table"]) + "."] if c["buy"].get("table") else []),
-            "", "Have ready: " + "; ".join(f"{max(b, 1)} {name} ({each:.3g} div each)" for name, a, b, each, _ in c["needs"]["list"] if each is not None) + ". That is enough 9 times out of 10.",
+            "", (f"Have ready for all {k}: " if (k := (c["batch"] or {}).get("n", 1)) > 1 else "Have ready: ") + "; ".join(f"{max(b, 1) if k == 1 else max(1, math.ceil(k * a))} {name} ({each:.3g} div each)" for name, a, b, each, _ in c["needs"]["list"] if each is not None)
+            + (". That is enough 9 times out of 10." if k == 1 else ".") + (" Only when a step asks for it: " + "; ".join(f"{name} ({each:.3g} div)" for name, each in c["needs"]["rare"] if each is not None) + "." if c["needs"].get("rare") else ""),
             "", "What it ends as:"]
     marks = [0, 1, 5, 10, 20, 50, 100, 200, 500, 1e9]
     for low, high in zip(marks[-2::-1], marks[:0:-1]):

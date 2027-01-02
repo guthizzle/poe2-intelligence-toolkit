@@ -133,6 +133,7 @@ def dodges(text: str) -> bool:
 FILED = (("effective_life", "effective life", re.compile(r"(\d[\d,]{3,}|\d+(?:\.\d+)?k) effective life\b|\beffective life:? (\d[\d,]{3,}|\d+(?:\.\d+)?k)\b", re.I)),
          ("travel_speed", "m/s of travel", re.compile(r"\b(\d+(?:\.\d+)?) ?m/s (?:by |when |while )?(?:roll|travel|between|walk|run|mov)\w*", re.I)),
          ("dps", "Full DPS", re.compile(r"\b(\d+(?:\.\d+)?)M Full DPS\b", re.I)))
+MANA_BACK = re.compile(r"\bmana\b[^.\n]{0,60}?\b(\d+(?:\.\d+)?)(?: a second)? (?:comes? |is |gets? )?(?:in|back)\b", re.I)
 LIKE = 0.04              # rounding
 
 
@@ -155,6 +156,9 @@ def unlike(text: str, rows: list[dict]) -> list[tuple[str, str]]:
             value = float(n.replace(",", "").rstrip("kK")) * (1000 if n[-1] in "kK" else 1_000_000 if key == "dps" else 1)
             if has and not any(abs(value - h) <= LIKE * h for h in has):
                 out.append((m[0].strip(), f"{' / '.join(f'{h:,.0f}' if h > 1000 else f'{h:g}' for h in has)} {what}"))
+    back = [float(r["mana_in"]) for r in rows if r.get("mana_in")]
+    if back and (m := MANA_BACK.search(text)) and not any(abs(float(n) - h) <= max(1, LIKE * h) for n in re.findall(r"\d+(?:\.\d+)?", text) for h in back):
+        out.append((f"mana comes back at {m[1]} a second", f"{' / '.join(f'{h:g}' for h in back)}; give that and what is added to it, such as a flask that is never pressed"))
     return out
 
 

@@ -281,6 +281,16 @@ class Market(unittest.TestCase):
             self.assertIn("The usual single one makes 7.0, and 33% lose money", craft_weapon.batch_words({"name": "x"}, b))
             self.assertIsNone(craft_weapon.together({"base": "Oak Staff"}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 0.5), "one alone is no batch")
 
+    def test_a_weak_weapon_is_worth_what_the_owner_got_for_one_not_what_a_start_asks(self):
+        import craft_weapon
+        now, key = datetime.now(timezone.utc), "# to level of all melee skills"
+        row = lambda dps, div, open_: {"features": {"dps": dps, key: 4.0}, "corrupted": False, "base": "Oak Staff", "time": now, "div": div, "open": open_}  # noqa: E731
+        with mock.patch.multiple(craft_weapon, on_sale=lambda pool: [row(400, 5.0, 3), row(700, 7.0, 0), row(800, 15.0, 1)]), \
+             mock.patch.object(craft_weapon.market, "own_sales", lambda pool: [row(600, 1.0, 0), row(750, 2.0, 0), row(650, 9.0, 0)]), \
+             mock.patch.object(craft_weapon.craft_sim, "bases", lambda: {"oak staff": {"name": "Oak Staff", "class": "Staves"}}):
+            got = craft_weapon.asked.__wrapped__("Oak Staff", "staves", "+4 to Level of all Melee Skills")
+        self.assertEqual(got, ([[600, 1.0, "Oak Staff"], [700, 7.0, "Oak Staff"], [800, 15.0, "Oak Staff"]], 2))
+
     def test_the_most_to_pay_lets_the_batch_be_bought(self):
         import craft_weapon
         rows, weaker = [[131, 6, 12.9, .32, 10.2], [110, 5, 10.0, .35, 8.2], [40, 3.5, 4.0, .08, 5.6]], [[130, 20.0, 9.0, [3, 9, 30], 4.0], [123, 18.0, 8.0, [3, 9, 20], 3.5], [110, 15.0, 7.0, [3, 9, 20], 3.2]]

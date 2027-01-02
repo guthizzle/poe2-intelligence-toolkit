@@ -440,7 +440,8 @@ class Auras(unittest.TestCase):
         pob.show.return_value = {"base": {"area": 4.0}}
         gems = [{"name": "Blasphemy", "support": False}, {"name": "Enfeeble", "support": False}]
         found = bc.Findings()
-        bc.aura_checks(pob, "Late", {"groups": [{"enabled": True, "gems": gems}, {"enabled": True, "gems": [{"name": "Despair", "support": False}]}]}, found)
+        bc.aura_checks(pob, "Late", {"groups": [{"enabled": True, "gems": gems}, {"enabled": True, "gems": [{"name": "Despair", "support": False}]}]}, "Comet", found)
+        self.assertEqual(pob.show.call_args[0], ("Comet",), "later checks measured the curse's own area and crit as if they were the main skill's")
         self.assertEqual([(f["id"], f["level"]) for f in found], [("aura-radius:enfeeble@late", "info")])
         self.assertIn("5.0 m", found[0]["what"])
 
