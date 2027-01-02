@@ -13,7 +13,7 @@ shows what breaks each, `limits.py --skills` whom it frees. Say in plain words w
 Numbers come after: a weak draft doesn't end it, a broken link in its text does.
 
 Then `engine.py "<skill>"`: what a use makes, what pays per one, the stat to push, by class. `engine_pieces.py <draft>` measures each piece on a
-build made for it; `decide` wants all in or out. Two engines close? Quick-search both. Ask yourself too:
+build made for it; `decide` wants all in or out. Two engines close? Quick-search both. Ask too:
 
 - **Who answers this event?** Hits on yourself, costs, dodge rolls, pickups, stuns are events too. `event_pairs.py`
 - **What if the downside is the fuel?** A cost, self-hit or drain can fill charges, Rage, Glory, flasks or recovery. Or be immune.
