@@ -6,6 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import engine  # noqa: E402
 import event_pairs  # noqa: E402
+import ledger  # noqa: E402
 import limits  # noqa: E402
 
 
@@ -67,6 +68,13 @@ class Found(unittest.TestCase):
             self.assertIn(f"## {name}:", text)
         self.assertEqual({p["limit"] for p in limits.pieces() if p["outright"]}, set(limits.LIMITS))
         self.assertIn("Mind Over Matter", text)
+
+
+class Pitch(unittest.TestCase):
+    def test_a_broken_limit_alone_is_no_build(self):
+        self.assertIn("its main skill", ledger.not_a_build_yet("Turn human: burn all Rage and heal 1% of life for each"))
+        self.assertEqual(ledger.not_a_build_yet("Falling Thunder Invoker: each Power Charge is 50% more damage and pays mana back, which is the life bar"), [])
+        self.assertNotIn("its main skill", ledger.not_a_build_yet("Shaman with Maul"))        # a skill that an item gives
 
 
 if __name__ == "__main__":

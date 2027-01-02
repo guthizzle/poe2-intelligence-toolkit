@@ -372,6 +372,18 @@ def pitch_check(text: str) -> list[tuple[str, dict]]:
     return hits
 
 
+PARTS = {"where its damage comes from": r"\bdamage\b|\bdps\b|\bhits?\b|\bignites?\b|\bbleed", "the loop: what starts it again": r"\bloop|again|refill|refuel|gives? back|pays?\b|charges?\b|recover|trigger|remnant",
+         "what keeps you alive": r"\bdefen[cs]e|effective life|\balive\b|life bar|mind over matter|evasion|armour|energy shield|\bblock"}
+
+
+def not_a_build_yet(text: str) -> list[str]:
+    """The parts of a build that a pitch doesn't name. A piece that breaks a limit, without a skill that kills with it, is no build."""
+    import db
+    import gem_page
+    skill = gem_page.skills_in(text) or any(re.search(rf"\b{re.escape(n)}\b", text) for n, in db.game().execute("select name from gem where kind = 'active'"))
+    return ([] if skill else ["its main skill"]) + [what for what, words in PARTS.items() if not re.search(words, text, re.I)]
+
+
 def named_in(text: str) -> tuple[set[str], str]:
     """The active skills, unique items and support gems a text names, and its ascendancy ("" when it names none)."""
     import db
@@ -550,6 +562,8 @@ def main(argv: list[str]) -> int:
         print("\n".join(f"- {x}" for x in tricks(*named_in(args.text), args.most)) or "No checked combination has one of these. That says nothing about them.")
     elif args.cmd == "pitch-check":
         hits = pitch_check(args.text)
+        if lacks := not_a_build_yet(args.text):
+            print(f"NOT A BUILD YET, so no pitch: it doesn't name {'; '.join(lacks)}. A line that breaks a limit is a piece of a build. Find the skill that kills with it, or keep it as a piece.")
         if none_yet("verdicts"):
             print(none_yet("verdicts") + " Only broken combos were checked.")
         elif not hits:

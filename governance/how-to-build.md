@@ -59,13 +59,12 @@ clear and travel out: `--hold` and `--keep` what gives them.
 In nine lines: both damage lines, with each share you counted; engine as a chain with ids; what is
 scaled and why; clear; boss at minute two; staying alive; mapping buttons; pieces it dies without, their slots and price;
 weakest link and what would prove it. Open with the limit it breaks; none is an ordinary build.
-Give one, or say that you found none. A fresh agent judges it: `last_read.py pack concept`.
+Give one, or say there is none. A fresh agent judges it: `last_read.py pack concept`.
 
-Asked for ideas? Pitch, then wait. "Make me a ..." is the yes: all stages. Under the bar? Say so with the number,
-and build its best version.
+Asked for ideas? Pitch whole builds (`ledger.py pitch-check` says what is missing), then wait. "Make me a ..." is the yes: all stages. Under the bar? Say so with the number, build its best.
 
-Answer every past verdict that `start` printed, one by one. A template of its type is in `ledgers/archetypes/`.
-Stuck on one concept, with all this tried? `python tools/deep_dive.py list`: a last resort, to be announced.
+Answer each past verdict `start` printed. A template of its type is in `ledgers/archetypes/`.
+Stuck after all this? `python tools/deep_dive.py list`: a last resort, to be announced.
 
 <!-- step: make -->
 ## Scale what the engine counts
