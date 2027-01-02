@@ -211,7 +211,21 @@ class Jewels(unittest.TestCase):
 
     def test_an_anointment_and_a_corruption_are_named(self):
         item = sl.parse("\n".join(["Rarity: RARE", "Made Up", "Gold Amulet", "Implicits: 2", "{enchant}Allocates Resonance", "{enchant}+1 to Level of all Skills", "+90 to maximum Life", "Corrupted"]), PLANNER.bases)
-        self.assertEqual(sl.by_hand(item), ". Anoint it with Resonance. The plan counts this corruption on it: +1 to Level of all Skills")
+        self.assertEqual(sl.by_hand(item), ". It must already be anointed with Resonance. The plan counts this corruption on it: +1 to Level of all Skills")
+
+    def test_only_what_is_changed_after_buying_leaves_corrupted_copies_out(self):
+        """Runes go into a corrupted item; an anointment and a catalyst don't (the owner, 2027-01-02)."""
+        entry = lambda *lines, slot="Amulet": {"raw": (raw := "\n".join(lines)), "item": sl.parse(raw, PLANNER.bases), "slot": slot}  # noqa: E731
+        self.assertTrue(sl.is_changed(entry("Rarity: RARE", "Made Up", "Gold Amulet", "Implicits: 1", "{enchant}Allocates Resonance", "+90 to maximum Life")))
+        self.assertTrue(sl.is_changed(entry("Rarity: RARE", "Made Up", "Ruby Ring", "Catalyst: Flesh", "CatalystQuality: 20", "Implicits: 0", "+90 to maximum Life", slot="Ring 1")))
+        bow = entry("Rarity: RARE", "Made Up", "Siege Crossbow", "Quality: 20", "Sockets: S S", "Rune: Iron Rune", "Implicits: 0", "+90 to maximum Life", slot="Weapon 1")
+        self.assertFalse(sl.is_changed(bow))
+        self.assertIn("needs its 20% quality already", sl.quality_note(bow))
+        jewel = entry("Rarity: UNIQUE", "Megalomaniac", "Diamond", "Implicits: 1", "{enchant}Allocates Repeating Explosives", "Corrupted", slot="Jewel 1")
+        self.assertEqual((sl.is_changed(jewel), jewel["item"]["explicit"], sl.by_hand(jewel["item"])), (False, ["Allocates Repeating Explosives"], ""))
+        asked = lambda **job: sl.search({"how": "rare", "f": {"category": "accessory.amulet"}, **job}, PLANNER.filters, defence=1, must=[], some=[], at_least=0, base=False)["query"]  # noqa: E731
+        self.assertTrue(sl.tl.unspoiled(asked(change=True)))
+        self.assertEqual(asked(change=False, sockets=2)["filters"]["equipment_filters"]["filters"], {"rune_sockets": {"min": 2}})
 
     def test_cost_catalysts_and_gems_follow_the_links(self):
         """The list left out gems, catalysts and prices, so an agent wrote those parts by hand."""

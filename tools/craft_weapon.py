@@ -217,7 +217,7 @@ def average(lines: list[dict]) -> float:
 def search(r: dict, least: float, most: dict) -> str | None:
     """The trade search for all of worth_paying's rows at once: cheapest first, and the page's table says what to pay for each."""
     lines = " | ".join(f"Adds {least:.0f} to {least:.0f} {k} Damage" for k in ("Fire", "Cold", "Lightning"))
-    a = trade_link.parser().parse_args([r["base"], "--rarity", r["start_rarity"], "--max-price", f"{most['amount']} {most['unit']}", "--filter", "corrupted=no", "--filter", f"ilvl={r['item_level']}:", "--mod", levels(r["places"][0]["lines"]), "--group", f"1 of {lines}"])
+    a = trade_link.parser().parse_args([r["base"], "--rarity", r["start_rarity"], "--max-price", f"{most['amount']} {most['unit']}", "--change", "--filter", f"ilvl={r['item_level']}:", "--mod", levels(r["places"][0]["lines"]), "--group", f"1 of {lines}"])
     a.league = trade_link.default_league()
     try:
         return trade_link.link(trade_link.build(a)[0], a.league)

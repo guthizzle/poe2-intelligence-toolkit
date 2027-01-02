@@ -12,7 +12,7 @@ roll ("Adds 10 to 18" searches the average, 14); write "text :: min:max" to set
 it yourself ("text ::" for any roll). A mod matches however the item got it
 (rolled, fractured, desecrated, crafted...). For a corruption enchantment write
 "enchant: 25% increased Rarity of Items found", and for a locked modifier
-"fractured: +4 to Level of all Melee Skills"; "desecrated: " and "crafted: " work the same way (the filter fractured_item=yes only
+"fractured: +4 to Level of all Melee Skills"; "desecrated: ", "crafted: ", "implicit: " and "rune: " work the same way (the filter fractured_item=yes only
 says that some line is fractured, not which). Keep other locked lines out with
 "# Fractured Modifiers :: 1:1". If a mod or item isn't found the
 tool lists the closest ones and makes no link: never guess an id.
@@ -30,8 +30,10 @@ overrides, for when the owner asks for the cheapest copy.
   --base     base type of a unique that comes on several (Runeforged versions
              have more damage and a higher level requirement)
 
-Every link leaves out corrupted items by itself, unless it asks for something only a corruption gives (an enchantment, a gem above level 20).
-For a job that wants them: --filter corrupted=yes.
+  --change   the item will still be changed after buying (crafted, anointed, given quality or a socket): leaves out corrupted and sanctified copies
+
+Without --change both boxes stay open, because such a copy can be cheaper (the owner, 2027-01-02). Runes and other socketables still go into it, so ask for the
+sockets the build needs with --filter rune_sockets=2:, and say which quality a corrupted copy has to have.
 
 Don't test links by searching the trade site: it uses up the owner's own limit.
 
@@ -58,8 +60,10 @@ SITE = "https://www.pathofexile.com/trade2/search/poe2/"
 NUM = re.compile(r"[+-]?\d+(?:\.\d+)?")
 RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)\s*[—–-]\s*(-?\d+(?:\.\d+)?)\)")
 OPPOSITE = {"increased": "reduced", "reduced": "increased", "more": "less", "less": "more"}
-ALWAYS_CORRUPTED = {"Glimpse of Chaos"}   # likely: its own line is "Can be modified while Corrupted", and all its copies come from the Trial of Chaos
-KINDS = ("enchant", "fractured", "desecrated", "crafted")   # written before a mod, "fractured: ...", to match only that kind of it
+ENOUGH = 10                            # copies seen, all of them corrupted, before a unique counts as one that always is
+SPOILED = ("corrupted", "sanctified")  # what can't be changed any more
+ENCHANTED = re.compile(r"allocates (?!#)", re.I)   # an allocated passive is an enchantment wherever it is, also on a unique jewel: 552 of 553 saved listings with one, and all 938 worn
+KINDS = ("enchant", "implicit", "rune", "fractured", "desecrated", "crafted")   # written before a mod, "fractured: ...", to match only that kind of it
 
 
 class NotFound(Exception):
@@ -157,13 +161,26 @@ def base_only() -> frozenset[str]:
     return frozenset(lines[True] - lines[False])
 
 
-def find_stat(spec: str, stats: list[dict], scope: str) -> tuple[list[str], dict, str]:
-    """Return (stat ids, value range, trade text) for one mod as written on an item."""
+def kept_as(text: str, name: str) -> str:
+    """Where the site keeps a line when that isn't among the modifiers: an allocated passive, or a unique's own implicit. '' for a modifier."""
+    if ENCHANTED.match(text.strip()):
+        return "enchant"
+    has = {k: {shape(x).lower() for u in unique(name) for line in u[k] for x in line.split("\n")} for k in ("implicit", "explicit")} if name else {}
+    return "implicit" if has and shape(text).lower() in has["implicit"] - has["explicit"] else ""
+
+
+def find_stat(spec: str, stats: list[dict], scope: str, name: str = "") -> tuple[list[str], dict, str]:
+    """Return (stat ids, value range, trade text) for one mod as written on an item. name: the unique it is on."""
     text, sep, manual = spec.partition("::")
     kind = next((k for k in KINDS if text.lower().startswith(k + ":")), "")
     if kind:  # an enchantment, or only the locked, desecrated or crafted copy of a modifier
         text = text[len(kind) + 1:]
         stats = [{**r, "kinds": kind} for r in stats if kind in r["kinds"].split(",")]
+    elif (kind := kept_as(text, name)):
+        try:
+            return find_stat(f"{kind}:{spec}", stats, scope)
+        except NotFound:    # the site has no such line there
+            pass
     wanted = norm(text)
     tries = [(wanted, 1)]
     for word, other in OPPOSITE.items():
@@ -307,7 +324,7 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
     groups = []
     must, wanted_any, banned = [], [], []
     for spec, target in [(s, must) for s in args.mod] + [(s, wanted_any) for s in args.any] + [(s, banned) for s in args.no]:
-        ids, value, text = find_stat(spec, stats, scope)
+        ids, value, text = find_stat(spec, stats, scope, query.get("name", ""))
         entries = [{"id": i, **({"value": value} if value else {})} for i in ids]
         if target is must and len(entries) > 1:
             groups.append({"type": "count", "value": {"min": 1}, "filters": entries})
@@ -328,7 +345,7 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
             raise NotFound(f'bad group "{said_group}"; write "2 of <mod> | <mod> | <mod>"')
         entries, texts = [], []
         for spec in parts:
-            ids, value, text = find_stat(spec, stats, scope)
+            ids, value, text = find_stat(spec, stats, scope, query.get("name", ""))
             entries += [{"id": i, **({"value": value} if value else {})} for i in ids]
             texts.append(f"{text} [{' '.join(f'{k} {v}' for k, v in value.items()) or 'any roll'}]")
         groups.append({"type": "count", "value": {"min": int(least)}, "filters": entries})
@@ -370,7 +387,8 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
         raise NotFound("nothing to search for: give an item, a category or a mod")
     if args.league not in leagues():
         raise NotFound(f'no league "{args.league}". Leagues: ' + ", ".join(leagues()))
-    return {"query": query, "sort": {"price": "asc"}}, said
+    search = {"query": query, "sort": {"price": "asc"}}
+    return (to_change(search) if getattr(args, "change", False) else search), said
 
 
 @functools.lru_cache(maxsize=1)
@@ -380,40 +398,88 @@ def corrupt_stats() -> frozenset[str]:
     return frozenset(f"enchant.stat_{r['stat'].removeprefix('stat_')}" for r in read_tsv("stats.tsv") if "enchant" in r["kinds"].split(",") and shape(r["text"]) in gives)
 
 
-def wants_corrupted(query: dict) -> bool:
-    """Whether it asks for what only a corrupted item has."""
+@functools.lru_cache(maxsize=1)
+def always_corrupted() -> frozenset[str]:
+    """The uniques nobody has one of that isn't corrupted: every copy among the saved listings and worn items is, and at least ENOUGH were seen.
+    Empty in a copy without saved listings. Fewer copies prove nothing: most players corrupt some uniques (54 of 61 Treefingers)."""
+    import records
+    return frozenset(name for name, in records.connect("listings", "top-gear").execute("""select unique_name from (
+        select s.unique_name, s.listing_id, max(coalesce(x.value, 0)) corrupted from listing_seen s
+            left join listing_stat x on x.save = s.save and x.line = s.line and x.name = 'corrupted' where s.unique_name is not null group by 1, 2
+        union all select unique_name, save || line || n, corrupted from worn_item where unique_name is not null)
+        group by 1 having count(*) >= ? and min(corrupted) > 0""", (ENOUGH,)))
+
+
+def stuck(query: dict) -> str:
+    """Why no copy of what it asks for can still be changed; '' when one can. Crafting, quality and an anointment need an item that isn't corrupted;
+    runes and other socketables go into a corrupted one (the owner, 2027-01-02)."""
     asked = {s["id"] for g in query.get("stats", ()) if g["type"] != "not" for s in g["filters"]}
     level = query.get("filters", {}).get("misc_filters", {}).get("filters", {}).get("gem_level", {}).get("min", 0)
-    return bool(asked & corrupt_stats()) or level > 20 or query.get("name") in ALWAYS_CORRUPTED
+    name = query.get("name", "")
+    if any("Can be modified while Corrupted" in u["explicit"] for u in unique(name)):
+        return ""
+    return f"every copy of {name} comes corrupted" if name in always_corrupted() else "only a corruption gives what it asks for" if asked & corrupt_stats() or level > 20 else ""
 
 
-def settled(search: dict) -> dict:
-    """The search with the Corrupted filter set: what its caller chose, else Yes for what only a corruption gives and No for everything else (the owner, 2027-01-02)."""
+def misc(query: dict) -> dict:
+    return query.get("filters", {}).get("misc_filters", {}).get("filters", {})
+
+
+def unspoiled(query: dict) -> bool:
+    """Whether it leaves out the copies that can't be changed any more."""
+    return all(misc(query).get(k, {}).get("option") == "false" for k in SPOILED)
+
+
+def to_change(search: dict) -> dict:
+    """The search for an item that will still be changed: not corrupted and not sanctified. Any other search leaves both boxes open, because such a copy
+    can be cheaper (the owner, 2027-01-02)."""
     query = search["query"]
-    misc = query.get("filters", {}).get("misc_filters", {"filters": {}})
-    if "corrupted" in misc["filters"]:
-        return search
-    misc = {**misc, "filters": {**misc["filters"], "corrupted": {"option": "true" if wants_corrupted(query) else "false"}}}
-    return {**search, "query": {**query, "filters": {**query.get("filters", {}), "misc_filters": misc}}}
+    if why := stuck(query):
+        raise NotFound(f"{why}, so it can't be changed after buying: ask for it as it has to be")
+    filters = query.get("filters", {})
+    return {**search, "query": {**query, "filters": {**filters, "misc_filters": {"filters": {**misc(query), **{k: {"option": "false"} for k in SPOILED}}}}}}
 
 
-def unset(text: str) -> list[str]:
-    """The trade links in a text that leave the Corrupted filter open. A short link of the site's own says nothing, so it isn't judged."""
+CHANGES = re.compile(r"\banoint (?:it|this|them)\b|\bcatalysts? on (?:it|this|them)\b|\bcraft (?:on )?(?:it|this|them)\b|\bthen (?:craft|exalt|slam|desecrate)", re.I)
+
+
+def misfits(text: str) -> list[str]:
+    """What is wrong with the trade links in a text, a line for each: one for an item that is changed after buying and that shows corrupted or sanctified copies too, one
+    that leaves out corrupted copies of what always is, and one that asks for a line in a place the item never has it. A short link of the site's own says nothing."""
     out = []
-    for url in re.findall(re.escape(SITE) + r"[^\s)>\"'\]|]+", text):
-        try:
-            search = json.loads(unquote(url.partition("?q=")[2]))
-            if "corrupted" not in search["query"].get("filters", {}).get("misc_filters", {}).get("filters", {}):
-                out.append(" ".join(str(search["query"][k]) for k in ("name", "type") if k in search["query"]) or "a link by kind of item")
-        except (ValueError, KeyError, TypeError, AttributeError):
-            continue
-    return out
+    for row in text.splitlines():
+        for url in re.findall(re.escape(SITE) + r"[^\s)>\"'\]|]+", row):
+            try:
+                query = json.loads(unquote(url.partition("?q=")[2]))["query"]
+                what = " ".join(str(query[k]) for k in ("name", "type") if k in query) or "a link by kind of item"
+                box = misc(query).get("corrupted", {}).get("option")
+                lines = {s["id"] for g in query.get("stats", ()) for s in g["filters"]}
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+            if box == "false" and (why := stuck(query)):
+                out.append(f"{what}: {why}, and the link leaves corrupted ones out, so it finds nothing")
+            elif CHANGES.search(row) and not unspoiled(query) and not stuck(query):
+                out.append(f"{what}: it is changed after buying, and the link shows corrupted or sanctified copies, which can't be (--change)")
+            if lines & allocates():
+                out.append(f"{what}: it asks for \"Allocates ...\" as a modifier, and the site keeps that as an enchantment")
+    return list(dict.fromkeys(out))
+
+
+@functools.lru_cache(maxsize=1)
+def allocates() -> frozenset[str]:
+    """The ids that ask for an allocated passive as a modifier, where no item has it."""
+    return frozenset(f"explicit.{r['stat']}" for r in read_tsv("stats.tsv") if ENCHANTED.match(r["text"]))
 
 
 def link(search: dict, league: str) -> str:
     """The address of a search. The one way a link for the owner is made."""
-    search = settled(search)
     return SITE + quote(league, safe="") + "?q=" + quote(json.dumps(search, separators=(",", ":"), ensure_ascii=False), safe="")
+
+
+def scope_of(query: dict) -> str:
+    """weapon, armour, accessory, jewel ...: the kind of item it looks for; '' when it doesn't say."""
+    asked = query.get("filters", {}).get("type_filters", {}).get("filters", {}).get("category", {}).get("option", "")
+    return asked.split(".")[0] or next((i["group"] for i in item_list() if query.get("type") in (None, i["type"]) and query.get("name", "") == i["unique"]), "")
 
 
 def default_league() -> str:
@@ -437,6 +503,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--league")
     p.add_argument("--base", help="base type, for a unique that comes on several")
     p.add_argument("--any-roll", action="store_true")
+    p.add_argument("--change", action="store_true", help="it will still be crafted, anointed or given quality or a socket")
     p.add_argument("--list-filters", action="store_true")
     return p
 
@@ -462,11 +529,14 @@ def main() -> int:
         if not used and not args.any_roll:
             print("NO LINK: filter the rolls the build uses with --mod, or pass --any-roll.", file=sys.stderr)
             return 1
-    corrupted = settled(search)["query"]["filters"]["misc_filters"]["filters"]["corrupted"]["option"]
-    print("Search: " + "; ".join(x for x in said if not x.startswith("corrupted=")) + f"; corrupted: {'yes' if corrupted == 'true' else 'no'}; {args.status}; {args.league}")
+    box = misc(search["query"]).get("corrupted", {}).get("option")
+    print("Search: " + "; ".join(x for x in said if not x.startswith("corrupted=")) + f"; corrupted: {({'true': 'yes', 'false': 'no'}).get(box, 'either')}; {args.status}; {args.league}")
     print(link(search, args.league))
     print("NOTE: the page shows only the cheapest 50. If it finds more, they price the weakest, not a good one: raise the minimums, name the base, "
           "or take one price band at a time with --min-price and --max-price.")
+    if not box and not stuck(search["query"]) and scope_of(search["query"]) in ("weapon", "armour", "accessory"):
+        print("NOTE: it also finds corrupted and sanctified copies. They take runes, but no quality, no new socket, no anointment and no craft: say which of these a copy "
+              "must already have, or pass --change when the item is changed after buying.")
     if "Tablet" in str(search["query"].get("type", "")) and not any("uses remaining" in m for m in args.mod + args.any):
         print("NOTE: part-used tablets come first, because they are cheapest. For full ones add --mod \"10 uses remaining\".")
     return 0
