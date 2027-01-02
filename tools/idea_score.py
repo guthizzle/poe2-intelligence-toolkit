@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """How well each of an idea's ten answers works, 0 to 3, with a fixed meaning per number (decision 0083). The weakest answer is what to improve: there is no average, as it would hide that one.
 
+  python tools/idea_score.py check <idea.md>             which answers are missing, unknown, guessed or without a source that exists. Whether the source says so is for a reader
   python tools/idea_score.py meanings                    what 0, 1, 2 and 3 mean for each question
   python tools/idea_score.py save "<the idea's name>" --reader <who didn't have the idea> --scores <file with one line a question>
         a line: <question> | <0-3, or "none" for no interaction> | <measured, game text or estimate> | <why, in plain words, with the source or number>
@@ -12,8 +13,10 @@ last_read.py asks the concept reader for these lines and saves them by itself. W
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import secrets
+import subprocess
 import sys
 from collections import Counter
 from datetime import datetime, timezone
@@ -22,6 +25,64 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ledger  # noqa: E402
 import records  # noqa: E402
+
+QUESTIONS = {   # the owner's ten, 2 January 2027: what an idea answers while it is thought up
+    "what makes it OP": r"what makes it op",    "what skill": r"what skill", "what interaction, if any": r"what interaction(?:,? if any)?", "what resource": r"what resources?", "how it does damage": r"how (?:does it do|it does) damage",
+    "how it clears": r"how (?:does it clear|it clears)", "how it moves fast": r"how (?:does it move|it moves) fast", "how it survives": r"how (?:does it survive|it survives)",
+    "what you press": r"what (?:do you|you) press", "what it needs": r"what (?:does it need|it needs)"}
+PRESS = "what you press"     # proven by its seconds (message_check.played), not by a source
+CHOICE = "what skill"        # a choice: it needs an answer, not a source
+TOOL = {"what resource": "mana_fight.py or charge_budget.py", "how it does damage": "skill_test.py", "how it clears": "pack_clear.py", "how it moves fast": "map_speed.py"}      # what measures it
+GUESS = re.compile(r"\bby hand\b|\bhand (?:estimate|arithmetic)|\bmy (?:own )?(?:estimate|guess|assumption|choice)|\bI (?:assume|expect|guess)|\((?:mine|estimate)\)|\bassumed\b|\bnot run\b", re.I)
+ANY = "what interaction, if any"     # the one where "none" is an answer
+REF = re.compile(r"(?<![\w/-])(?:[a-z][a-z-]*(?:/[a-z0-9][a-z0-9.'_-]*)+(?:#[a-z0-9-]+)?|(?:R|S|T|PM)-\d{4}|(?:C|PV)-\d{4,}|D-[\w./#-]+)|https?://[^\s)\]>]+")
+IN_GAME = {"measured", "confirmed", "likely"}
+
+
+def answers(text: str) -> dict[str, str]:
+    """{question: the answer under it}, for the questions a text asks itself at the start of a line."""
+    at = sorted((m.start(), m.end(), q) for q, words in QUESTIONS.items() if (m := re.search(rf"^[\W\d_]*{words}\b", text, re.I | re.M)))
+    ends = [a for a, _, _ in at[1:]] + [len(text)]
+    return {q: re.split(r"(?m)^#", text[b:end].lstrip(" ,?*:."))[0].strip() for (_, b, q), end in zip(at, ends)}
+
+
+def source_of(ref: str, pages: dict[str, str]) -> str | None:
+    """What this source is, None when it is nothing that can carry an answer: unknown here, or a row that only Path of Building or nobody has shown."""
+    if ref.startswith("http"):
+        return "a web page: land it raw when a build rests on it"
+    if re.match(r"(?:C|PV)-", ref):
+        row = next((r for name in ("combos", "predictions") for r in ledger.rows(name) if r["id"] == ref), None)
+        return str(row.get("claim") or row.get("what") or "")[:90] if row and row.get("confidence") in IN_GAME else None
+    return pages.get(ref) or pages.get(ref.split("#")[0]) or pages.get("D-" + ref)
+
+
+def pages_here() -> dict[str, str]:
+    """{ref: title} of everything find.py opens. Asked as a command: find.py imports tools that import this one's users (tools/layers.py)."""
+    done = subprocess.run([sys.executable, str(Path(__file__).with_name("find.py")), "--refs"], capture_output=True, text=True, encoding="utf-8", check=True)
+    return json.loads(done.stdout.splitlines()[-1])
+
+
+def unanswered(text: str, pages: dict[str, str] | None = None) -> list[str]:
+    """What an idea leaves open of the ten questions: not asked, unknown, or without a source that exists here."""
+    said, out = answers(text), []
+    pages = pages_here() if pages is None and said else pages or {}
+    for q in QUESTIONS:
+        a = said.get(q, "")
+        refs = REF.findall(a)
+        if not a:
+            out.append(f"{q}: no answer")
+        elif q == PRESS or q == ANY and re.match(r"\W*none\b", a, re.I):
+            continue
+        elif re.search(r"\bunknown\b|\bunproven\b|\bnot sure\b|\bno source\b", a, re.I):
+            out.append(f"{q}: still unknown. Look it up now, or change the idea")
+        elif q in TOOL and GUESS.search(a):
+            out.append(f"{q}: a guess ({GUESS.search(a)[0]}). Measure it: {TOOL[q]}")
+        elif not any(source_of(r, pages) for r in refs) and (refs or q != CHOICE):
+            out.append(f"{q}: " + (f"{', '.join(refs)} {'is' if len(refs) == 1 else 'are'} no source for that here (not found, or only calculated)" if refs else "no source named, such as [gem/comet] or [mechanics/leech]"))
+        elif gone := [r for r in refs if not source_of(r, pages)]:
+            out.append(f"{q}: {', '.join(gone)} can't carry it (not found here, or only calculated)")
+    return out
+
 
 TOP, MEETS = 3, 2
 BASES = ("measured", "game text", "estimate")
@@ -47,11 +108,11 @@ def read(lines: list[str]) -> list[dict]:
     out, wrong = {}, []
     for line in lines:
         cells = [c.strip(" *-") for c in re.sub(r"^\W*\d*[.)]?\s*(?=[A-Za-z])", "", line).split("|", 3)]
-        q = next((q for q, words in ledger.QUESTIONS.items() if re.match(words, cells[0], re.I)), None)
+        q = next((q for q, words in QUESTIONS.items() if re.match(words, cells[0], re.I)), None)
         if not q or len(cells) < 2:
             continue
         score, basis, why = (*cells[1:], "", "")[:3]
-        if score.lower() == "none" and q == ledger.ANY:
+        if score.lower() == "none" and q == ANY:
             out[q] = {"question": q, "score": None, "basis": None, "why": why or basis or "none: one skill does it"}
             continue
         if not re.fullmatch(f"[0-{TOP}]", score) or basis.lower() not in BASES or len(why.split()) < 3:
@@ -123,6 +184,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("meanings")
+    sub.add_parser("check").add_argument("file", type=Path)
     x = sub.add_parser("save")
     x.add_argument("idea")
     x.add_argument("--reader", required=True)
@@ -130,6 +192,14 @@ def main() -> int:
     sub.add_parser("show").add_argument("idea", nargs="?")
     sub.add_parser("learn")
     a = p.parse_args()
+    if a.cmd == "check":
+        text, pages = a.file.read_text(encoding="utf-8"), pages_here()
+        open_ = unanswered(text, pages)
+        print("\n".join(["NOT THOUGHT THROUGH YET:", *(f"  {x}" for x in open_)]) if open_ else "All ten questions have an answer with a source that exists. Whether each source says that is for you to read:")
+        for q, said in answers(text).items():
+            for ref in dict.fromkeys(REF.findall(said)):
+                print(f"  {q}: {ref} is {source_of(ref, pages) or 'NO SOURCE'}")
+        return 1 if open_ else 0
     if a.cmd == "save":
         import jobs
         print(save(a.idea, a.reader, read(a.scores.read_text(encoding="utf-8").splitlines()), job=(jobs.current() or {}).get("id")))

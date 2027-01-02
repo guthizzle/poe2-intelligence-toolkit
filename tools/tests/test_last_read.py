@@ -165,7 +165,7 @@ class Wording(unittest.TestCase):
 class Reader(Case):
     def setUp(self):
         super().setUp()
-        here = mock.patch("ledger.pages_here", return_value={"gem/mudball": "Mudball"})
+        here = mock.patch("idea_score.pages_here", return_value={"gem/mudball": "Mudball"})
         here.start()
         self.addCleanup(here.stop)
         self.scores = self.dir / "scores.txt"

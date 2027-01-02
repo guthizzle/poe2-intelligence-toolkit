@@ -1,7 +1,7 @@
 ---
 id: "0082"
 title: A build search plays the fight, holds travel and area, and a draft is failed cheaply
-summary: In a build job every search plays the fight out with the boss hitting back, holds travel and area, and refuses unproven hits; fail_fast.py fails a draft cheaply.
+summary: In a build job every search plays the fight out and holds travel and area; fail_fast.py fails a draft cheaply.
 status: working
 date: 2027-01-02
 ---

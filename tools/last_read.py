@@ -42,7 +42,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import idea_score  # noqa: E402
 import ingame_build  # noqa: E402
-import ledger  # noqa: E402
 import message_check  # noqa: E402
 import owner_rules  # noqa: E402
 import paths  # noqa: E402
@@ -255,7 +254,7 @@ def in_words(kind: str, asked: str, message: str, files: list[Path], notes: str)
         out.append(("dodges", f"{skill} is held down, and a boss makes you let go of it. Play the fight out with a dodge every 4, 8 and 15 seconds, and say the damage for the one to expect: \"with a dodge every 8 seconds: 9.5M\". Under the bar? Change the idea, not the words"))
     if kind in ("build", "concept") and not message_check.pace(message):
         out.append(("pace", "the speed given is the one without a fight. Say the pace of a whole map beside it, with packs on the way (tools/map_speed.py prints it), and say so if either is under what the owner asks for"))
-    if kind == "concept" and (open_ := ledger.unanswered(message)):
+    if kind == "concept" and (open_ := idea_score.unanswered(message)):
         out.append(("ten-answers", "the idea isn't thought through: " + "; ".join(open_)))
     if kind == "concept" and (lacks := message_check.played(message)):
         out.append(("played", " and ".join(f"ten seconds of {x}" for x in lacks) + ": write it second by second under those words (0 s, 1.2 s, 2 s ...): what you press, when it lands, what hits you, what runs low, what comes back"))

@@ -13,14 +13,14 @@ page, a developer or forum statement, something seen in game. A choice, such as 
    source scales something else**. `limits.py` shows what breaks each, `limits.py --skills` whom it frees. Say in plain words what one press
    then does and why that is absurd in any game.
 2. **What skill?** Read it to its last line: limit, cooldown, what it turns into, what it leaves behind, how many hits of one use reach
-   one enemy (`fights.py rows`). Then `engine.py "<skill>"`: what a use makes, what pays per one, the stat to push, by class.
+   one enemy (`fights.py rows`), what was measured of it (`ledger.py tricks "<skill>"`). Then `engine.py "<skill>"`: what a use makes, what pays per one, the stat to push, by class.
 3. **What interaction, if any?** None is a fine answer. Else a chain: each link's exact text and id. Who answers this event
    (`event_pairs.py`; self-hits, costs, rolls, pickups and stuns are events too)? What if the downside is the fuel? Can a copy or a last strike
    skip to the good part? Hold every "cannot", "no", "only", "you use yourself" against every other piece, the ascendancy first. What
    applies a state often can't collect it: split **maker** and **spender**.
 4. **What resource?** All it spends: income and cost a second in a pack, an empty corridor and **minute two of a lone boss**, where kills
    feed nothing. Name what feeds it there, and whether the same pool takes the hits.
-5. **How does it do damage?** Where the base damage lives, the one stat to push, each multiplier's share of the fight: what starts it, how
+5. **How does it do damage?** Measure it (`skill_test.py "<skill>"`): every number multiplied by hand was wrong. Where the base damage lives, the one stat to push, each multiplier's share of the fight: what starts it, how
    long it holds, what ends it. **Nothing is always on until you show it** (`ailments.py`, `charge_budget.py`, `uptimes.py`).
 6. **How does it clear?** What carries a kill to the next pack while you move. At least 40% of a screen a use, a screen in 4 s
    (`pack_clear.py`). Or another skill for maps (`quick_build.py beside`).
@@ -31,7 +31,7 @@ page, a developer or forum statement, something seen in game. A choice, such as 
 9. **What do you press?** **Ten seconds of a boss** at minute two and **ten seconds of a pack**, press by press: when it lands, what hits
    you, what runs low. It tests the answers before it: a gap there is a gap in the idea.
 10. **What does it need, and can you get it?** Take out each piece: those that stop it are its needs. Does this class get them
-   (`obtainable.py`), do they cancel each other, what does each really cost (`prices.py`), and do life, resistances and rarity fit in the slots
+   (`obtainable.py`; `affix_check.py` for each line you count on), do they cancel each other, what does each really cost (`prices.py`), and do life, resistances and rarity fit in the slots
    left? The ascendancy supplies the scarce thing (fuel, a slot, a state, an immunity), against the next best. **A choice of class or build
    goes to the owner only from `fair_compare.py`.**
 
@@ -41,7 +41,7 @@ A weak draft doesn't end an idea; an answer that doesn't hold does. `engine_piec
 `decide` wants all in or out. Two close? Quick-search both. Two damage lines against `builds.py bar`: **ceiling**, everything always on, best
 gear; **honest**, a fight's average at the budget, every unproven rule answered **no**. Ceiling under twice the bar? Change the payout now.
 
-Hand in the ten answers with their sources and both damage lines. Or say there is none. `ledger.py pitch-check --file <idea>` names what lacks an answer or source; then a fresh agent judges it: `last_read.py pack concept`.
+Hand in the ten answers with their sources and both damage lines. Or say there is none. `idea_score.py check <idea>` names what lacks an answer, source or measurement; then a fresh agent judges it: `last_read.py pack concept`.
 Asked for ideas? Pitch whole builds, then wait. "Make me a ..." is the yes: all stages. Under the bar? Say so with the number, build its best.
 
 Answer each past verdict `start` printed. A template of its type is in `ledgers/archetypes/`.

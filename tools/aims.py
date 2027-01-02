@@ -288,12 +288,12 @@ def usual(a: argparse.Namespace, goal: str, hold: list[str]) -> list[str]:
     speed, free = builds.least("travel speed"), (not re.search(r"\b(?:travel|move|roll)\b", said), not re.search(r"\b(?:area|radius|areas)\b", said))
     if not any(free):
         return []
-    import skill_test
+    import build_stages
     from pob_headless import Pob
     with Pob() as pob:
         info = pob.load(build)
         info = pob.loadout(loadout) if loadout else info
-    if (info["context"].get("level") or 0) < skill_test.ENDGAME:
+    if (info["context"].get("level") or 0) < build_stages.LATE:
         return []
     area = info["base"].get("area") or 0
     out = [f"travel >= {speed:g}"] * bool(speed and free[0]) + [f"area >= {SAME_AREA * area:.3g}"] * bool(area and free[1])
