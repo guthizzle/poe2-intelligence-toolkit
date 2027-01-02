@@ -12,6 +12,7 @@
   best-case      --whole: the first damage number told is the best case, not the one to expect
   played-out     last_read.py pack build: the damage is told as Path of Building's number alone, where the played-out boss fight gives clearly less
   unanswered     with --asked: a skill, support, unique or passive that the owner named, and neither the reply nor the notes say a word about it
+  dodges         last_read.py pack: the main skill is held down, and nothing says what it does on a boss that makes you let go
   walks          it says that you walk or move while using the skill, and leaves out how slowly (a build once moved at 9% of normal speed)
   long           over 1,500 characters: the detail belongs in what comes with it
 
@@ -113,6 +114,14 @@ def played_out(text: str, dps: float, average: float) -> str:
     told = [float(x) * 1e6 for x in MILLIONS.findall(text)]
     near = any(abs(n / average - 1) < 0.15 for n in told) or any(a <= average <= b for a, b in zip(told, told[1:])) if average else True
     return "" if near or not told or average > 0.9 * dps else f"Path of Building says {dps / 1e6:.1f}M, and the boss fight played out averages {average / 1e6:.1f}M: give that too, and what it hangs on"
+
+
+DODGES = re.compile(r"\bdodg\w*|\b(?:let|lets|letting) go\b|\bbr(?:eak|eaks|oken|eaking)\b[^.\n]{0,12}\boff\b|\binterrupt\w*", re.I)
+
+
+def dodges(text: str) -> bool:
+    """Whether a damage number is told for a boss that makes you let go of the skill."""
+    return any(DODGES.search(part) and MILLIONS.search(part) for line in text.splitlines() for part in re.split(r"(?<=[.!?])\s", line))
 
 
 def best_case(text: str) -> bool:

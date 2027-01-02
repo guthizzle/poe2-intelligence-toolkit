@@ -39,6 +39,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import ingame_build  # noqa: E402
 import message_check  # noqa: E402
 import owner_rules  # noqa: E402
@@ -232,9 +233,18 @@ def cmd_brief(a) -> int:
     return 0
 
 
-def in_words(kind: str, asked: str, message: str, names: list[str], notes: str) -> list[tuple[str, str]]:
+def held_down(files: list[Path]) -> str:
+    """The skill a build's damage is counted from, when it is one you hold down (Channelling), or nothing."""
+    gems = [g.get("nameSpec") or "" for f in files for s in ET.parse(f).getroot().iter("Skill") if "true" == s.get("includeInFullDPS") == s.get("enabled") for g in s.iter("Gem") if g.get("enabled") != "false"]
+    held = {name for name, in db.game().execute("select g.name from gem g join gem_label l on l.gem_id = g.id where g.kind = 'active' and l.kind = 'tag' and l.label = 'Channelling'")}
+    return next((g for g in gems if g in held), "")
+
+
+def in_words(kind: str, asked: str, message: str, names: list[str], notes: str, files: list[Path] = ()) -> list[tuple[str, str]]:
     """What the reply of such a thing may not go to a reader with: (the check, what to do)."""
     out = message_check.judge(message, OF.get(kind, kind), names)
+    if kind in ("build", "concept") and not message_check.dodges(message) and (skill := held_down(files)):
+        out.append(("dodges", f"{skill} is held down, and a boss makes you let go of it. Play the fight out with a dodge every 4, 8 and 15 seconds, and say the damage for the one to expect: \"with a dodge every 8 seconds: 9.5M\". Under the bar? Change the idea, not the words"))
     if silent := message_check.unanswered(asked, message, notes):
         out.append(("unanswered", f"the request names {', '.join(silent)}, and neither the reply nor the notes say a word about it. Say for each whether it is in, what it would replace, and what it changes in damage and effective life"))
     if kind == "interim":
@@ -255,7 +265,7 @@ def cmd_again(a) -> int:
     r, folder = one(a.id), paths.private("last-reads", a.id)
     had = [folder / x["name"] for x in r["shown"] if x["name"].endswith(".xml") and (folder / x["name"]).is_file()]
     notes = "\n".join(ET.parse(f).getroot().findtext("Notes") or "" for f in had)
-    said = [f"{name}: {what}" for name, what in in_words(r["kind"], r["asked"], r["message"], [x["name"] for x in r["shown"]], notes)]
+    said = [f"{name}: {what}" for name, what in in_words(r["kind"], r["asked"], r["message"], [x["name"] for x in r["shown"]], notes, had)]
     said += [x for f in had[:1] if r["kind"] == "build" and (x := in_file(f))]
     print("\n".join(said) or "pack would take it as it was.")
     return 0
@@ -282,7 +292,7 @@ def cmd_pack(a) -> int:
         raise SystemExit("two files have the same name: the reader couldn't tell them apart")
     fine = reasoned(a.fine)
     notes = "\n".join(ET.parse(f).getroot().findtext("Notes") or "" for f in shown if f.suffix.lower() == ".xml")
-    if bad := [x for x in in_words(a.kind, asked, message, [f.name for f in shown], notes) if x[0] not in fine]:
+    if bad := [x for x in in_words(a.kind, asked, message, [f.name for f in shown], notes, [f for f in shown if f.suffix.lower() == ".xml"]) if x[0] not in fine]:
         raise SystemExit("Not packed. Every reader asks for this, so change the reply first:\n  " + "\n  ".join(f"{name}: {what}" for name, what in bad) + '\nOr, when it is right as it is: --fine <check>="<why>"')
     if a.kind == "build" and (beside := [f.name for f in ingame_build.rivals(shown[0].parent, ingame_build.base_name(shown[0])) if f.name not in {x.name for x in shown}]):
         raise SystemExit(f"Not packed: they also get {', '.join(beside)}. --show it, or the reader judges half of what they get")
