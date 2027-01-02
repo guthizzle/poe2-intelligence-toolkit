@@ -261,6 +261,8 @@ class Market(unittest.TestCase):
             self.assertEqual((b["n"], b["start"], b["mean"], b["third"]), (3, 3.0, 17.0, 6.0))
             self.assertAlmostEqual(b["each"], b["total"] / 3, delta=0.06)
             self.assertEqual((b["loses"], b["one"]), (0.33, 7.0))
+            self.assertEqual([x[:2] for x in b["fewer"]], [[1, 10.0], [2, 20.0]], "what one and two of them cost, for less money than all take")
+            self.assertEqual(b["cost"], 30.0)
             self.assertEqual(b["needs"], [["Test Bone", 0.7, 1, 1]], "what the bases really bought need, not what the middle one on sale does")
             self.assertIn("The usual single one makes 7.0, and 33% lose money", craft_weapon.batch_words({"name": "x"}, b))
             self.assertIsNone(craft_weapon.together({}, {"cost": 0.0}, [[50.0, 10.0], [120.0, 20.0]], 0.5), "one alone is no batch")
