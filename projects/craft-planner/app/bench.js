@@ -9,13 +9,13 @@ function follows(was, now, due = {}) { const { kept, fresh, gone } = change(was,
   if (!fresh.length && !gone.length) return "same"; if (!kept.length) return null;
   const may = due.marks ? lost.every(x => due.marks.some(t => clean(t) === clean(x.text))) : lost.length <= (due.takes || 0);
   return may && fresh.length <= (due.adds ?? 1) + shown + (due.marks ? 0 : lost.length) ? "next" : null; }
-/* Whose lines these are. items: [{ id, mods: its lines when last pasted, or null, due, hint: the start of its line, typed in by hand }], the one on the screen first. Of one that went on by presses only some lines are
+/* Whose lines these are. items: [{ id, mods: its lines when last pasted, or null, due }], the one on the screen first. Of one that went on by presses only some lines are
    known for sure: { sure: [texts], most: how many lines it can have by now } in place of due; with none of them known it is only what's left when nothing else fits.
    { id, how: "next" | "same" | "first" }, { ask: [ids] } when more than one can be it, or {} when none can. */
 function whose(items, now) { const has = t => now.some(y => clean(y.text) === clean(t)), how = items.map(x => [x.id, !x.mods ? null : x.sure ? x.sure.length && x.sure.every(has) && now.length <= x.most ? "next" : null : follows(x.mods, now, x.due), x]), same = how.filter(x => x[1] === "same"), next = how.filter(x => x[1] === "next");
-  const fresh = items.find(x => !x.mods && !x.hint); if (same.length) return fresh || next.length ? { ask: [same[0][0], ...next.map(x => x[0]), ...(fresh ? [fresh.id] : [])] } : { id: same[0][0], how: "same" };   // bases can be twins: one not pasted yet may be the same again, and two can become alike
+  const fresh = items.find(x => !x.mods); if (same.length) return fresh || next.length ? { ask: [same[0][0], ...next.map(x => x[0]), ...(fresh ? [fresh.id] : [])] } : { id: same[0][0], how: "same" };   // bases can be twins: one not pasted yet may be the same again, and two can become alike
   if (next.length) { const kept = x => x[2].sure ? x[2].sure.length : change(x[2].mods, now).kept.length, most = Math.max(...next.map(kept)), best = next.filter(x => kept(x) === most); return best.length === 1 ? { id: best[0][0], how: "next" } : { ask: best.map(x => x[0]) }; }
-  const new_ = items.find(x => x.hint && now.some(y => clean(y.text).startsWith(x.hint))) || items.find(x => !x.mods && !x.hint) || items.find(x => x.sure && !x.sure.length && now.length <= x.most) || items.find(x => !x.mods); return new_ ? { id: new_.id, how: "first" } : {}; }
+  const new_ = items.find(x => !x.mods) || items.find(x => x.sure && !x.sure.length && now.length <= x.most); return new_ ? { id: new_.id, how: "first" } : {}; }
 
 const mean = t => { const n = (t.split(" / ")[0].match(/\d+(\.\d+)?/g) || []).map(Number); return n.length ? n.reduce((a, b) => a + b) / n.length : 0; };
 /* A reveal as price levels, best first: [{ lo, hi, least: [{ kind, text: the lowest roll that is worth this, top: no roll of it is worth more }], rest: all else }].

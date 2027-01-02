@@ -13,8 +13,7 @@ assert.deepEqual(B.whose([...two, new_("c")], A), { ask: ["a", "c"] });   // a t
 assert.deepEqual(B.whose(two, m(L, "Adds 10 to 20 Fire Damage")), {});   // nobody's
 assert.deepEqual(B.whose([two[0], new_("c")], m(L, "Adds 10 to 20 Fire Damage")), { id: "c", how: "first" });
 assert.deepEqual(B.whose([two[0], { ...two[0], id: "b" }], [...A, ...m("72% increased Physical Damage")]), { ask: ["a", "b"] });   // twins: ask
-// one typed in by hand, and one that went on by presses: only what was copied of it is sure
-assert.deepEqual(B.whose([new_("x"), { ...new_("t"), hint: "Adds 90 to 131 " }], A), { id: "t", how: "first" });
+// one that went on by presses: only what was copied of it is sure
 { const press = (id, l) => ({ id, mods: [...l, ...m("24% increased Attack Speed")], sure: [l[1].text], most: 3 }), now = [...C, ...m("25% increased Attack Speed")]; assert.deepEqual(B.whose([press("a", A), press("c", C)], now), { id: "c", how: "next" }); assert.deepEqual(B.whose([press("a", A), new_("n")], now), { id: "n", how: "first" }); }
 // a hidden line, then what it turned out to be; rolls with their ranges are the same rolls
 const veil = [{ text: "Unrevealed Desecrated Prefix Modifier", side: "prefix" }]; assert.equal(B.follows(A, [...A, ...veil], add), "next"); assert.equal(B.follows([...A, ...veil], [...A, ...m("Adds 34 to 56 Physical Damage")], { adds: 0 }), "next");
