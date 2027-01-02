@@ -390,6 +390,11 @@ def as_typed(ident: str) -> str:
     r = next(iter(found.values()))
     if r["base"] not in bases():
         raise LookupError(f"{r['base']} isn't a rare's base: name a unique by its name")
+    return typed(r)
+
+
+def typed(r: dict) -> str:
+    """A row or an entry of saved() as Path of Building takes it: as_typed without looking it up."""
     size, lines = stats_of(r), [split_mod(m)[:2] for m in r["mods"].split(" | ") if m]
     top, own = [(k, t) for k, t in lines if k in ("I", "E")], [(k, t) for k, t in lines if k not in ("I", "E", "R")]
     sockets = int(size.get("sockets", 0))
