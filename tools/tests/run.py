@@ -68,6 +68,7 @@ SUITES = [
     ("item legality", "quick", "unittest", "tools/tests/test_affix_check.py"),
     ("listings", "quick", "unittest", "tools/tests/test_listings.py"),
     ("item value", "quick", "unittest", "tools/tests/test_item_value.py"),
+    ("trade links", "quick", "unittest", "tools/tests/test_trade_link.py"),
     ("price check pack", "quick", "unittest", "tools/tests/test_price_page.py"),
     ("sold items", "quick", "unittest", "tools/tests/test_sold.py"),
     ("another AI model", "quick", "unittest", "tools/tests/test_try_model.py"),

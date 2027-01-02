@@ -158,13 +158,14 @@ def comparable(item: dict, features: dict, lines: list[dict]) -> dict | None:
             "filters": [f"{size}={0.8 * features[size]:.0f}:"] if counts else []}
 
 
-def link(spec: dict | None) -> str | None:
-    """The trade search of a spec from comparable() or listings.search_for(). None where the trade site has no such line."""
+def link(spec: dict | None, corrupted: bool = False) -> str | None:
+    """The trade search of a spec from comparable() or listings.search_for(), among corrupted items for one that is. None where the trade site has no such line."""
     if not spec:
         return None
     args = [spec["item"]] if spec["item"] else ["--category", spec["category"]]
     args += ["--rarity", spec["rarity"]] + [x for m in spec["mods"] for x in ("--mod", m)] + [x for f in spec["filters"] for x in ("--filter", f)]
     args += ["--group", spec["group"]] if spec.get("group") else []
+    args += ["--filter", "corrupted=yes"] if corrupted else []
     try:
         a = trade_link.parser().parse_args(args)
         a.league = trade_link.default_league()
@@ -225,13 +226,13 @@ def answer(text: str) -> dict:
     p = v["price"]
     wide = v["search"] or listings.search_for({**item, "features": features}, item_value.line_worth())
     if not p:
-        out["link"] = link(wide)
+        out["link"] = link(wide, item["corrupted"])
         return out | {"why": "There are no saved listings to price it from."}
     matches = next(f for f in v["factors"] if f["name"] == "matches")
     seen = max((o["seen"] for o in matches["listings"]), default="")
     ask = asked(p["divine"], now)
     lines = rows(item, features, v)
-    out["link"] = link(comparable(item, features, lines)) or link(wide)
+    out["link"] = link(comparable(item, features, lines), item["corrupted"]) or link(wide, item["corrupted"])
     quick = v["sales"]["divine"] if v["sales"] else None
     dearer = bool(quick) and quick >= p["divine"]   # what sold in a day fetched more than the estimate: no lower price to name, but a reason not to go under it
     if dearer or (quick and quick < quick_sale.LEAST * p["divine"]):
