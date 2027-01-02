@@ -70,13 +70,12 @@ class Kept(unittest.TestCase):
                 self.assertEqual({i.partition(".")[0] for i in ids(made(*args))}, {kind})
 
     def test_every_line_of_a_unique_or_jewel_seen_on_sale_is_found_where_it_was(self):
-        """Holds the rules to the saved listings: a unique's own modifiers and implicits and every allocated passive."""
+        """Holds the rules to the saved listings: a unique's own modifiers and implicits and every allocated passive. A copy without saved listings has
+        nothing to hold them to, and the test above keeps one of each kind."""
         import records
         stats = [r for r in tl.read_tsv("stats.tsv") if r["kinds"] not in ("sanctum", "skill")]
         rows = records.connect("listings").execute("""select distinct s.unique_name, m.kind, m.text from listing_seen s join listing_mod m using (save, line)
             where s.unique_name is not null and (m.kind in ('own', 'implicit') or m.text like 'Allocates %')""").fetchall()
-        if not rows:
-            self.skipTest("no saved listings in this copy")
         wrong, seen = set(), set()
         for name, kind, text in rows:
             if (name, kind, tl.shape(text)) in seen:
