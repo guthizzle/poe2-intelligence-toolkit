@@ -193,8 +193,9 @@ class Order(unittest.TestCase):
         rc.left_empty("x", {"items": [{"slot": "Jewel 7"}], "nodes": [{"id": i, "type": "Socket"} for i in (7, 9)] + [{"id": 1, "type": "Normal"}]}, {}, out)
         self.assertEqual([w.split(".")[0] for _, w in found], ["1 jewel socket taken in the tree and left empty: 9"])
         found.clear()
-        rc.no_recovery("x", base, out)
-        rc.no_recovery("x", {**base, "life_leech": 5}, out)
+        rc.no_recovery("x", base, [{"line": "3% of Damage taken Recouped as Life"}], out)
+        rc.no_recovery("x", {**base, "life_leech": 5}, [], out)
+        rc.no_recovery("x", base, [{"line": "24% of Damage taken Recouped as Life"}], out)
         self.assertEqual([c for c, _ in found], ["no-recovery"])
         found.clear()
         pob = mock.Mock(settings=lambda: [{"var": "enemyDistance", "value": "70"}, {"var": "multiplierTailwind", "value": "10"}],
@@ -447,6 +448,24 @@ class HowItIsPlayed(unittest.TestCase):
         out = bc.Findings()
         check(*args, out)
         return [(f["id"].split("@")[0], f["level"], f["what"]) for f in out]
+
+    def test_an_aura_shorter_than_the_distance_you_fight_from(self):
+        lines = [{"from": "Turning", "line": "Enemies in your Presence have Exposure"}, {"from": "Ally", "line": "Allies in your Presence deal more Damage"},
+                 {"from": "Blasphemy", "gem": True, "inside": ["Blasphemy", "Weakness"], "line": "Socketed Skills have +1 metre to base radius"},
+                 {"from": "Weakness", "gem": True, "inside": ["Blasphemy", "Weakness"], "line": "Curse radius is 3 metres"}]
+        at = lambda m: [{"var": "enemyDistance", "value": m * 10}]  # noqa: E731
+        said = self.said(rc.short_aura, "L", lines, {"presence": 5.5}, at(5))
+        self.assertEqual(said[0][:2], ("short-aura:reach", "warn"))
+        self.assertIn("Blasphemy + Weakness reaches 4.0 m", said[0][2])
+        self.assertNotIn("Turning", said[0][2])
+        self.assertEqual(self.said(rc.short_aura, "L", lines, {"presence": 5.5}, at(4)), [])
+        self.assertIn("doesn't say how far", self.said(rc.short_aura, "L", lines[:1], {"presence": 5.5}, [])[0][2])
+        lines.append({"from": "Ritualistic Curse", "gem": True, "inside": ["Blasphemy", "Weakness"], "line": "Supported Skills have 57% increased Area of Effect"})
+        self.assertEqual(self.said(rc.short_aura, "L", lines, {"presence": 5.5}, at(5)), [])
+
+    def test_a_draft_is_asked_what_needs_no_other_stage(self):
+        found = [{"id": i, "level": "warn", "reason": None} for i in ("no-recovery", "stage-gap:20", "slack-branches", "enablers")]
+        self.assertEqual([f["id"] for f in rc.unsettled(found, rc.DRAFT)], ["no-recovery", "slack-branches"])
 
     def test_a_skill_that_all_but_roots_you_is_a_warning_at_every_stage(self):
         said = self.said(rc.slow_while_using, "L", "Rapid Shot", {"move": 1.959, "move_using": 0.09})
