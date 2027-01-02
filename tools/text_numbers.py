@@ -112,4 +112,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())
