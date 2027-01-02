@@ -314,6 +314,8 @@ class Market(unittest.TestCase):
         rows, weaker = [[131, 6, 12.9, .32, 10.2], [110, 5, 10.0, .35, 8.2], [40, 3.5, 4.0, .08, 5.6]], [[130, 20.0, 9.0, [3, 9, 30], 4.0], [123, 18.0, 8.0, [3, 9, 20], 3.5], [110, 15.0, 7.0, [3, 9, 20], 3.2]]
         self.assertEqual(craft_weapon.for_batch(rows, weaker, {"lines": [139, 133, 126], "start": 7.0}), [[125, 7.0, 11.0, .33, 10.5], [110, 5, 10.0, .35, 8.2], [40, 3.5, 4.0, .08, 5.6]])
         self.assertEqual(craft_weapon.for_batch(rows, weaker, {"lines": [139, 133], "start": 6.0}), rows, "the table allows them already")
+        better = [[150, 40.0, 30.0, [10.0, 50.0, 60.0], 3.5]]
+        self.assertEqual(craft_weapon.for_batch(rows, weaker + better, {"lines": [160, 152], "start": 9.0})[0][:3], [151, 9.0, 31.0], "bases stronger than the example are worked out as what they are")
 
     def test_every_base_has_its_top_price_by_one_rule(self):
         import craft_weapon

@@ -204,11 +204,11 @@ def by_one_rule(rows: list[list[float]], weaker: list[list[float]], stronger: li
     return up + down
 
 
-def for_batch(rows: list[list[float]], weaker: list[list[float]], batch: dict) -> list[list[float]]:
+def for_batch(rows: list[list[float]], others: list[list[float]], batch: dict) -> list[list[float]]:
     """The table with a row that lets the player buy the bases the batch counts. Without it the page said make six, and refused three of them for their price: for one alone the most to pay leaves half of
-    what an ordinary one brings, and a batch counts by what it makes together."""
+    what an ordinary one brings, and a batch counts by what it makes together. others: bases weaker and stronger than the example. By the weaker ones alone a batch of 91 was worked out as one of 50, and the table took a loss for its rule (2027-01-02)."""
     least, most = batch["lines"][-1] - 1, batch["start"]   # the lines are rounded
-    near = next((x for x in weaker if x[0] <= least), None)
+    near = max((x for x in others if x[0] <= least), key=lambda x: x[0], default=None)
     if not near or any(a <= least and m >= most for a, m, *_ in rows):
         return rows
     _, mean, _, nets, paid = near
@@ -265,7 +265,7 @@ def onto(made: dict, r: dict, buy) -> dict:
         listed = {"listed": len(some), "seen": max(x[2] for x in some)} if some else {"listed": 0}
         brings = sorted([[a, m] for a, m, *_ in out["weaker"] + out["stronger"]] + [[average([{"text": x} for x in limit["want"]]), s["sure"] + made["cost"]]])
         if batch := together(r, made, brings, made["sells"]):
-            limit["table"] = rows = for_batch(rows, out["weaker"], batch)
+            limit["table"] = rows = for_batch(rows, out["weaker"] + out["stronger"], batch)
             limit["most"] = max(limit["most"], {"amount": math.ceil(batch["start"]), "unit": "divine"}, key=lambda m: m["amount"] * {"divine": 1, "chaos": cost["Chaos Orb"]}.get(m["unit"], cost["Exalted Orb"]))
             some = [x for x in starts(r) if any(x[0] >= a and x[1] <= most for a, most, *_ in rows)]
             listed = {"listed": len(some), "seen": max(x[2] for x in some)}
