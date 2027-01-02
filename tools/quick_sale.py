@@ -16,8 +16,9 @@ LEAST = 0.1          # own sales within a day went at 0.14 to 0.58 of the price 
 
 
 def saved() -> dict | None:
-    """What was learned last, None before the first time. "most", our dearest price it was measured on, is None when there were too few items to learn from."""
-    return max((r for rows in prices.saved("price-errors").values() for r in rows), key=lambda r: r["at"], default=None)
+    """What was learned last, None before the first time. "most", our dearest price it was measured on, is None when there were too few items to learn from.
+    Only what this way of counting saved: an older copy of the toolkit that shares the private folder saved one with the magic throw-aways in it, and minutes later every price stood at half (2027-01-02)."""
+    return max((r for rows in prices.saved("price-errors").values() for r in rows if "counts" in r), key=lambda r: r["at"], default=None)
 
 
 def wanted(item: dict, known) -> list[str]:

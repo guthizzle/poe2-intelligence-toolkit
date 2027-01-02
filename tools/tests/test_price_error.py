@@ -125,6 +125,11 @@ class Fit(unittest.TestCase):
             got, why = pe.cases(Book(divine=1.0), lines=False)
         self.assertEqual(([c["id"] for c in got], sum(why.values())), (["rare"], 1))
 
+    def test_what_an_older_copy_saved_later_is_passed_over(self):
+        rows = {"a": [{"at": "2026-05-01T00:00:00Z", "counts": {}}, {"at": "2026-05-02T00:00:00Z"}]}
+        with mock.patch.object(quick_sale.prices, "saved", lambda _: rows):
+            self.assertEqual(quick_sale.saved(), rows["a"][0])
+
     def test_each_kind_has_one_vote_and_only_sales_count_as_sales(self):
         rows = [case(10, sold=1, kind="Belts")] * 50 + [case(10, sold=s, kind=k) for s, k in ((4, "A"), (5, "B"), (6, "C")) for _ in range(9)] + [case(10, under=1, kind="D")]
         self.assertAlmostEqual(math.exp(pe.other_kinds(rows)["others"]), 0.44, 1)
