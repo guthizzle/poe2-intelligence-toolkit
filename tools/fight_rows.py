@@ -91,6 +91,11 @@ def compounds(pob_id: str) -> dict:
     return next((r for r in _table("fight_compound") if r["pob_id"] == pob_id), {})
 
 
+def pays_once() -> str:
+    """"<PoB id>=<seconds>" for each skill that pays its cost at the start of a use and then goes on hitting without paying, comma between: how long a use lasts before it costs Rage."""
+    return ",".join(f"{r['pob_id']}={r['free_s']:g}" for r in _table("fight_compound"))
+
+
 def compound_goal(skill: str) -> str:
     """The damage of such a skill as a formula over PoB's numbers (tools/formula.py), "" for every other skill. Judged by PoB's DPS alone, what makes its burn bigger
     looks worth a tenth of what it is: the burn is most of its damage, and PoB counts one Ignite of a hundred."""

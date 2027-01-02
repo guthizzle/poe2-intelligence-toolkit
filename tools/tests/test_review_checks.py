@@ -479,7 +479,9 @@ class HowItIsPlayed(unittest.TestCase):
         self.assertIn("Blasphemy + Weakness reaches 4.0 m", said[0][2])
         self.assertNotIn("Turning", said[0][2])
         self.assertEqual(self.said(rc.short_aura, "L", lines, {"presence": 5.5}, at(4)), [])
-        self.assertIn("doesn't say how far", self.said(rc.short_aura, "L", lines[:1], {"presence": 5.5}, [])[0][2])
+        unsaid = self.said(rc.short_aura, "L", lines[:1], {"presence": 5.5}, [])[0][2]
+        self.assertIn("doesn't say how far", unsaid)
+        self.assertIn("write 19", unsaid, "PoB never writes its own 20, so a build played at 2 m could not say so")
         lines.append({"from": "Ritualistic Curse", "gem": True, "inside": ["Blasphemy", "Weakness"], "line": "Supported Skills have 57% increased Area of Effect"})
         self.assertEqual(self.said(rc.short_aura, "L", lines, {"presence": 5.5}, at(5)), [])
 

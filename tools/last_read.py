@@ -282,7 +282,7 @@ def cmd_again(a) -> int:
     notes = "\n".join(ET.parse(f).getroot().findtext("Notes") or "" for f in had)
     said = [f"{name}: {what}" for name, what in in_words(r["kind"], r["asked"], r["message"], files, notes)]
     said += [x for f in had[:1] if r["kind"] in ("build", "concept") and not a.words and (x := in_file(f, r["kind"] == "concept"))]
-    said += [f"{name}: {what}" for f in had[:1] if r["kind"] in ("build", "concept") for name, what in unlike(r["message"], f)]
+    said += [f"{name}: {what}" for f in had[:1] if r["kind"] in ("build", "concept") and not a.words for name, what in unlike(r["message"], f)]
     print("\n".join(said) or "pack would take it as it was.")
     return 0
 

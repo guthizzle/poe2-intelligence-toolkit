@@ -18,7 +18,7 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
   name       instead of a stage, for a variant: with its level in it, "Boss tree (lvl 95)" (or give the plan a "level" for those without)
   passives   names or ids, in the order you want them. Each is joined to the tree by the cheapest way, so naming the notables
              is enough. Where a name is on several passives, the nearest is taken. Ascendancy passives and campaign
-             rewards go in the same list. Where a passive offers a choice, name the choice: "Bolstering Implants".
+             rewards go in the same list, and "Boons" is all three of those (from Logbooks in maps). Where a passive offers a choice, name the choice: "Bolstering Implants".
   like       the name of an earlier loadout: this one takes over everything of it, and the parts below add to it or replace what
              has the same slot, skill or setting (null takes a slot, jewel or setting away). Best for stages and variants.
   without    beside like: {"passives": [ids], "skills": ["Engage"]}, or "skills": "all" to list the skills anew
@@ -184,7 +184,7 @@ def way(graph: dict[int, set[int]], have: set[int], goals: set[int], free: set[i
 def rewards(level: int) -> list[int | str]:
     """What the campaign gives every character by the time it is done: passives that cost no point, with the usual pick where there is one.
 
-    The three Boons, of which a character gets one, are left to the plan."""
+    The three Boons are no campaign rewards: they drop in maps, and one character can use them all [mechanics/spirit-reservation]. A plan names them, or "Boons" for all."""
     nodes = tree_data()["nodes"]
     fixed = [i for i, n in nodes.items() if isinstance(n, dict) and n.get("isQuestReward") and n.get("stats") and not n["name"].endswith("'s Boon")]
     return sorted(fixed) + list(REWARD_PICKS) if level >= CAMPAIGN_DONE else []
@@ -219,6 +219,7 @@ def join(nodes: dict, wanted: list, cls: str, ascendancy: str | None, warnings: 
                 for said in {name.lower(), name.split(':')[0].lower()}:
                     names.setdefault(said, set()).add(i)
                     picks[i, said] = effect
+    names["boons"] = {i for i in rewards if nodes[i].get("name", "").endswith("'s Boon") and nodes[i].get("stats")}
     asked = [(text, {int(text)} if text.isdigit() else names.get(text.lower(), set())) for text in (str(w).strip() for w in wanted)]
     free = {next(iter(goals)) for _, goals in asked if len(goals) == 1}
     chosen: dict[int, int] = {}

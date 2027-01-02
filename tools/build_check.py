@@ -129,6 +129,7 @@ import json
 import math
 import os
 import pickle
+import random
 import re
 import sys
 import time
@@ -431,6 +432,11 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
         if left:
             out.add("rewards", "warn", name, f"leaves out {len(left)} campaign rewards every character has by now, so PoB shows too little life, Spirit or resistance: {', '.join(sorted(left))}",
                     "tree data", "campaign")
+    if level >= build_stages.LATE:
+        left = [f"{n['name']} ({', '.join(n['stats'].values())})" for i, n in tree.items() if isinstance(n, dict) and n.get("isQuestReward") and n.get("stats") and n["name"].endswith("'s Boon") and i not in have]
+        if left:
+            out.add("rewards", "info", name, f"leaves out {', '.join(sorted(left))}: Logbook bosses drop them, they cost no passive point, and one character can very likely use all three. \"Boons\" in a plan's passives adds them; the reply then has to name them",
+                    "mechanics/spirit-reservation", "boons")
 
     for pair, passive in hands(view):
         if not passive:
@@ -667,23 +673,44 @@ MET = {"shock": "conditionEnemyShocked", "chill": "conditionEnemyChilled", "igni
 AFFINITY, GAINED, LOST = 100, 13, 3      # the most Trinity holds of one element, and what a hit gives its highest element and takes from the others [keyword/affinity, gem/trinity]
 
 
-def affinity(parts: list[dict]) -> int:
-    """The most Affinity (Resonance in PoB) the counted skills can hold: 100 for each element that is the highest of a hit often enough to gain more than
-    it loses. parts: Pob.parts()'s. Each element rolls evenly between its least and its most. 300 when nothing counted hits with an element."""
-    wins, total = dict.fromkeys(("fire", "cold", "lightning"), 0.0), 0.0
-    at = [(k + 0.5) / 12 for k in range(12)]
-    for p in parts:
-        rolls = p.get("rolls") or {}
-        if p["counted"] and not p["minion"] and p["hits_ps"] > 0 and any(hi > 0 for _, hi in rolls.values()):
-            tries = {k: [lo + (hi - lo) * x for x in at] for k, (lo, hi) in rolls.items()}
-            for hit in itertools.product(*tries.values()):
-                wins[max(zip(hit, tries))[1]] += p["hits_ps"] / len(at) ** 3
-            total += p["hits_ps"]
-    return AFFINITY * sum(w * GAINED > (total - w) * LOST for w in wins.values()) if total else 3 * AFFINITY
+HAIR = 10      # as much more than what is held as a file may say: other rolls move it
+FADES_AFTER, FADES = 8.0, 10        # an element not gained for this many seconds loses so much a second [keyword/affinity]
+CONFLUX = re.compile(r"([\d.]+)% more damage with the affected Element", re.I), re.compile(r"([\d.]+) second duration between Element randomisations", re.I)
 
 
-def supplied_settings(view: dict, groups: list[dict], ailing: dict | None = None, most: int = 3 * AFFINITY) -> dict[str, tuple[float, str]]:
-    """Settings PoB leaves off that this build brings about by itself: {setting: (value, why)}. groups: Pob.gem_text()'s. most: affinity()'s.
+def affinity(parts: list[dict], conflux: tuple[float, float] | None = None, seconds: float = 300.0) -> int:
+    """The Affinity (Resonance in PoB) the counted skills hold on average, played out with even rolls: each element at 100 at most, 300 when nothing
+    counted hits with one. conflux: (more damage in percent, seconds) of an Elemental Conflux that PoB spreads over the three elements; in the game one of them has it all, at random, and then is the highest more often."""
+    hits = [(p["hits_ps"], p["rolls"]) for p in parts if p["counted"] and not p["minion"] and p["hits_ps"] > 0 and any(hi > 0 for _, hi in (p.get("rolls") or {}).values())]
+    if not hits:
+        return 3 * AFFINITY
+    rate, rng = sum(r for r, _ in hits), random.Random(1)
+    count = min(30_000, max(300, int(rate * seconds)))
+    have, gained, spread = dict.fromkeys(("fire", "cold", "lightning"), 0.0), dict.fromkeys(("fire", "cold", "lightning"), -math.inf), 0.0
+    picks, lucky, until, began = rng.choices([r for _, r in hits], [r for r, _ in hits], k=count), "", 0.0, count // 10
+    for i, rolls in enumerate(picks):
+        now = i / rate
+        if conflux and now >= until:
+            lucky, until = rng.choice(tuple(have)), until + conflux[1]
+        top = max(rolls, key=lambda k: rng.uniform(*rolls[k]) * (1 + conflux[0] / 100 if conflux and k == lucky else 1))
+        for k in have:
+            have[k] = min(AFFINITY, have[k] + GAINED) if k == top else max(0.0, have[k] - LOST - (FADES / rate if now - gained[k] > FADES_AFTER else 0.0))
+        gained[top] = now
+        spread += sum(have.values()) if i >= began else 0.0
+    return round(spread / (count - began))
+
+
+def confluxed(groups: list[dict], settings: list[dict]) -> tuple[float, float] | None:
+    """(more damage in percent, seconds an element keeps it) of the build's Elemental Conflux while PoB counts its average. groups: Pob.gem_text()'s."""
+    if any(s["var"] == "elementalConfluxElement" and s["value"] not in (1, "Average") for s in settings):
+        return None
+    lines = [x for g in groups if g.get("enabled", True) for gem in g["gems"] if gem["name"] == "Elemental Conflux" for x in gem["lines"]]
+    more, every = ([float(m[1]) for x in lines if (m := p.search(x))] for p in CONFLUX)
+    return (sum(more), min(every)) if more and every else None
+
+
+def supplied_settings(view: dict, groups: list[dict], ailing: dict | None = None, resonance: int = 3 * AFFINITY) -> dict[str, tuple[float, str]]:
+    """Settings PoB leaves off that this build brings about by itself: {setting: (value, why)}. groups: Pob.gem_text()'s. resonance: affinity()'s.
 
     Minions out need none: PoB counts the most there can be, and `uncounted` says what it can't read."""
     out: dict[str, tuple[float, str]] = {}
@@ -697,7 +724,7 @@ def supplied_settings(view: dict, groups: list[dict], ailing: dict | None = None
                     out["multiplierChannelling"] = seconds, f"{mine[0]} is held down, and {x['name']} is full after {seconds} s of it"
     active = [(g, s) for g in view["groups"] if g["enabled"] for s in in_use(g)[0]]
     if any(s == "Trinity" for _, s in active):
-        out["configResonanceCount"] = most, f"Trinity is on and counts for nothing without its Resonance ({most} is the most these hits can hold, 100 for each element that is often the highest of a hit)"
+        out["configResonanceCount"] = resonance, f"Trinity is on and counts for nothing without its Resonance (these hits hold {resonance} on average, played out: the highest element of each hit gains, the others lose)"
     if shot := next((s for g, s in active if g["full_dps"] and "Ammunition" in tags(s)), None):
         out["conditionReloadedRecently"] = True, f"{shot} reloads after every clip, so it is true when a clip is empty within 4 s"
     for kind, var in MET.items():
@@ -875,7 +902,7 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
     base, level = info["base"], info["context"]["level"]
     gems, ticked = pob.gem_text()["groups"], pob.settings()
     trinity = any(s == "Trinity" for g in view["groups"] for s in in_use(g)[0])
-    does = supplied_settings(view, gems, ailing, affinity(pob.parts()) if trinity else 0)
+    does = supplied_settings(view, gems, ailing, affinity(pob.parts(), confluxed(gems, ticked)) if trinity else 0)
     for var, (value, why) in does.items():
         if not any(s["var"] == var for s in ticked):
             m = pob.with_settings({var: value})
@@ -927,8 +954,7 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
             continue
         if rule and not found:
             out.add("condition", "fail", name, f"{said}, but the build has no {rule[2].removeprefix('a ')}; {worth}", "PoB setting", var, rests)
-        elif var == "configResonanceCount" and trinity and float(s["value"]) > does[var][0]:
-            m = pob.with_settings({var: does[var][0]})
+        elif var == "configResonanceCount" and trinity and float(s["value"]) > does[var][0] + HAIR and abs((m := pob.with_settings({var: does[var][0]}))["dps"] - base["dps"]) > FELT * base["dps"]:
             out.add("condition", "fail", name, f"{said}, and {does[var][1]}; set to {does[var][0]}, DPS is {m['dps'] / base['dps'] - 1 if base['dps'] else 0:+.0%}", "gem text and PoB result", var, rests, set={var: does[var][0]})
         elif not rule and var in does:
             out.add("condition", "warn", name, f"{said}, and {does[var][1]}; {worth}", "gem text and PoB setting", var, rests)

@@ -488,6 +488,9 @@ local function num(x) return type(x) == "number" and x == x and math.abs(x) ~= m
 -- them the game counts hasn't been measured. Leaving out the "less" makes the cost higher, never lower, than it may be.
 local held_factor = setmetatable({}, { __mode = "k" })
 local held_cost
+-- Skills held down that pay once a use, where PoB charges every hit (Flame Breath): {id: seconds of a use}, from fight_rows.pays_once.
+local pays_once = {}
+for id, seconds in (os.getenv("POE2_POB_HELD") or ""):gmatch("([%w_]+)=([%d.]+)") do pays_once[id] = tonumber(seconds) end
 
 -- Strikes in one use, for a skill whose speed in PoB counts each Strike (Eviscerate); it pays its cost once for all of them. With two weapons
 -- PoB doubles the hits of a use, as both hit at every Strike.
@@ -513,6 +516,8 @@ function held_cost(o, asked)
 	-- Since 1.0 a crossbow pays with every shot, not with every reload as PoB has it (R-0005, the official notes)
 	if o.EffectiveReloadTime and o.TotalFiringTime and num(o.Speed) > 0 then return o.Speed * (o.TotalFiringTime + o.EffectiveReloadTime) end
 	if strikes(o, ms) > 1 then return 1 / strikes(o, ms) end
+	local lasts = effect and pays_once[effect.grantedEffect.id]
+	if lasts and num(o.Speed) > 0 then return math.min(1, 1 / (o.Speed * math.max(lasts, num(o.Cooldown)))) end
 	if not (level and level.cost and level.cost.ManaPerMinute) or num(now.Speed) <= 0 or num(o.Speed) <= 0 then return 1 end
 	local scales = false
 	for _, set in ipairs(effect.grantedEffect.statSets or {}) do

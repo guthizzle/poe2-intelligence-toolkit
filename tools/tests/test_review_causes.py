@@ -66,7 +66,14 @@ class Causes(unittest.TestCase):
         args = ("mend", "no-cost-told", "--kind", "answer", "--what", "the check now asks each answer for its cost", "--proof", "check.py {}", "--caught", "cost:")
         with mock.patch.object(rc, "run_on", ran):
             self.assertIn("nobody runs it before", self.stops(*args))
-        with self.prints({"LR-2": "cost: none told"}):
+        asked = []
+        by_words = lambda proof, review, folder: asked.append(proof) or ("cost: none told" if proof.startswith("check") or proof.endswith("--words") else "")  # noqa: E731
+        with mock.patch.object(rc, "run_on", by_words), mock.patch.object(rc, "TOOLS", rc.TOOLS):
+            self.assertIn("is mended", self.call(*args))
+        self.assertEqual(asked, ["check.py {}", "last_read.py again LR-2 --words"], "what the words show needs no build measured")
+        self.failed("LR-3", "x | source | same: no-cost-told", kind="answer", subject="c")
+        args = (*args[:-1], "cost:", "--without", "LR-2=shown a moment ago")
+        with self.prints({"LR-3": "cost: none told"}):
             self.assertIn("is mended", self.call(*args))
         self.assertIn("No cause holds up", self.call("list", "answer"))
 

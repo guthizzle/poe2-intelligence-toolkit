@@ -282,6 +282,8 @@ class Pob:
         env = dict(os.environ)
         env["LUA_PATH"] = ";".join([f"{SHIM}/?.lua", f"{home}/runtime/lua/?.lua",
                                      f"{home}/runtime/lua/?/init.lua", "./?.lua"])
+        import fight_rows
+        env["POE2_POB_HELD"] = fight_rows.pays_once()
         self._stderr = tempfile.TemporaryFile()
         self._begin(_copy(home, head, env) or subprocess.Popen(
             [str(LUAJIT), str(SERVER)], cwd=home / "src", env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

@@ -287,9 +287,10 @@ def proved(c: Cause, a) -> str:
             texts[r] = ran[key]
     if wrong := [r for r, t in texts.items() if any(w in t for w in words.split("|")) == bool(a.gone)]:
         raise SystemExit(f"Not mended. {'It is still there' if a.gone else 'The check misses it'} in {', '.join(wrong)}")
+    caught = lambda how, r, d: any(w in run_on(how, r, Path(d)) for w in words.split("|"))  # noqa: E731
     if a.caught and "last_read.py again" not in a.proof:     # a check that no gate runs for that kind of work catches nothing there: two causes came back that way on 2027-01-01
         with tempfile.TemporaryDirectory() as d:
-            if loose := [r for r in todo if r.startswith("LR-") and not any(w in run_on(f"last_read.py again {r}", r, Path(d)) for w in words.split("|"))]:
+            if loose := [r for r in todo if r.startswith("LR-") and not (caught(f"last_read.py again {r} --words", r, d) or caught(f"last_read.py again {r}", r, d))]:   # its words take a second, its file minutes
                 raise SystemExit(f"Not mended. The check finds it, but nobody runs it before such a thing goes to a reader: last_read.py again {loose[0]} doesn't say so. Put the check in last_read.py (in_words, in_file) for that kind: {', '.join(loose)}")
     return f"{a.proof} {'no longer prints' if a.gone else 'prints'} \"{words}\" for {', '.join(todo)}" + "".join(f"; not looked at: {k} ({v})" for k, v in without.items())
 
