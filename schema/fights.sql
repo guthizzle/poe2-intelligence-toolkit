@@ -263,7 +263,8 @@ INSERT INTO "fight_release" VALUES
   ('BonestormPlayer', 'Bonestorm', 'bonestorm', 0.4, 'estimate', 'The spikes fly out and the next channel starts. Nobody published how long that takes: 0.15 s would give about 15% more', 'D-skill-gems-1_0', '1.0.1');
 
 -- Skills held down whose Ignites from one use Compound: each new one takes the place of the one before and is as strong as all so far together [keyword/compounding-ignite].
--- PoB counts one Ignite of one hit, at most. holds_s: how long one use is held for nothing more than its Mana. least_s: it can't be let go of sooner. wind_up: uses of PoB's speed before the first hit.
+-- PoB counts one Ignite of one hit, at most. holds_s: how long one use is held, rests_s: how long you then leave it, where the build regenerates Rage; without that it is held for free_s, the time that costs none.
+-- rage_ps: what each second after that costs. least_s: it can't be let go of sooner. wind_up: uses of PoB's speed before the first hit.
 CREATE TABLE "fight_compound" (
   "pob_id" TEXT PRIMARY KEY,
   "name" TEXT NOT NULL,
@@ -271,6 +272,9 @@ CREATE TABLE "fight_compound" (
   "holds_s" REAL NOT NULL,
   "least_s" REAL NOT NULL,
   "wind_up" REAL NOT NULL,
+  "rests_s" REAL NOT NULL,
+  "free_s" REAL NOT NULL,
+  "rage_ps" REAL NOT NULL,
   "basis" TEXT NOT NULL CHECK ("basis" IN ('measured', 'game text', 'estimate')),
   "why" TEXT NOT NULL,
   "source" TEXT NOT NULL,
@@ -278,7 +282,7 @@ CREATE TABLE "fight_compound" (
 );
 
 INSERT INTO "fight_compound" VALUES
-  ('WyvernFlameBreathPlayer', 'Flame Breath', 'flame-breath', 5, 3, 4, 'game text', 'The gem says that Ignites from a single use Compound. Its Rage cost is ignored for 4 s, and 1 s more at 20 quality; held longer it eats the Rage that carries its damage. Nobody has filmed the burn growing', 'D-skill-gems-1_0', '1.0.1');
+  ('WyvernFlameBreathPlayer', 'Flame Breath', 'flame-breath', 6, 3, 4, 2, 5, 6, 'game text', 'The gem says that Ignites from a single use Compound. Its Rage cost is ignored for 4 s, and 1 s more at 20 quality; then it is 6 a second (3 when a Power Charge Empowers it, not counted), and no Rage comes in while it is used. How long to hold and to rest is our choice: one second past the free time, two seconds off: longer loses as much Rage as it wins burn once a line adds to the cost. Nobody has filmed the burn growing', 'D-skill-gems-1_0', '1.0.1');
 
 -- What every simulation assumes unless it is told otherwise.
 CREATE TABLE "fight_setting" (

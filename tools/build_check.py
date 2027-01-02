@@ -1382,7 +1382,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         spend["mana"], using = pattern["upkeep_ps"], pattern["skill"]
     if held := fights.compounding(pob.parts()):      # held for a whole use, which pays once: PoB charges every hit
         cost = max((c["mana"] for c in casts if c["name"] == held["name"]), default=0.0)
-        spend["mana"], using = cost / max(held["cooldown"], fight_rows.compounds(held["id"])["holds_s"]), held["name"]
+        spend["mana"], using = cost / max(held["cooldown"], fight_rows.compounds(held["id"])["free_s"]), held["name"]
     row.update(mana_out=round(spend["mana"], 1), mana_skill=using)
     plan, played = mana_fight.plan_of(path, name), None
     # Played out also when more goes out than comes back: whether the pool and the mana flask carry it is what that shows.
